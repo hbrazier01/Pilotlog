@@ -57,6 +57,7 @@ export function renderSettingsPage(esc, { demo = false, user = null, settings, r
   <section class="glass card" id="airport">
     <h2><span class="dot"></span>Home airport</h2>
     ${field('ICAO / FAA id', `<input name="homeAirport" maxlength="4" placeholder="e.g. KPAO" style="text-transform:uppercase" value="${esc(s.homeAirport || '')}"${ro}>`, 'Drives live METAR/TAF, runway crosswind and the 3D map origin.')}
+    ${field('Alternate airport (optional)', `<input name="alternateAirport" maxlength="4" placeholder="e.g. KSQL" style="text-transform:uppercase" value="${esc(s.alternateAirport || '')}"${ro}>`, 'Second airport on the Pre-Lesson Brief.')}
     <div class="row2">
       ${field('Tower / facility name', `<input name="towerName" maxlength="40" placeholder="e.g. Palo Alto" value="${esc(s.towerName || '')}"${ro}>`, 'How you address ATC: “___ Tower”, “___ Ground”. Radio Practice uses it.')}
       ${field('Runways (optional)', `<input name="runways" maxlength="60" placeholder="e.g. 13/31, 4/22" value="${esc(s.runways || '')}"${ro}>`, 'Overrides the runway list from the FAA airport feed.')}
@@ -106,7 +107,7 @@ f.addEventListener('submit',async(e)=>{e.preventDefault();msg.className='mono';m
  const v=prov.value;
  if(v!=='none'&&!/^https:\\/\\//i.test(url.value.trim())){msg.className='mono err';msg.textContent='Booking link must start with https://';url.focus();return;}
  const n=(k)=>f[k].value===''?undefined:Number(f[k].value);
- const body={scheduling:{provider:v,url:url.value.trim(),label:f.label.value},homeAirport:f.homeAirport.value.trim().toUpperCase(),
+ const body={scheduling:{provider:v,url:url.value.trim(),label:f.label.value},homeAirport:f.homeAirport.value.trim().toUpperCase(),alternateAirport:f.alternateAirport.value.trim().toUpperCase(),
   timeZone:f.timeZone.value,instructorName:f.instructorName.value,aircraftType:f.aircraftType.value,aircraftLabel:f.aircraftLabel.value,tailNumber:f.tailNumber.value.trim().toUpperCase(),towerName:f.towerName.value,runways:f.runways.value,
   limits:{maxCrosswindKt:n('maxCrosswindKt'),maxGustKt:n('maxGustKt'),maxWindKt:n('maxWindKt'),minCeilingFt:n('minCeilingFt'),minVisibilitySm:n('minVisibilitySm')},
   rates:{aircraftRate:n('aircraftRate'),instructorRate:n('instructorRate')}};

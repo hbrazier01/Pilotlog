@@ -1,0 +1,83 @@
+# FAA-S-ACS-6C (November 2023) excerpt, extracted with pdftotext -layout from
+# https://www.faa.gov/training_testing/testing/acs/private_airplane_acs_6.pdf
+# sha256 46ed6625723b0b7f37b3274cdb5170519f88baf28aec1f925286ef24909ea824  (downloaded 2026-11-30)
+# Only the elements PilotLog's Pre-Lesson Brief quotes. kind<TAB>code<TAB>verbatim text
+skill	PA.I.D.S1	Prepare, present, and explain a cross-country flight plan assigned by the evaluator, including a risk analysis based on real-time weather, to the first fuel stop.
+skill	PA.I.D.S3	Create a navigation plan and simulate filing a VFR flight plan.
+skill	PA.I.D.S4	Recalculate fuel reserves based on a scenario provided by the evaluator.
+skill	PA.III.A.S2	Transmit using standard phraseology and procedures as specified in the Aeronautical Information Manual (AIM) and Pilot/Controller Glossary.
+skill	PA.III.B.S2	Comply with recommended traffic pattern procedures.
+skill	PA.III.B.S3	Correct for wind drift to maintain the proper ground track.
+skill	PA.III.B.S5	Maintain traffic pattern altitude, ±100 feet, and the appropriate airspeed, ±10 knots.
+skill	PA.III.B.S6	Maintain situational awareness and proper spacing from other aircraft in the traffic pattern.
+skill	PA.IV.A.S5	Position the flight controls for the existing wind, if applicable.
+skill	PA.IV.A.S11	Establish a pitch attitude to maintain the manufacturer’s recommended speed or VY, +10/-5 knots.
+skill	PA.IV.A.S13	Maintain VY +10/-5 knots to a safe maneuvering altitude.
+skill	PA.IV.A.S14	Maintain directional control and proper wind-drift correction throughout takeoff and climb.
+skill	PA.IV.B.S7	Maintain manufacturer’s published approach airspeed or in its absence not more than 1.3 times the stalling speed or the minimum steady flight speed in the landing configuration (VSO), +10/-5 knots with gust factor applied.
+skill	PA.IV.B.S8	Maintain directional control and appropriate crosswind correction throughout the approach and landing.
+skill	PA.IV.B.S10	Touch down at a proper pitch attitude, within 400 feet beyond or on the specified point, with no side drift, and with the airplane’s longitudinal axis aligned with and over the runway center/landing path.
+skill	PA.IV.C.S9	Lift off at the lowest possible airspeed and remain in ground effect while accelerating to VX or VY, as appropriate.
+skill	PA.IV.C.S10	Establish a pitch attitude for VX or VY, as appropriate, and maintain selected airspeed +10/-5 knots during the climb.
+skill	PA.IV.D.S10	Touch down at a proper pitch attitude with minimum sink rate, no side drift, and with the airplane’s longitudinal axis aligned with the center of the runway.
+skill	PA.IV.E.S9	Rotate and lift off at the recommended airspeed and accelerate to the recommended obstacle clearance airspeed or VX, +10/-5 knots.
+skill	PA.IV.E.S10	Establish a pitch attitude to maintain the recommended obstacle clearance airspeed or VX, +10/-5 knots until the obstacle is cleared or until the airplane is 50 feet above the surface.
+skill	PA.IV.F.S7	Maintain manufacturer’s published approach airspeed or in its absence not more than 1.3 VSO, +10/-5 knots with gust factor applied.
+skill	PA.IV.F.S10	Touch down at a proper pitch attitude within 200 feet beyond or on the specified point, threshold markings, or runway numbers, with no side drift, minimum float, and with the airplane's longitudinal axis aligned with and over the runway centerline.
+skill	PA.IV.M.S7	As necessary, correlate crosswind with direction of forward slip and transition to side slip before touchdown.
+skill	PA.IV.M.S8	Touch down at a proper pitch attitude, within 400 feet beyond or on the specified point, with no side drift, and with the airplane’s longitudinal axis aligned with and over the runway center/landing path.
+skill	PA.IV.N.S3	Make a timely decision to discontinue the approach to landing.
+skill	PA.IV.N.S4	Apply takeoff power immediately and transition to climb pitch attitude for VX or VY as appropriate +10/-5 knots.
+skill	PA.IV.N.S7	Maintain VY +10/-5 knots to a safe maneuvering altitude.
+skill	PA.V.A.S2	Establish the manufacturer's recommended airspeed; or if one is not available, an airspeed not to exceed the maneuvering speed (VA).
+skill	PA.V.A.S3	Roll into a coordinated 360° steep turn with approximately a 45° bank.
+skill	PA.V.A.S5	Maintain the entry altitude ±100 feet, airspeed ±10 knots, bank ±5°, and roll out on the entry heading ±10°.
+skill	PA.V.B.S4	Apply adequate wind-drift correction during straight and turning flight to maintain a constant ground track around a rectangular reference area, or to maintain a constant radius turn on each side of a selected reference line or point.
+skill	PA.V.B.S7	Maintain altitude ±100 feet; maintain airspeed ±10 knots.
+skill	PA.VI.A.S5	Verify position within three nautical miles of the flight-planned route.
+skill	PA.VI.A.S6	Arrive at the en route checkpoints within five minutes of the initial or revised estimated time of arrival (ETA) and provide a destination estimate.
+skill	PA.VI.A.S7	Maintain the selected altitude, ±200 feet and heading, ±15°.
+skill	PA.VI.C.S2	Make a reasonable estimate of heading, groundspeed, arrival time, and fuel required to the “divert to” destination.
+skill	PA.VI.C.S3	Maintain the selected altitude, ±200 feet and heading, ±15°.
+skill	PA.VII.A.S2	Select an entry altitude that allows the Task to be completed no lower than 1,500 feet above ground level (AGL) (ASEL, ASES) or 3,000 feet AGL (AMEL, AMES).
+skill	PA.VII.A.S5	Maintain the specified altitude, ±100 feet; specified heading, ±10°; airspeed, +10/-0 knots; and specified angle of bank, ±10°.
+skill	PA.VII.B.S2	Select an entry altitude that allows the Task to be completed no lower than 1,500 feet above ground level (AGL) (ASEL, ASES) or 3,000 feet AGL (AMEL, AMES).
+skill	PA.VII.B.S6	Maintain a specified heading ±10° if in straight flight; maintain a specified angle of bank not to exceed 20°, ±10° if in turning flight, while inducing the stall.
+skill	PA.VII.B.S7	Acknowledge cues of the impending stall and then recover promptly after a full stall occurs.
+skill	PA.VII.C.S4	Set power (as assigned by the evaluator) to no less than 65 percent power.
+skill	PA.VII.C.S6	Maintain a specified heading, ±10° if in straight flight; maintain a specified angle of bank not to exceed 20°, ±10° if in turning flight, while inducing the stall.
+skill	PA.VII.C.S7	Acknowledge cues of the impending stall and then recover promptly after a full stall occurs.
+skill	PA.VIII.A.S2	Maintain altitude ±200 feet, heading ±20°, and airspeed ±10 knots.
+skill	PA.VIII.D.S1	Turn to headings, maintain altitude ±200 feet, maintain a standard rate turn, roll out on the assigned heading ±10°, and maintain airspeed ±10 knots.
+skill	PA.VIII.E.S1	Use proper instrument cross-check and interpretation to identify an unusual attitude (including both nose-high and nose-low) in flight, and apply the appropriate flight control, power input, and aircraft configuration in the correct sequence, to return to a stabilized level flight attitude.
+skill	PA.IX.A.S4	Use bank angle between 30° and 45° to maintain positive load factors during the descent.
+skill	PA.IX.A.S5	Maintain appropriate airspeed +0/-10 knots, and level off at a specified altitude ±100 feet.
+skill	PA.IX.B.S1	Establish and maintain the recommended best glide airspeed, ±10 knots.
+skill	PA.IX.B.S3	Select a suitable landing area considering altitude, wind, terrain, obstructions, and available glide distance.
+task	PA.I.D	Cross-Country Flight Planning
+task	PA.III.A	Communications, Light Signals, and Runway Lighting Systems
+task	PA.III.B	Traffic Patterns
+task	PA.IV.A	Normal Takeoff and Climb
+task	PA.IV.B	Normal Approach and Landing
+task	PA.IV.C	Soft-Field Takeoff and Climb
+task	PA.IV.D	Soft-Field Approach and Landing
+task	PA.IV.E	Short-Field Takeoff and Maximum Performance Climb
+task	PA.IV.F	Short-Field Approach and Landing
+task	PA.IV.M	Forward Slip to a Landing
+task	PA.IV.N	Go-Around/Rejected Landing
+task	PA.V.A	Steep Turns
+task	PA.V.B	Ground Reference Maneuvers
+task	PA.VI.A	Pilotage and Dead Reckoning
+task	PA.VI.C	Diversion
+task	PA.VII.A	Maneuvering During Slow Flight
+task	PA.VII.B	Power-Off Stalls
+task	PA.VII.C	Power-On Stalls
+task	PA.VII.D	Spin Awareness
+task	PA.VIII.A	Straight-and-Level Flight
+task	PA.VIII.D	Turns to Headings
+task	PA.VIII.E	Recovery from Unusual Flight Attitudes
+task	PA.IX.A	Emergency Descent
+task	PA.IX.B	Emergency Approach and Landing (Simulated)
+task	PA.XI.A	Night Operations
+objective	PA.VII.D	To determine the applicant exhibits satisfactory knowledge of the causes and procedures for recovery from unintentional spins and understands the risk associated with unintentional spins.
+objective	PA.XI.A	To determine the applicant exhibits satisfactory knowledge and risk management associated with night operations.

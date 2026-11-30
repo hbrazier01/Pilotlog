@@ -248,5 +248,13 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
     res.set("Cache-Control", "no-store").type("html").send(renderCheckridePage(cr, escapeHtml, { entries }));
   }));
 
-  return { loadContext, data };
+  /** Pre-Lesson Brief context: the session student's own settings only; signed out → SAMPLE. */
+  async function briefContext(req) {
+    const s = st(req);
+    if (!s) return { demo: true, settings: settingsFor({ demo: true }), user: { ...DEMO_USER, account: { signedIn: false } } };
+    const settings = await data.settings(s);
+    return { demo: false, settings, user: studentUser(settings, s.id) };
+  }
+
+  return { loadContext, data, briefContext };
 }
