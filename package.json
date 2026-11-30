@@ -7,7 +7,7 @@
     "pilotlog": "./bin/pilotlog.mjs"
   },
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test test/*.test.mjs",
     "build:cli": "tsc -p pilotlog-cli/tsconfig.build.json",
     "build:contract-bundle": "node scripts/bundle-contract.mjs",
     "build:midnight-sdk": "node scripts/bundle-midnight-sdk.mjs",
