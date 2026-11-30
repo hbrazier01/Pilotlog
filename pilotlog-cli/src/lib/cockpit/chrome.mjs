@@ -6,6 +6,7 @@ export const COCKPIT_NAV = [
   { href: '/cockpit/radio', id: 'radio', label: 'Radio' },
   { href: '/cockpit/flight-plan', id: 'flight-plan', label: 'Flight Plan' },
   { href: '/cockpit/logbook', id: 'logbook', label: 'Logbook' },
+  { href: '/cockpit/debrief', id: 'debrief', label: 'Debrief' },
   { href: '/cockpit/training', id: 'training', label: 'Training' },
   { href: '/cockpit/acs', id: 'acs', label: 'ACS' },
   { href: '/cockpit/resources', id: 'resources', label: 'Resources' },

@@ -6,6 +6,7 @@
  *   GET  /cockpit/radio       Radio Practice (simulated tower; training only)
  *   GET  /cockpit/settings    Settings UI;  GET/PUT /api/cockpit/settings
  *   CRUD /api/cockpit/entries File-backed logbook (no wallet gate)
+ *   GET  /cockpit/debrief     Post-Flight Debrief (talk or type → reviewed, unsigned logbook entry)
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -41,6 +42,7 @@ import { acsSkillStrip } from './lib/replay/acsStrip.mjs';
 import { getTrack, saveTrackForEntry, readTracks } from './lib/replay/tracks.mjs';
 import { parseTrack } from './lib/replay/parse.mjs';
 import { detectEvents } from './lib/replay/events.mjs';
+import { renderDebriefPage, DEBRIEF_CSP } from './lib/debrief/debriefPage.mjs';
 
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null }) {
   const store = createCheckrideStore(dataDir, pg);
@@ -252,6 +254,16 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
 
   app.get('/cockpit/flight-plan', htmlPage((esc, ctx) => renderFlightPlanPage(esc, ctx)));
   app.get('/cockpit/logbook', htmlPage((esc, ctx) => renderLogbookPage(esc, ctx)));
+  app.get('/cockpit/debrief', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set('Cache-Control', 'no-store').set('Content-Security-Policy', DEBRIEF_CSP).set('Permissions-Policy', 'microphone=(self)')
+        .type('html').send(renderDebriefPage(escapeHtml, ctx));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));
   app.get('/cockpit/acs', htmlPage((esc, ctx) => renderAcsPage(esc, ctx)));
   app.get('/cockpit/resources', htmlPage((esc, ctx) => renderResourcesPage(esc, ctx)));
