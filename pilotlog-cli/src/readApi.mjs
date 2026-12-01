@@ -32,6 +32,7 @@ import { registerCockpitRoutes } from "./cockpitRoutes.mjs";
 import { registerAccountsV2 } from "./lib/accounts/http.mjs";
 import { closeLegacyWrites, legacyWriteWallet } from "./lib/accounts/legacyGuard.mjs";
 import { registerStudentRoutes } from "./lib/accounts/studentRoutes.mjs";
+import { registerRampRoutes } from "./lib/ramp/routes.mjs";
 import { IMPORT_JSON_LIMIT } from "./lib/logbook-import/service.mjs";
 import { registerSignInPages } from "./lib/accounts/signInPages.mjs";
 
@@ -1451,6 +1452,9 @@ registerCockpitRoutes(app, {
     },
   },
 });
+
+// Ramp Mode: offline-first capture app shell + service worker at /ramp/ (sync itself is per-student, in studentRoutes).
+registerRampRoutes(app, {});
 
 app.get("/health", (_req, res) => {
   res.status(200).send("OK");

@@ -1,0 +1,11 @@
+{
+  "name": "PilotLog Ramp Mode",
+  "short_name": "Ramp Mode",
+  "description": "Log flights with no signal. They sync later as unsigned logbook entries.",
+  "start_url": "/ramp/",
+  "scope": "/ramp/",
+  "display": "standalone",
+  "background_color": "#05080d",
+  "theme_color": "#05080d",
+  "icons": [{ "src": "/ramp/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

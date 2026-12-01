@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#05080d">
+<title>PilotLog · Ramp Mode</title>
+<link rel="icon" href="/ramp/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/ramp/manifest.webmanifest">
+<link rel="stylesheet" href="/ramp/ramp.css">
+<script type="module" src="/ramp/js/app.js"></script>
+</head>
+<body>
+<main class="panel">
+  <header class="glare">
+    <div class="brand"><span class="mark">PILOTLOG</span><span class="mode">RAMP MODE</span><a class="back" href="/cockpit/logbook" data-back-link>LOGBOOK ›</a></div>
+    <div class="annunciators" role="status" aria-live="polite">
+      <div id="lamp-net" class="lamp lamp-off" data-state="off"><span class="lamp-label">LINK</span><span id="lamp-net-text" class="lamp-text">—</span></div>
+      <div id="lamp-acct" class="lamp lamp-off" data-state="off"><span class="lamp-label">ACCOUNT</span><span id="lamp-acct-text" class="lamp-text">—</span></div>
+      <div id="lamp-outbox" class="lamp lamp-off" data-state="off"><span class="lamp-label">OUTBOX</span><span id="lamp-outbox-text" class="lamp-text">0 PENDING</span></div>
+      <div id="lamp-sync" class="lamp lamp-off" data-state="off"><span class="lamp-label">SYNC</span><span id="lamp-sync-text" class="lamp-text">STBY</span></div>
+    </div>
+  </header>
+
+  <section class="card">
+    <h1>Log a flight — no signal needed</h1>
+    <p class="sub">Saved on this device with an integrity seal. Sends when you are online and signed in. Arrives <b>unsigned</b>: it is your own record, and an instructor signs it later. Ramp Mode never signs or endorses anything.</p>
+    <p id="acct-note" class="note" hidden>Not signed in: flights stay on this device only. <a href="/signin" data-signin-link>Sign in</a> to sync them to your logbook.</p>
+    <form id="flight-form" novalidate autocomplete="off">
+      <div class="grid">
+        <label>DATE<input name="date" type="date" required></label>
+        <label>TAIL<input name="aircraftIdent" placeholder="N123AB" maxlength="7" required></label>
+        <label>TYPE<input name="aircraftType" placeholder="C172" maxlength="10"></label>
+        <label>FROM<input name="from" placeholder="KXYZ" maxlength="4" required></label>
+        <label>TO<input name="to" placeholder="KXYZ" maxlength="4" required></label>
+        <label>TOTAL<input name="total" inputmode="decimal" placeholder="1.5" required></label>
+        <label>DUAL<input name="dual" inputmode="decimal" placeholder="1.5"></label>
+        <label>PIC<input name="pic" inputmode="decimal" placeholder="0.0"></label>
+        <label>XC<input name="xc" inputmode="decimal" placeholder="0.0"></label>
+        <label>NIGHT<input name="night" inputmode="decimal" placeholder="0.0"></label>
+        <label>DAY LDG<input name="dayLandings" inputmode="numeric" placeholder="3"></label>
+        <label>NIGHT LDG<input name="nightLandings" inputmode="numeric" placeholder="0"></label>
+      </div>
+      <label class="wide">REMARKS<textarea name="remarks" rows="2" maxlength="500" placeholder="Pattern work, 3 T&amp;G"></textarea></label>
+      <ul id="form-errors" class="errors" aria-live="assertive"></ul>
+      <div class="actions">
+        <button id="save-btn" type="submit" class="btn btn-primary">LOG FLIGHT</button>
+        <button id="sync-btn" type="button" class="btn btn-secondary">SYNC NOW</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Pending on this device</h2>
+    <ol id="pending-list" class="pending"></ol>
+    <p id="pending-empty" class="empty">Outbox empty. Everything is synced.</p>
+    <p id="storage-note" class="note" hidden>This browser may clear stored data if the device runs low on space. Sync soon, and add this page to your home screen for safer storage.</p>
+  </section>
+
+  <section class="card">
+    <h2>Recently synced <span class="h2-sub">readable offline</span></h2>
+    <ol id="synced-list" class="pending"></ol>
+    <p id="synced-empty" class="empty">Nothing synced from this device yet.</p>
+    <div class="actions"><button id="clear-synced-btn" type="button" class="btn btn-ghost" hidden>CLEAR THIS LIST</button></div>
+  </section>
+  <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
+</main>
+</body>
+</html>
