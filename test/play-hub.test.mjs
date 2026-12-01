@@ -1,6 +1,6 @@
 /**
- * Play hub: /play, /play/pattern-work, /play/ramp-rush, legacy /cockpit redirects,
- * strict CSP, Play nav link, and no arcade buttons on Dashboard or Training.
+ * Play hub: /play, /play/pattern-work, /play/ramp-rush, Amber Vector card, legacy /cockpit redirects,
+ * strict CSP, Play nav link, 3-card grid layout, and no arcade buttons on Dashboard or Training.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +23,7 @@ async function serve(dataDir) {
 }
 
 function isArcadeButton(html) {
-  return /data-pattern-link|data-ramp-rush-link|Pattern Work trainer|RAMP RUSH · LINE-SERVICE GAME|\/cockpit\/pattern|\/cockpit\/ramp-rush/.test(html);
+  return /data-pattern-link|data-ramp-rush-link|data-play-amber|Pattern Work trainer|RAMP RUSH · LINE-SERVICE GAME|Launch Amber Vector|ambervector\.digitalaviationpool\.com|\/cockpit\/pattern|\/cockpit\/ramp-rush/.test(html);
 }
 
 test('page markup: strict-CSP friendly (no inline script/style/handlers) and frames games as arcade', () => {
@@ -34,9 +34,16 @@ test('page markup: strict-CSP friendly (no inline script/style/handlers) and fra
   assert.ok(!/<style\b/i.test(html)); assert.ok(!/\sstyle=/i.test(html)); assert.ok(!/\son[a-z]+=/i.test(html));
   assert.match(html, /<link rel="stylesheet" href="\/js\/play\/play.css">/);
   assert.match(html, /<script type="module" src="\/js\/play\/clock.js">/);
-  assert.match(html, /data-play-pattern/); assert.match(html, /data-play-ramp/);
+  assert.match(html, /data-play-pattern/); assert.match(html, /data-play-ramp/); assert.match(html, /data-play-amber/);
   assert.match(html, /href="\/play\/pattern-work\?demo=1"/);
   assert.match(html, /href="\/play\/ramp-rush\?demo=1"/);
+  assert.match(html, /AMBER VECTOR/);
+  assert.match(html, /One-tap flight path/);
+  assert.match(html, /One tap is all you get/);
+  assert.match(html, /href="https:\/\/ambervector\.digitalaviationpool\.com"/);
+  assert.match(html, /target="_blank"/);
+  assert.match(html, /rel="noopener noreferrer"/);
+  assert.match(html, /Launch Amber Vector ↗/);
   assert.match(html, /href="\/cockpit\?demo=1"/);
   assert.match(html, /Aviation mini-games/);
   assert.match(html, /Not flight training/);
@@ -71,10 +78,19 @@ test('GET /play, /play/pattern-work, /play/ramp-rush: 200, strict CSP, assets; D
     assert.equal(r.status, 200);
     for (const [k, v] of Object.entries(PLAY_HEADERS)) assert.equal(r.headers.get(k), v, k);
     let html = await r.text();
-    assert.match(html, />PLAY</); assert.match(html, /PATTERN WORK/); assert.match(html, /RAMP RUSH/);
-    assert.match(html, /data-play-pattern/); assert.match(html, /data-play-ramp/);
+    assert.match(html, />PLAY</); assert.match(html, /PATTERN WORK/); assert.match(html, /RAMP RUSH/); assert.match(html, /AMBER VECTOR/);
+    assert.match(html, /data-play-pattern/); assert.match(html, /data-play-ramp/); assert.match(html, /data-play-amber/);
+    assert.match(html, /href="https:\/\/ambervector\.digitalaviationpool\.com"/);
+    assert.match(html, /target="_blank"/);
+    assert.match(html, /rel="noopener noreferrer"/);
+    assert.match(html, /Launch Amber Vector ↗/);
     assert.match(html, /href="\/play" data-play-link/);
     assert.ok(!/\sstyle=/.test(html));
+
+    const css = await (await fetch(s.base + '/js/play/play.css')).text();
+    assert.match(css, /\.play-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+    assert.match(css, /@media\(max-width:1024px\)/);
+    assert.match(css, /@media\(max-width:720px\)\{[\s\S]*?\.play-grid\{grid-template-columns:1fr\}/);
 
     r = await fetch(s.base + '/play?demo=1');
     assert.equal(r.status, 200);
@@ -137,6 +153,15 @@ test('GET /play, /play/pattern-work, /play/ramp-rush: 200, strict CSP, assets; D
       assert.equal(r.headers.get('location'), to, from);
     }
   } finally { await s.close(); }
+});
+
+
+test('play grid is 3 columns on desktop/laptop and stacks to one column on mobile', () => {
+  const css = fs.readFileSync('public/js/play/play.css', 'utf8');
+  assert.match(css, /\.play-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css, /@media\(max-width:1024px\)/, 'laptop-width card tightening');
+  assert.match(css, /@media\(max-width:720px\)\{[\s\S]*?\.play-grid\{grid-template-columns:1fr\}/, 'mobile stacks to a single column (covers 375px)');
+  assert.ok(!/grid-template-columns:repeat\(2,/.test(css), 'no leftover 2-column hub grid');
 });
 
 test('public-repo clean: no personal names, employer/club names, or real tail numbers in Play hub files', () => {

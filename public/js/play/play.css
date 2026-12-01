@@ -4,11 +4,15 @@ body.play{min-height:100vh}
 .play-hero:before{content:"";position:absolute;inset:auto -40px -80px auto;width:280px;height:280px;border-radius:50%;background:conic-gradient(from 210deg,rgba(34,211,238,.35),rgba(251,191,36,.25),rgba(244,114,208,.3),rgba(34,211,238,.35));filter:blur(8px);opacity:.55;pointer-events:none}
 .play-title{font:800 64px/0.9 var(--mono);letter-spacing:.12em;margin:8px 0 12px;color:var(--txt);text-shadow:0 0 40px rgba(34,211,238,.25)}
 .play-lead{max-width:46rem;color:var(--dim);font-size:15px;line-height:1.55}
-.play-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.play-card{padding:24px 22px 22px;display:flex;flex-direction:column;gap:10px;min-height:240px}
+.play-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.play-card{padding:24px 22px 22px;display:flex;flex-direction:column;gap:10px;min-height:240px;min-width:0}
 .play-card h2{font:800 26px/1.1 var(--mono);letter-spacing:.1em;margin:0}
 .play-card p{color:var(--dim);flex:1;margin:0}
 .play-card .btn{align-self:flex-start;margin-top:6px}
+@media(max-width:1024px){
+  .play-card{padding:20px 16px 18px}
+  .play-card h2{font-size:22px;letter-spacing:.08em}
+}
 @media(max-width:720px){
   .play-title{font-size:44px}
   .play-hero{padding:24px 18px 20px}
