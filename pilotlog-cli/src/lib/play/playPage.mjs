@@ -3,7 +3,7 @@
  *
  * Static markup + external stylesheets (/play/chrome.css, /js/play/play.css) and /js/play/clock.js,
  * so the page runs under a strict CSP with no inline script and no inline style. Signed-in and
- * signed-out visitors can both open the hub and launch either game. No database access.
+ * signed-out visitors can both open the hub and launch any of the games. No database access.
  */
 import { renderNav, demoQ } from '../cockpit/chrome.mjs';
 import { FAVICON_LINKS } from '../cockpit/favicon.mjs';
@@ -51,6 +51,12 @@ ${renderNav(esc, { active: 'play', demo: ctx.demo, user: ctx.user, timeZone: ctx
     <h2>RAMP RUSH</h2>
     <p>Marshal arrivals into GA or jet spots, chock and cone them, fuel with the right truck, plug the GPU, and turn every aircraft before its slot closes.</p>
     <a class="btn" href="/play/ramp-rush${q}" data-play-ramp>Launch Ramp Rush ▸</a>
+  </article>
+  <article class="glass play-card">
+    <div class="eyebrow">One-tap flight path</div>
+    <h2>AMBER VECTOR</h2>
+    <p>One tap is all you get. Stay on the flight path, hit the beacons, and fight through storms for max distance.</p>
+    <a class="btn" href="https://ambervector.digitalaviationpool.com" target="_blank" rel="noopener noreferrer" data-play-amber>Launch Amber Vector ↗</a>
   </article>
 </section>
 </div>

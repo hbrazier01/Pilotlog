@@ -10,5 +10,6 @@ training or certification.
 |---|---|---|
 | Pattern Work | `/play/pattern-work` | Fly a closed traffic pattern and land in the touchdown zone |
 | Ramp Rush | `/play/ramp-rush` | FBO line-service arcade: marshal, fuel, GPU, and turn aircraft |
+| Amber Vector | [ambervector.digitalaviationpool.com](https://ambervector.digitalaviationpool.com) | One-tap flight-path game (opens in a new tab) |
 
 Legacy `/cockpit/pattern`, `/cockpit/pattern-work`, and `/cockpit/ramp-rush` redirect to the `/play` routes.
