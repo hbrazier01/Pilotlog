@@ -74,6 +74,11 @@ table.im-grid tr.skip .why{color:#fca5a5}
 .im-st.skip{background:rgba(248,113,113,.12);color:#fca5a5;border:1px solid rgba(248,113,113,.45)}
 .im-confirm{margin-top:14px;padding:14px 16px;border:1px solid rgba(34,211,238,.45);border-radius:14px;background:rgba(34,211,238,.06)}
 .im-confirm p{margin-bottom:8px;font-size:13px}
+.im-batch{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.im-batch:last-child{border-bottom:0}
+.im-batch-meta{font:600 12px/1.45 var(--mono);color:var(--dim)}
+.im-batch-meta b{color:var(--txt)}
+.im-batch .btn{flex:0 0 auto}
 .im-cols{font:600 11px/1.6 var(--mono);color:var(--dim);margin-top:10px}
 .im-cols b{color:var(--txt)}
 .im-cols details{margin-top:6px}.im-cols summary{cursor:pointer;color:var(--cy)}
@@ -150,7 +155,7 @@ ${renderNav(esc, { active: 'logbook', demo, user, timeZone: settings?.timeZone |
   </div>
   <div class="im-confirm" id="imConfirm" hidden role="alertdialog" aria-labelledby="imConfirmText">
     <p id="imConfirmText"></p>
-    <p class="dim">Imported flights are saved as unsigned entries with no instructor signature. You can delete any of them from the Logbook page.</p>
+    <p class="dim">Imported flights are saved as unsigned entries with no instructor signature. You can undo a recent import below, or delete any flight from the Logbook page.</p>
     <div class="im-act">
       <button class="btn" id="imConfirmYes" type="button">Confirm import</button>
       <button class="btn ghost" id="imConfirmNo" type="button">Back to preview</button>
@@ -160,7 +165,25 @@ ${renderNav(esc, { active: 'logbook', demo, user, timeZone: settings?.timeZone |
 
 <section class="glass im-sec" id="imDone" hidden aria-live="polite">
   <div class="im-flag gr" role="status"><i>✓</i><span id="imDoneText"></span></div>
-  <div class="im-act"><a class="btn" id="imDoneLink" href="/cockpit/logbook${q}">Open Logbook →</a><button class="btn ghost" id="imAgain" type="button">Import another file</button></div>
+  <div class="im-act">
+    <a class="btn" id="imDoneLink" href="/cockpit/logbook${q}">Open Logbook →</a>
+    <button class="btn ghost" id="imUndoLast" type="button">Undo this import</button>
+    <button class="btn ghost" id="imAgain" type="button">Import another file</button>
+  </div>
+</section>
+
+<section class="glass im-sec" id="imBatches" hidden aria-labelledby="im-h3">
+  <h2 id="im-h3"><span class="num">3</span>Recent imports</h2>
+  <p class="im-hint">Undo removes only unsigned imported flights from that batch. Manually logged flights, Ramp Mode flights, and anything later signed are left alone.</p>
+  <div id="imBatchList"></div>
+  <div class="im-confirm" id="imUndoConfirm" hidden role="alertdialog" aria-labelledby="imUndoText">
+    <p id="imUndoText"></p>
+    <div class="im-act">
+      <button class="btn" id="imUndoYes" type="button">Confirm undo</button>
+      <button class="btn ghost" id="imUndoNo" type="button">Keep these flights</button>
+    </div>
+  </div>
+  <span class="im-msg" id="imUndoMsg" role="status" aria-live="polite"></span>
 </section>
 </main>
 </div>

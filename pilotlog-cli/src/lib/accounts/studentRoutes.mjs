@@ -22,6 +22,7 @@ import { computeCountdown, countdownDemo, applyCountdownPatch, normalizeCountdow
 import { sanitizeEntry } from "../cockpit/entries.mjs";
 import { planImport } from "../logbook-import/plan.mjs";
 import { readText, previewPayload, commitImport, IMPORT_PATHS, COMMIT_COOLDOWN_MS } from "../logbook-import/service.mjs";
+import { listImportBatches, undoImportBatch, BATCH_ID_RE } from "../logbook-import/undo.mjs";
 import { syncRampBatch } from "../ramp/service.mjs";
 import { rampModeEnabled, RAMP_PATHS } from "../ramp/routes.mjs";
 import { settingsFor, sanitizeSettings } from "../cockpit/settings.mjs";
@@ -147,6 +148,7 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
   // ── logbook CSV import (ForeFlight + plain CSV): preview writes nothing; commit saves UNSIGNED entries only ──
   // Preview works signed out (stateless, no duplicate check) and signed in (duplicates checked against that student's
   // own logbook). Commit needs a session, re-parses the submitted text server-side, and is limited to one per cooldown.
+  // Undo lists and removes only this student's unsigned csv-import rows for a given batch id (idempotent).
   const cooldownEnv = Number(env.PILOTLOG_IMPORT_COOLDOWN_MS);
   const importCooldownMs = env.PILOTLOG_IMPORT_COOLDOWN_MS !== undefined && Number.isFinite(cooldownEnv) && cooldownEnv >= 0 ? cooldownEnv : COMMIT_COOLDOWN_MS;
   const lastImportAt = new Map();
@@ -177,6 +179,21 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
     } catch (err) { lastImportAt.delete(s.id); throw err; }
     if (result.status !== 201) lastImportAt.delete(s.id);
     res.status(result.status).json(result.body);
+  }));
+  app.get(IMPORT_PATHS.batches, guard, wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const s = st(req);
+    if (!s) return res.status(401).json(SIGN_IN_REQUIRED);
+    res.json({ ok: true, signedIn: true, demo: false, batches: listImportBatches(await data.entries(s)) });
+  }));
+  app.post(IMPORT_PATHS.undo, ...write(async (req, res, s) => {
+    if (req.body?.confirm !== true) return res.status(400).json({ error: "Confirm before undoing this import." });
+    const batchId = typeof req.body?.batchId === "string" ? req.body.batchId.trim() : "";
+    if (!BATCH_ID_RE.test(batchId)) return res.status(400).json({ error: "That import could not be found." });
+    const result = undoImportBatch(await data.entries(s), batchId);
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    if (result.removed) await data.saveEntries(s, result.entries);
+    res.json({ ok: true, batchId: result.batchId, removed: result.removed, kept: result.kept, unsigned: true, batches: result.batches });
   }));
   // ── Ramp Mode offline sync: verified flights from the device outbox become UNSIGNED logbook entries (idempotent per entry id) ──
   if (rampModeEnabled(env)) {

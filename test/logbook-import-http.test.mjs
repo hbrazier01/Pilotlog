@@ -1,7 +1,7 @@
 /**
- * Logbook CSV import over HTTP: the /cockpit/import page (200, strict CSP, no inline script/style/handlers), the preview and
- * commit endpoints, signed-out vs signed-in behaviour, per-student isolation, idempotent re-import, legacy (accounts-off)
- * behaviour, a headless-browser walk through the real UI, and the same flow against Postgres sessions.
+ * Logbook CSV import over HTTP: the /cockpit/import page (200, strict CSP, no inline script/style/handlers), the preview,
+ * commit and undo endpoints, signed-out vs signed-in behaviour, per-student isolation, idempotent re-import / re-undo,
+ * legacy (accounts-off) behaviour, a headless-browser walk through the real UI, and the same flow against Postgres sessions.
  *
  * In-memory tests run everywhere (a memory-backed student store + a fake session header). Postgres tests need
  * PILOTLOG_TEST_DATABASE_URL; the browser test is skipped when Chrome is not installed.
@@ -32,6 +32,8 @@ const TEST_DB = process.env.PILOTLOG_TEST_DATABASE_URL;
 const pgTest = TEST_DB ? test : test.skip;
 const PREVIEW = '/api/cockpit/entries/import/preview';
 const COMMIT = '/api/cockpit/entries/import';
+const BATCHES = '/api/cockpit/entries/import/batches';
+const UNDO = '/api/cockpit/entries/import/undo';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TEXT = foreflightExport();
 const GOOD_COUNT = GOOD_FLIGHTS.length + 1; // 7 clean flights + 1 row that only warns
@@ -108,12 +110,13 @@ test('import page: HTTP 200 signed out, ?demo=1, and signed in; strict CSP heade
       assert.match(html, /<script type="module" src="\/js\/logbook-import\/import\.js">/);
       assert.match(html, /unsigned/i); assert.match(html, /ForeFlight/);
       assert.match(html, /Preview import/); assert.match(html, /Confirm import/);
+      assert.match(html, /Undo this import/); assert.match(html, /Recent imports/); assert.match(html, /Confirm undo/);
       if (!who) assert.match(html, /href="\/signin"/);
       if (who) assert.ok(!/data-demo="1"/.test(html) || p.includes('demo'), label);
     }
     const css = await s.call('GET', '/cockpit/import/chrome.css');
     assert.equal(css.status, 200); assert.match(css.headers.get('content-type'), /text\/css/);
-    assert.match(await css.text(), /\.im-confirm/);
+    const cssText = await css.text(); assert.match(cssText, /\.im-confirm/); assert.match(cssText, /\.im-batch/);
     for (const asset of ['/js/logbook-import/import.js', '/js/play/clock.js']) {
       const r = await s.call('GET', asset); assert.equal(r.status, 200, asset); assert.match(r.headers.get('content-type'), /javascript/);
     }
@@ -169,6 +172,8 @@ test('signed out (v2 mode): preview works and writes nothing; commit is 401; cro
     assert.equal(j.summary.importable, GOOD_COUNT); assert.equal(j.format, 'foreflight');
     assert.equal(s.store.raw.size, 0, 'nothing stored');
     assert.equal((await s.call('POST', COMMIT, { body: { text: TEXT, confirm: true, selected: allIds(j) } })).status, 401);
+    assert.equal((await s.call('GET', BATCHES, { body: undefined })).status, 401);
+    assert.equal((await s.call('POST', UNDO, { body: { batchId: 'aaaaaaaaaaaa', confirm: true } })).status, 401);
     assert.equal(s.store.raw.size, 0);
     assert.equal((await s.call('POST', PREVIEW, { body: { text: TEXT }, origin: 'https://evil.example' })).status, 403);
     assert.equal((await s.call('POST', PREVIEW, { body: { text: TEXT }, origin: null })).status, 403);
@@ -191,6 +196,9 @@ test('legacy mode (accounts off): page and stateless preview work, saving is clo
     assert.equal(p.status, 200); const j = await p.json(); assert.equal(j.canImport, false); assert.equal(j.summary.importable, GOOD_COUNT);
     const c = await s.call('POST', COMMIT, { body: { text: TEXT, confirm: true, selected: [0] } });
     assert.equal(c.status, 410); assert.equal((await c.json()).readOnly, true);
+    const b = await s.call('GET', BATCHES); assert.equal(b.status, 410); assert.equal((await b.json()).readOnly, true);
+    const u = await s.call('POST', UNDO, { body: { batchId: 'aaaaaaaaaaaa', confirm: true } });
+    assert.equal(u.status, 410); assert.equal((await u.json()).readOnly, true);
     assert.deepEqual(fs.readdirSync(dataDir).sort(), before);
     assert.equal(fs.readFileSync(path.join(dataDir, 'entries.json'), 'utf8'), '[]');
   } finally { await s.close(); }
@@ -377,6 +385,20 @@ test('browser: paste → preview → untick → confirm → saved; zero CSP viol
     await page.waitForSelector('#imResult:not([hidden]) #imRows tr');
     assert.match(await page.$eval('#imGauges', (el) => el.textContent), /Duplicates/);
     assert.equal(await page.$eval('#imReview', (el) => el.disabled), false, 'the one new flight is still selected');
+    // undo is two-tap: cancel leaves the flights, confirm removes only that batch
+    await page.waitForSelector('#imBatches:not([hidden])');
+    assert.match(await page.$eval('#imBatchList', (el) => el.textContent), /7 flights/);
+    await page.click('#imBatchList button');
+    assert.equal(await page.$eval('#imUndoConfirm', (el) => el.hidden), false);
+    assert.match(await page.$eval('#imUndoText', (el) => el.textContent), /Remove 7 flights/);
+    await page.click('#imUndoNo');
+    assert.equal(await page.$eval('#imUndoConfirm', (el) => el.hidden), true);
+    assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: A })).json()).entries.length, GOOD_FLIGHTS.length);
+    await page.click('#imBatchList button');
+    await page.click('#imUndoYes');
+    await page.waitForFunction(() => /Removed 7 flights/.test(document.getElementById('imUndoMsg').textContent));
+    assert.deepEqual((await (await s.call('GET', '/api/cockpit/entries', { who: A })).json()).entries, []);
+    assert.match(await page.$eval('#imBatchList', (el) => el.textContent), /No imports to undo/);
     // signed-out visitor: preview only
     const out = await browser.newPage(); watch(out);
     await out.goto(`${s.base}/cockpit/import?demo=1`, { waitUntil: 'networkidle0' });
@@ -384,6 +406,7 @@ test('browser: paste → preview → untick → confirm → saved; zero CSP viol
     await out.click('#imPreview');
     await out.waitForSelector('#imResult:not([hidden]) #imRows tr');
     assert.equal(await out.$eval('#imReview', (el) => el.hidden), true, 'no import button when signed out');
+    assert.equal(await out.$eval('#imBatches', (el) => el.hidden), true, 'no undo list when signed out');
     assert.match(await out.$eval('#imSel', (el) => el.textContent), /Sign in/);
     assert.equal(await out.$$eval('#imRows input[type=checkbox]:not([disabled])', (n) => n.length), 0);
     // error path: a file that is not a logbook
@@ -393,6 +416,122 @@ test('browser: paste → preview → untick → confirm → saved; zero CSP viol
     assert.equal(await out.$eval('#imResult', (el) => el.hidden), true);
     assert.deepEqual(problems.filter((p) => !/status of 400/.test(p)), []);
   } finally { await browser.close(); await s.close(); }
+});
+
+
+// ── Undo import ──────────────────────────────────────────────────────────────
+const hid = (n) => n.toString(16).padStart(16, '0');
+function seedEntries(store, student, list) { store.raw.set(`${student.id}:entries`, JSON.stringify(list)); }
+function readEntries(store, student) { const raw = store.raw.get(`${student.id}:entries`); return raw ? JSON.parse(raw) : []; }
+
+function sampleEntries(batchA, batchB) {
+  return [
+    { id: hid(1), date: '2026-05-01', aircraftId: 'N123AB', from: 'KAPA', to: 'KBJC', totalTime: 1.2, source: 'csv-import', importFormat: 'foreflight', importBatch: batchA, unsigned: true, createdAt: '2026-11-01T00:00:00.000Z', remarks: 'batch A 1' },
+    { id: hid(2), date: '2026-05-02', aircraftId: 'N123AB', from: 'KBJC', to: 'KAPA', totalTime: 1.0, source: 'csv-import', importFormat: 'foreflight', importBatch: batchA, unsigned: true, createdAt: '2026-11-01T00:01:00.000Z', remarks: 'batch A 2' },
+    { id: hid(3), date: '2026-05-03', aircraftId: 'N456CD', from: 'KAPA', to: 'KAPA', totalTime: 0.8, source: 'csv-import', importFormat: 'csv', importBatch: batchB, unsigned: true, createdAt: '2026-12-01T00:00:00.000Z', remarks: 'batch B' },
+    { id: hid(4), date: '2026-05-04', aircraftId: 'N999ZZ', from: 'KAPA', to: 'KAPA', totalTime: 1.1, createdAt: '2026-10-01T00:00:00.000Z', remarks: 'hand logged' },
+    { id: hid(5), date: '2026-05-05', aircraftId: 'N0000A', from: 'KAPA', to: 'KAPA', totalTime: 0.7, source: 'ramp-offline', unsigned: true, createdAt: '2026-11-15T00:00:00.000Z', remarks: 'ramp' },
+    { id: hid(6), date: '2026-05-06', aircraftId: 'N123AB', from: 'KAPA', to: 'KAPA', totalTime: 1.5, source: 'csv-import', importFormat: 'foreflight', importBatch: batchA, unsigned: false, signed: true, cfiSignature: 'x', createdAt: '2026-11-01T00:02:00.000Z', remarks: 'later signed' },
+  ];
+}
+
+test('undo: lists recent batches and removes only that unsigned csv-import batch; other entries stay; re-undo is 0', async () => {
+  const s = await serve();
+  try {
+    const A = memStudent(), B = memStudent();
+    const batchA = 'aaaaaaaaaaaa', batchB = 'bbbbbbbbbbbb', batchC = 'cccccccccccc';
+    seedEntries(s.store, A, sampleEntries(batchA, batchB));
+    seedEntries(s.store, B, [
+      { id: hid(20), date: '2026-05-01', aircraftId: 'N123AB', totalTime: 2, source: 'csv-import', importBatch: batchC, unsigned: true, createdAt: '2026-12-01T12:00:00.000Z' },
+    ]);
+
+    const listed = await s.call('GET', BATCHES, { who: A });
+    assert.equal(listed.status, 200); assert.equal(listed.headers.get('cache-control'), 'no-store');
+    const body = await listed.json();
+    assert.equal(body.ok, true); assert.equal(body.signedIn, true);
+    assert.deepEqual(body.batches.map((b) => b.batchId), [batchB, batchA]);
+    assert.equal(body.batches[0].count, 1); assert.equal(body.batches[1].count, 2);
+    assert.equal(body.batches[1].hours, 2.2);
+    assert.ok(!body.batches.some((b) => b.batchId === batchC), 'student B batch is not listed for A');
+
+    // confirm is required; bad/cross-origin ids are refused; nothing is deleted
+    assert.equal((await s.call('POST', UNDO, { who: A, body: { batchId: batchA } })).status, 400);
+    assert.equal((await s.call('POST', UNDO, { who: A, body: { batchId: batchA, confirm: 'true' } })).status, 400);
+    assert.equal((await s.call('POST', UNDO, { who: A, body: { batchId: 'not-valid', confirm: true } })).status, 400);
+    assert.equal((await s.call('POST', UNDO, { who: A, origin: 'https://evil.example', body: { batchId: batchA, confirm: true } })).status, 403);
+    assert.equal(readEntries(s.store, A).length, 6);
+
+    const undone = await s.call('POST', UNDO, { who: A, body: { batchId: batchA, confirm: true } });
+    assert.equal(undone.status, 200);
+    const u = await undone.json();
+    assert.equal(u.ok, true); assert.equal(u.removed, 2); assert.equal(u.kept, 1); assert.equal(u.unsigned, true); assert.equal(u.batchId, batchA);
+    assert.deepEqual(u.batches.map((b) => b.batchId), [batchB]);
+    const left = (await (await s.call('GET', '/api/cockpit/entries', { who: A })).json()).entries;
+    assert.deepEqual(left.map((e) => e.id), [hid(3), hid(4), hid(5), hid(6)]);
+    assert.equal(left.find((e) => e.id === hid(4)).remarks, 'hand logged');
+    assert.equal(left.find((e) => e.id === hid(5)).source, 'ramp-offline');
+    assert.equal(left.find((e) => e.id === hid(6)).signed, true);
+    assert.equal(left.find((e) => e.id === hid(3)).importBatch, batchB);
+
+    const again = await (await s.call('POST', UNDO, { who: A, body: { batchId: batchA, confirm: true } })).json();
+    assert.equal(again.ok, true); assert.equal(again.removed, 0); assert.equal(again.kept, 1);
+    assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: A })).json()).entries.length, 4);
+
+    // A cannot undo B's batch (same id space, different student)
+    const sneak = await (await s.call('POST', UNDO, { who: A, body: { batchId: batchC, confirm: true } })).json();
+    assert.equal(sneak.removed, 0);
+    assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: B })).json()).entries.length, 1);
+    assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: B })).json()).entries[0].importBatch, batchC);
+
+    // unknown but well-formed batch: success, zero removed
+    const missing = await (await s.call('POST', UNDO, { who: A, body: { batchId: 'dddddddddddd', confirm: true } })).json();
+    assert.equal(missing.ok, true); assert.equal(missing.removed, 0);
+  } finally { await s.close(); }
+});
+
+test('undo: 401 when signed out / demo header is absent; 410 when accounts are off; signed-in page exposes the undo UI cleanly', async () => {
+  const s = await serve();
+  try {
+    const A = memStudent();
+    seedEntries(s.store, A, sampleEntries('aaaaaaaaaaaa', 'bbbbbbbbbbbb'));
+    assert.equal((await s.call('GET', BATCHES)).status, 401);
+    assert.equal((await s.call('POST', UNDO, { body: { batchId: 'aaaaaaaaaaaa', confirm: true } })).status, 401);
+    assert.equal(readEntries(s.store, A).length, 6, 'signed-out undo must not touch a stored logbook');
+    const html = await (await s.call('GET', '/cockpit/import', { who: A })).text();
+    assert.match(html, /id="imBatches"/); assert.match(html, /id="imUndoConfirm"/);
+    assert.match(html, /Confirm undo/); assert.match(html, /Undo this import/);
+    assertStrictMarkup(html);
+  } finally { await s.close(); }
+
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-undo-legacy-'));
+  fs.writeFileSync(path.join(dataDir, 'entries.json'), JSON.stringify([{ id: hid(1), date: '2026-05-01', totalTime: 1, source: 'csv-import', importBatch: 'aaaaaaaaaaaa', unsigned: true }]));
+  const before = fs.readFileSync(path.join(dataDir, 'entries.json'), 'utf8');
+  const legacy = await serve({ mode: 'legacy', dataDir });
+  try {
+    assert.equal((await legacy.call('GET', BATCHES)).status, 410);
+    const u = await legacy.call('POST', UNDO, { body: { batchId: 'aaaaaaaaaaaa', confirm: true } });
+    assert.equal(u.status, 410); assert.equal((await u.json()).readOnly, true);
+    assert.equal(fs.readFileSync(path.join(dataDir, 'entries.json'), 'utf8'), before);
+  } finally { await legacy.close(); }
+});
+
+test('import page after a commit shows the new batch, and Dashboard / Training / Play / Ramp stay free of undo UI', async () => {
+  const s = await serve();
+  try {
+    const A = memStudent();
+    const prev = await (await s.call('POST', PREVIEW, { who: A, body: { text: TEXT } })).json();
+    const r = await s.call('POST', COMMIT, { who: A, body: { text: TEXT, confirm: true, selected: allIds(prev) } });
+    const done = await r.json();
+    assert.equal(r.status, 201);
+    const listed = await (await s.call('GET', BATCHES, { who: A })).json();
+    assert.equal(listed.batches.length, 1);
+    assert.equal(listed.batches[0].batchId, done.batchId);
+    assert.equal(listed.batches[0].count, done.imported);
+    for (const p of ['/cockpit?demo=1', '/cockpit/training?demo=1', '/play?demo=1']) {
+      const h = await (await s.call('GET', p)).text();
+      assert.ok(!/imUndo|Recent imports|Undo this import/.test(h), `${p} must not mention undo-import`);
+    }
+  } finally { await s.close(); }
 });
 
 // ── Postgres (accounts v2 sessions) ──────────────────────────────────────────
@@ -452,6 +591,21 @@ pgTest('postgres: signed-in import end to end (sessions, student_docs), unsigned
       assert.equal((await s.call('POST', COMMIT, { who: B, body: { text: TEXT, confirm: true, selected: [0, 1] } })).status, 201);
       assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: B })).json()).entries.length, 2);
       assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: A })).json()).entries.length, GOOD_COUNT);
+
+      // A cannot undo B's batch; B's undo does not touch A; re-undo is idempotent
+      const bEntries = (await (await s.call('GET', '/api/cockpit/entries', { who: B })).json()).entries;
+      const bBatch = bEntries[0].importBatch;
+      assert.equal((await s.call('POST', UNDO, { who: A, body: { batchId: bBatch, confirm: true } })).status, 200);
+      assert.equal((await (await (await s.call('POST', UNDO, { who: A, body: { batchId: bBatch, confirm: true } })).json())).removed, 0);
+      assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: B })).json()).entries.length, 2);
+      assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: A })).json()).entries.length, GOOD_COUNT);
+      const undone = await (await s.call('POST', UNDO, { who: B, body: { batchId: bBatch, confirm: true } })).json();
+      assert.equal(undone.removed, 2); assert.equal(undone.kept, 0);
+      assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: B })).json()).entries.length, 0);
+      assert.equal((await (await s.call('GET', '/api/cockpit/entries', { who: A })).json()).entries.length, GOOD_COUNT);
+      assert.equal((await (await s.call('POST', UNDO, { who: B, body: { batchId: bBatch, confirm: true } })).json()).removed, 0);
+      assert.equal((await s.call('GET', BATCHES)).status, 401);
+      assert.equal((await s.call('POST', UNDO, { body: { batchId: bBatch, confirm: true } })).status, 401);
 
       // imported flights flow into the same readiness math: the Logbook page + club-switch packet read them (device time split out)
       const hand = await (await s.call('GET', '/api/cockpit/handoff', { who: A })).json();
