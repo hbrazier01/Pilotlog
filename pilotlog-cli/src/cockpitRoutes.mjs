@@ -31,6 +31,9 @@ import { getKapaWeather, getStationWeather } from './lib/weather/fetch.mjs';
 import { settingsFor, writeSettings, bookingAction, sanitizeSettings, readSettings } from './lib/cockpit/settings.mjs';
 import { renderSettingsPage } from './lib/cockpit/settingsPage.mjs';
 import { renderRadioPage } from './lib/cockpit/radioPage.mjs';
+import { renderCountdownPage } from './lib/cockpit/countdownPage.mjs';
+import { computeCountdown, countdownDemo, configFromDoc } from './lib/checkride/countdown.mjs';
+import { mergeFlightDetails } from './lib/checkride/index.mjs';
 import { getRadioAirportData } from './lib/airport/airportData.mjs';
 import { parseTileParams, terrariumUrl } from './lib/weather/terrain.mjs';
 import { imageryEnabled, fetchImageryTile, imageryAttribution } from './lib/weather/imagery.mjs';
@@ -299,6 +302,25 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
   });
   app.get('/cockpit/acs', htmlPage((esc, ctx) => renderAcsPage(esc, ctx)));
   app.get('/cockpit/resources', htmlPage((esc, ctx) => renderResourcesPage(esc, ctx)));
+  // Checkride Countdown. Signed out / ?demo=1 (legacy) = synthetic logbook. Signed in (accounts v2) = that student's
+  // own entries (+ checkride flight details) and saved ticks/dates via accounts.countdownDoc. Legacy single-user = read-only defaults.
+  app.get('/cockpit/countdown', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      if (ctx.demo) {
+        const d = countdownDemo();
+        return res.type('html').send(renderCountdownPage(escapeHtml, { ...ctx, cd: computeCountdown(d.entries, d.config) }));
+      }
+      const doc = accounts?.countdownDoc ? await accounts.countdownDoc(req) : null;
+      const editable = !!(accounts?.countdownDoc && ctx.user?.account?.signedIn);
+      const entries = mergeFlightDetails(ctx.entries || [], ctx.cr?.flightDetails || {});
+      res.set('Cache-Control', 'no-store').type('html')
+        .send(renderCountdownPage(escapeHtml, { ...ctx, editable, cd: computeCountdown(entries, configFromDoc(doc)) }));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
   app.get('/cockpit/radio', async (req, res) => {
     try {
       const ctx = await loadContext(req);

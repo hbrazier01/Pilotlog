@@ -14,9 +14,11 @@
 import crypto from "node:crypto";
 import { createStudentStore } from "./studentStore.mjs";
 import { createStudentData, sanitizeRadioAttempt } from "./studentData.mjs";
+import { createCountdownStore } from "./countdownStore.mjs";
 import { sameOriginWritesV2 } from "./http.mjs";
-import { computeCheckride, ENDORSEMENT_CATALOG, sanitizeEndorsement, ACS_STATUSES, isValidAcsTask } from "../checkride/index.mjs";
+import { computeCheckride, mergeFlightDetails, ENDORSEMENT_CATALOG, sanitizeEndorsement, ACS_STATUSES, isValidAcsTask } from "../checkride/index.mjs";
 import { demoData } from "../checkride/insights.mjs";
+import { computeCountdown, countdownDemo, applyCountdownPatch, normalizeCountdownDoc, configFromDoc } from "../checkride/countdown.mjs";
 import { sanitizeEntry } from "../cockpit/entries.mjs";
 import { settingsFor, sanitizeSettings } from "../cockpit/settings.mjs";
 import { DEMO_USER, formatPilotChip } from "../cockpit/profile.mjs";
@@ -42,8 +44,9 @@ export function studentUser(settings, studentId) {
   };
 }
 
-export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env, data: injected = null }) {
+export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env, data: injected = null, countdown: injectedCountdown = null }) {
   const data = injected ?? createStudentData(createStudentStore({ pool, env }));
+  const countdownStore = injectedCountdown ?? (pool ? createCountdownStore({ pool }) : null);
   const st = (req) => (req.accountV2?.studentId ? { id: req.accountV2.studentId } : null);
   const guard = sameOriginWritesV2({ env });
   const wrap = (fn) => async (req, res, next) => {
@@ -248,5 +251,34 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
     res.set("Cache-Control", "no-store").type("html").send(renderCheckridePage(cr, escapeHtml, { entries }));
   }));
 
-  return { loadContext, data };
+  // ── checkride countdown (per-student ticks, check-offs and dates; student id only from the session) ──
+  /** Saved countdown doc for the session student; null when signed out. Missing table (migration not run) → defaults. */
+  async function countdownDoc(req) {
+    const s = st(req);
+    if (!s || !countdownStore) return null;
+    try { return normalizeCountdownDoc(await countdownStore.get(s.id)); } catch (err) {
+      if (/student_countdown/.test(String(err.message))) { console.error("[student] countdown table missing; run migrations"); return normalizeCountdownDoc(null); }
+      throw err;
+    }
+  }
+  async function countdownState(s, doc) {
+    const { entries, store } = await studentState(s);
+    return computeCountdown(mergeFlightDetails(entries, store.flights), configFromDoc(doc));
+  }
+  app.get("/api/cockpit/countdown", wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (isDemo(req)) { const d = countdownDemo(); return res.json({ demo: true, signedIn: false, countdown: computeCountdown(d.entries, d.config) }); }
+    const doc = await countdownDoc(req);
+    res.json({ demo: false, signedIn: true, doc, countdown: await countdownState(st(req), doc) });
+  }));
+  app.put("/api/cockpit/countdown", ...write(async (req, res, s) => {
+    if (!countdownStore) return res.status(503).json({ error: "countdown storage unavailable" });
+    let next;
+    const current = await countdownStore.get(s.id); // DB errors → 500 via wrap, never echoed
+    try { next = applyCountdownPatch(current, req.body); } catch (err) { return res.status(400).json({ ok: false, error: String(err.message || err) }); }
+    await countdownStore.put(s.id, next);
+    res.json({ ok: true, doc: next });
+  }));
+
+  return { loadContext, data, countdownDoc };
 }

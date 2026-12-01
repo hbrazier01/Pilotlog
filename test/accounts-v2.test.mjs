@@ -136,7 +136,8 @@ pgTest('flag on: migrate() up on a fresh database, then idempotent on re-run', (
     assert.equal(rows[0]?.is_nullable, 'YES', t);
   }
   const { rows } = await pool.query(`SELECT count(*)::int AS n FROM accounts_migration_log WHERE kind = 'ddl'`);
-  assert.equal(rows[0].n, 3); // 001 schema + 002 sessions + 003 student docs
+  assert.equal(rows[0].n, 4); // 001 schema + 002 sessions + 003 student docs + 004 countdown (db.migrate)
+  assert.equal(await tableExists(pool, 'student_countdown'), true);
   assert.deepEqual(await migrateAccountsV2(pool), { applied: false });
 }));
 
