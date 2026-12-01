@@ -343,6 +343,11 @@ nav .brand{font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var
 nav .brand:before{content:"";width:18px;height:18px;background:conic-gradient(from 210deg,var(--cy),var(--mg),var(--am),var(--cy));border-radius:50%;box-shadow:0 0 12px rgba(34,211,238,.5)}
 nav a{color:var(--dim);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:7px 12px;border-radius:999px;white-space:nowrap}
 nav a.on{color:var(--txt);background:rgba(34,211,238,.1);box-shadow:inset 0 0 0 1px rgba(34,211,238,.4)}
+nav a.nav-play{margin-left:8px;letter-spacing:.16em;border:1px solid transparent}
+nav a.nav-play:hover{color:var(--am);border-color:rgba(251,191,36,.45)}
+nav a.nav-play.on{color:var(--am);background:rgba(251,191,36,.1);box-shadow:inset 0 0 0 1px rgba(251,191,36,.45);border-bottom-color:var(--am)}
+a.play-back{display:inline-block;margin-top:10px;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+a.play-back:hover{color:var(--cy)}
 .nav-r{margin-left:auto;display:flex;align-items:center;gap:10px;font:600 10px var(--mono);letter-spacing:.12em;color:var(--dim)}
 .live{display:inline-flex;align-items:center;gap:6px;color:var(--gr)}.live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr);animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.35}}

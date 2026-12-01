@@ -31,6 +31,11 @@ nav.top .brand{font-family:var(--mono);font-size:12px;letter-spacing:.22em;color
 nav.top .brand:before{content:"";width:18px;height:18px;background:conic-gradient(from 210deg,var(--cy),var(--mg),var(--am),var(--cy));border-radius:50%;box-shadow:0 0 12px rgba(34,211,238,.5)}
 nav.top a{color:var(--dim);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:7px 11px;border-radius:999px;white-space:nowrap;border-bottom:2px solid transparent}
 nav.top a.on{color:var(--txt);background:rgba(34,211,238,.1);box-shadow:inset 0 0 0 1px rgba(34,211,238,.4);border-bottom-color:var(--cy)}
+nav.top a.nav-play{margin-left:8px;letter-spacing:.16em;border:1px solid transparent}
+nav.top a.nav-play:hover{color:var(--am);border-color:rgba(251,191,36,.45)}
+nav.top a.nav-play.on{color:var(--am);background:rgba(251,191,36,.1);box-shadow:inset 0 0 0 1px rgba(251,191,36,.45);border-bottom-color:var(--am)}
+a.play-back{display:inline-block;margin-top:10px;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+a.play-back:hover{color:var(--cy)}
 .nav-r{margin-left:auto;display:flex;align-items:center;gap:10px;font:600 10px var(--mono);letter-spacing:.1em;color:var(--dim)}
 .live{display:inline-flex;align-items:center;gap:6px;color:var(--gr)}.live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr);animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.35}}
@@ -90,12 +95,14 @@ export function renderNav(esc, { active, demo = false, user = null, timeZone = '
     const href = n.href === '/cockpit' ? `/cockpit${q}` : `${n.href}${q}`;
     return `<a class="${n.id === active ? 'on' : ''}" href="${esc(href)}">${esc(n.label)}</a>`;
   }).join('');
+  const playCls = 'nav-play' + (active === 'play' ? ' on' : '');
   const u = user || (showDemo
     ? { name: 'JORDAN P.', role: 'PRIVATE PILOT STUDENT', initials: 'JP', sample: true }
     : { name: 'PILOT', role: 'PRIVATE PILOT STUDENT', initials: 'P', sample: false });
   return `<nav class="top">
   <span class="brand">PILOTLOG</span>
   ${links}
+  <a class="${playCls}" href="/play${q}" data-play-link>Play</a>
   <div class="nav-r">
     ${showDemo ? '<span class="demo">SAMPLE</span>' : '<span class="live">LIVE</span>'}
     <span class="clock" id="clock" data-tz="${esc(timeZone || '')}">—</span>
