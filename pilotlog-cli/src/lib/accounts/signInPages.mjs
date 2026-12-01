@@ -8,6 +8,7 @@
  */
 import { chromeCss, accountCss } from "../cockpit/chrome.mjs";
 import { midnightNetwork } from "./walletVerify.mjs";
+import { FAVICON_LINKS } from '../cockpit/favicon.mjs';
 
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; " +
   "frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -42,7 +43,7 @@ ${accountCss()}
 function shell(esc, title, body, script, attrs = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#03060f">
-<title>${esc(title)} — PilotLog</title><style>${css}</style></head>
+<title>${esc(title)} — PilotLog</title>${FAVICON_LINKS}<style>${css}</style></head>
 <body${attrs}><main class="wrap"><div class="brandrow">PILOTLOG</div>
 ${body}
 </main><script type="module" src="${esc(script)}"></script></body></html>`;

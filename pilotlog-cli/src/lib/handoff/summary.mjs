@@ -40,7 +40,7 @@ function blank() {
 }
 function add(t, e) {
   const total = n(e.totalTime ?? e.total);
-  t.totalTime += total; t.dual += n(e.dual ?? e.dualReceived); t.solo += n(e.solo); t.pic += n(e.pic);
+  t.totalTime += total; t.dual += n(e.dual ?? e.dualReceived); t.solo += n(e.solo); t.pic += n(e.pic) || n(e.solo); // solo time is PIC time (14 CFR §61.51(e)(1)(i)); same rule as the Dashboard timeline
   t.night += n(e.night); t.xc += n(e.xc ?? e.crossCountry); t.simulatedInstrument += n(e.simulatedInstrument);
   t.dayLandings += n(e.dayLandings); t.nightLandings += n(e.nightLandings); t.flights += 1;
 }
@@ -128,13 +128,15 @@ export function minimumsSnapshot(entries = [], flightDetails = {}, { asOf, testD
     metCount: r.metCount, totalCount: r.totalCount, items, cannotProve: [...CANNOT_PROVE] };
 }
 
-/** Sample logbook for the signed-out view: the shared demo logbook plus fake aircraft IDs and one device session. */
+/**
+ * Sample logbook for the signed-out view: exactly the shared demo logbook (same entries, aircraft IDs, hours and dates as
+ * Dashboard / Logbook / Countdown) plus one clearly-labelled training-device session, which the packet shows separately
+ * and leaves out of the aircraft totals.
+ */
 export function sampleHandoffEntries() {
   const { entries } = demoData();
-  const out = entries.map((e, i) => ({ ...e,
-    aircraftId: i < 9 ? 'SMPL-A' : 'SMPL-B', aircraftType: i < 9 ? 'DA40 (sample)' : 'PA-28-181 (sample)',
-    dayLandings: e.solo ? 3 : 2 }));
-  out.push({ id: 'demoSim', date: out[2]?.date || '2026-01-01', from: '', to: '', aircraftId: 'SIM-AATD', aircraftType: '',
+  const out = entries.map((e) => ({ ...e, dayLandings: e.solo ? 3 : 2 }));
+  out.push({ id: 'demoSim', date: out[2]?.date || '2026-01-01', from: '', to: '', aircraftId: 'BATD-1', aircraftType: '',
     totalTime: 1.0, dual: 1.0, solo: 0, simulatedInstrument: 1.0, remarks: 'Sample training-device session' });
   return out;
 }

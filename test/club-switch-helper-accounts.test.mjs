@@ -76,7 +76,7 @@ pgTest('handoff: per-student isolation, signed-out SAMPLE, ?demo=1 ignored when 
       assert.equal(d.summary.sample, false);
       assert.equal(d.summary.hours.aircraft.totalTime, 1.5); assert.equal(d.summary.hours.device.totalTime, 1);
       assert.deepEqual(d.summary.aircraft.map((a) => [a.aircraftId, a.type]), [['N0000A', 'DA40'], ['SIM-AATD', 'Training device']]);
-      assert.ok(!html.includes('N0000B') && !html.includes('LEGACY-1') && !html.includes('SMPL-A') && !html.includes('SAMPLE DATA'));
+      assert.ok(!html.includes('N0000B') && !html.includes('LEGACY-1') && !html.includes('N123AB') && !html.includes('SAMPLE DATA'));
       assert.ok(!html.includes(A.id) && !html.includes(B.id), 'raw student ids never rendered');
       const scopeA = d.scope;
 
@@ -99,7 +99,7 @@ pgTest('handoff: per-student isolation, signed-out SAMPLE, ?demo=1 ignored when 
       // signed out → SAMPLE only
       r = await s.call('GET', '/cockpit/handoff'); html = await r.text(); d = island(html);
       assert.equal(d.summary.sample, true); assert.equal(d.scope, 'sample');
-      assert.match(html, /SAMPLE DATA/); assert.match(html, /SMPL-A/);
+      assert.match(html, /SAMPLE DATA/); assert.match(html, /N123AB/);
       assert.ok(!html.includes('N0000A') && !html.includes('N0000B') && !html.includes('LEGACY-1'));
       j = await (await s.call('GET', '/api/cockpit/handoff')).json();
       assert.equal(j.demo, true); assert.equal(j.signedIn, false);

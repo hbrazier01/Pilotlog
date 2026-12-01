@@ -6,6 +6,7 @@
  * signed-out visitors can both open the hub and launch either game. No database access.
  */
 import { renderNav, demoQ } from '../cockpit/chrome.mjs';
+import { FAVICON_LINKS } from '../cockpit/favicon.mjs';
 
 export const PLAY_CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
@@ -26,7 +27,7 @@ export function renderPlayHub(esc, ctx = {}) {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03060f">
 <title>Play — PilotLog Arcade</title>
-<link rel="icon" href="data:,">
+${FAVICON_LINKS}
 <link rel="stylesheet" href="/play/chrome.css">
 <link rel="stylesheet" href="/js/play/play.css">
 </head><body class="play">

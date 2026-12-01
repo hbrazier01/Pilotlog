@@ -36,7 +36,9 @@ import { settingsFor, writeSettings, bookingAction, sanitizeSettings, readSettin
 import { renderSettingsPage } from './lib/cockpit/settingsPage.mjs';
 import { renderRadioPage } from './lib/cockpit/radioPage.mjs';
 import { renderCountdownPage } from './lib/cockpit/countdownPage.mjs';
-import { computeCountdown, countdownDemo, configFromDoc } from './lib/checkride/countdown.mjs';
+import { computeCountdown, configFromDoc } from './lib/checkride/countdown.mjs';
+import { registerFavicon } from './lib/cockpit/favicon.mjs';
+import { demoCountdownInput } from './lib/checkride/demoCountdown.mjs';
 import { mergeFlightDetails } from './lib/checkride/index.mjs';
 import { getRadioAirportData } from './lib/airport/airportData.mjs';
 import { parseTileParams, terrariumUrl } from './lib/weather/terrain.mjs';
@@ -66,8 +68,15 @@ import { renderImportPage, importStylesheet, IMPORT_HEADERS } from './lib/logboo
 import { planImport } from './lib/logbook-import/plan.mjs';
 import { readText, previewPayload, IMPORT_PATHS } from './lib/logbook-import/service.mjs';
 
+/** Sample replay starts on the shared sample logbook's most recent flight date (14:15Z), so it sits on the same timeline. */
+export function sampleTrackStartIso(entries = []) {
+  const last = entries.map((e) => String(e.date || '')).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().pop();
+  return `${last || new Date().toISOString().slice(0, 10)}T14:15:00Z`;
+}
+
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null, briefFetch = null }) {
   const store = createCheckrideStore(dataDir, pg);
+  registerFavicon(app); // /favicon.ico + /favicon.svg (cockpit orb)
 
   /** Prefer file-backed cockpit entries so readiness works without a wallet. */
   function cockpitEntries() {
@@ -425,7 +434,7 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
     try {
       const ctx = await loadContext(req);
       if (ctx.demo) {
-        const d = countdownDemo();
+        const d = demoCountdownInput();
         return res.type('html').send(renderCountdownPage(escapeHtml, { ...ctx, cd: computeCountdown(d.entries, d.config) }));
       }
       const doc = accounts?.countdownDoc ? await accounts.countdownDoc(req) : null;
@@ -463,7 +472,7 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
       const stored = !ctx.demo && req.query.entry
         ? (ctx.getTrack ? await ctx.getTrack(String(req.query.entry)) : getTrack(dataDir, String(req.query.entry)))
         : null;
-      const track = ctx.demo ? buildSampleKapaTrack() : (stored || null);
+      const track = ctx.demo ? buildSampleKapaTrack({ startIso: sampleTrackStartIso(ctx.entries) }) : (stored || null);
       const mission = buildMissionMap(ctx.entries, { testDate: ctx.cr?.testDate, cr: ctx.cr });
       const wxForCall = ctx.demo
         ? {
@@ -502,7 +511,7 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
   });
 
   app.get('/api/cockpit/tracks/sample', (_req, res) => {
-    res.json(buildSampleKapaTrack());
+    res.json(buildSampleKapaTrack({ startIso: sampleTrackStartIso(demoData().entries) }));
   });
 
   app.get('/api/cockpit/tracks/:entryId', (req, res) => {

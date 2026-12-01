@@ -18,7 +18,8 @@ import { createCountdownStore } from "./countdownStore.mjs";
 import { sameOriginWritesV2 } from "./http.mjs";
 import { computeCheckride, mergeFlightDetails, ENDORSEMENT_CATALOG, sanitizeEndorsement, ACS_STATUSES, isValidAcsTask } from "../checkride/index.mjs";
 import { demoData } from "../checkride/insights.mjs";
-import { computeCountdown, countdownDemo, applyCountdownPatch, normalizeCountdownDoc, configFromDoc } from "../checkride/countdown.mjs";
+import { demoCountdownInput } from "../checkride/demoCountdown.mjs";
+import { computeCountdown, applyCountdownPatch, normalizeCountdownDoc, configFromDoc } from "../checkride/countdown.mjs";
 import { sanitizeEntry } from "../cockpit/entries.mjs";
 import { planImport } from "../logbook-import/plan.mjs";
 import { readText, previewPayload, commitImport, IMPORT_PATHS, COMMIT_COOLDOWN_MS } from "../logbook-import/service.mjs";
@@ -329,7 +330,7 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
   }
   app.get("/api/cockpit/countdown", wrap(async (req, res) => {
     res.set("Cache-Control", "no-store");
-    if (isDemo(req)) { const d = countdownDemo(); return res.json({ demo: true, signedIn: false, countdown: computeCountdown(d.entries, d.config) }); }
+    if (isDemo(req)) { const d = demoCountdownInput(); return res.json({ demo: true, signedIn: false, countdown: computeCountdown(d.entries, d.config) }); }
     const doc = await countdownDoc(req);
     res.json({ demo: false, signedIn: true, doc, countdown: await countdownState(st(req), doc) });
   }));

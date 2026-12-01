@@ -13,6 +13,7 @@
 import crypto from 'node:crypto';
 import { renderNav, chromeCss, demoQ } from '../cockpit/chrome.mjs';
 import { TRANSITION_ITEMS, DOC_ITEMS } from '../../../../public/js/handoff/packet.js';
+import { FAVICON_LINKS } from '../cockpit/favicon.mjs';
 
 export const HANDOFF_CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
@@ -159,6 +160,7 @@ export function renderHandoffPage(esc, ctx = {}, summary) {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03060f">
 <title>Club Switch Helper — PilotLog</title>
+${FAVICON_LINKS}
 <style>${chromeCss()}${handoffCss()}</style></head><body>
 <div class="page">
 ${renderNav(esc, { active: 'handoff', demo, user, timeZone: settings?.timeZone })}

@@ -4,6 +4,7 @@
 import { chromeCss, renderNav, clockScript } from './lib/cockpit/chrome.mjs';
 import { formatEventClock } from './lib/replay/events.mjs';
 import { trackStats } from './lib/replay/parse.mjs';
+import { FAVICON_LINKS } from './lib/cockpit/favicon.mjs';
 
 function fmtClock(sec) {
   const s = Math.max(0, Math.round(sec));
@@ -65,6 +66,8 @@ export function renderReplayPage(esc, {
 
   const callDec = call?.decision || 'UNKNOWN';
   const callCls = callDec === 'GO' ? 'go' : callDec === 'CAUTION' ? 'caut' : callDec === 'NO-GO' ? 'nogo' : 'unk';
+  // Today's Call is an advisory comparison against the student's personal minimums, never a go/no-go verdict.
+  const callWord = { GO: 'WITHIN MINS', CAUTION: 'NEAR MINS', 'NO-GO': 'OUTSIDE MINS' }[callDec] || 'NO DATA';
   const chips = call?.chips || {};
   const eventMarks = events
     .map((e) => {
@@ -151,7 +154,8 @@ ${chromeCss()}
 .speed select{width:auto;padding:4px 6px}
 .call,.debrief{padding:14px}
 .call-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-.go-big{font:800 28px/1 var(--mono);letter-spacing:-.02em}
+.go-big{font:800 20px/1 var(--mono);letter-spacing:-.01em;text-align:right}
+.call-adv{font:700 9px/1.4 var(--mono);letter-spacing:.12em;color:var(--dim);margin:-2px 0 6px}
 .go-big.go{color:var(--gr);text-shadow:0 0 18px rgba(52,245,160,.4)}
 .go-big.caut{color:var(--am)}.go-big.nogo{color:#fb7185}
 .suggest{font-size:14px;font-weight:600;margin:8px 0 12px;line-height:1.35}
@@ -184,6 +188,7 @@ ${chromeCss()}
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03060f">
 <title>Flight Replay — PilotLog</title>
+${FAVICON_LINKS}
 <style>${css}</style></head><body>
 <div class="page">
 ${renderNav(esc, { active: 'replay', demo, user, timeZone: tz })}
@@ -259,8 +264,9 @@ ${renderNav(esc, { active: 'replay', demo, user, timeZone: tz })}
     <section class="call glass">
       <div class="call-h">
         <span class="eyebrow">Today's Call${callStation ? ' · ' + esc(callStation) : ''}</span>
-        <span class="go-big ${callCls}">${esc(callDec)}${callDec === 'GO' ? ' →' : ''}</span>
+        <span class="go-big ${callCls}" title="Advisory: today's weather compared with your personal minimums">${esc(callWord)}</span>
       </div>
+      <div class="call-adv mono">ADVISORY · PERSONAL-MINIMUMS REFERENCE. NOT A GO / NO-GO VERDICT.</div>
       <div class="suggest">${esc(call?.suggested || '—')}</div>
       <div class="chips">
         <div class="chipx"><b>WIND</b>${esc(chips.wind || '—')}</div>
