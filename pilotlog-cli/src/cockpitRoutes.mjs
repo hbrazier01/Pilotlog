@@ -6,6 +6,7 @@
  *   GET  /cockpit/radio       Radio Practice (simulated tower; training only)
  *   GET  /cockpit/settings    Settings UI;  GET/PUT /api/cockpit/settings
  *   CRUD /api/cockpit/entries File-backed logbook (no wallet gate)
+ *   GET  /cockpit/pattern     Pattern Work traffic-pattern trainer game; GET /api/cockpit/pattern/wind = live METAR wind
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -41,6 +42,9 @@ import { acsSkillStrip } from './lib/replay/acsStrip.mjs';
 import { getTrack, saveTrackForEntry, readTracks } from './lib/replay/tracks.mjs';
 import { parseTrack } from './lib/replay/parse.mjs';
 import { detectEvents } from './lib/replay/events.mjs';
+import { renderPatternPage, PATTERN_HEADERS } from './lib/pattern/patternPage.mjs';
+import { patternWindFromWeather, offlineWind, normalizeIcao } from './lib/pattern/wind.mjs';
+import { chromeCss } from './lib/cockpit/chrome.mjs';
 
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null }) {
   const store = createCheckrideStore(dataDir, pg);
@@ -253,6 +257,30 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
   app.get('/cockpit/flight-plan', htmlPage((esc, ctx) => renderFlightPlanPage(esc, ctx)));
   app.get('/cockpit/logbook', htmlPage((esc, ctx) => renderLogbookPage(esc, ctx)));
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));
+  // Pattern Work trainer: playable signed in or out (scores stay in the browser). Strict CSP: no inline script/style.
+  app.get('/cockpit/pattern', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set(PATTERN_HEADERS).type('html').send(renderPatternPage(escapeHtml, ctx));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
+  app.get('/cockpit/pattern/chrome.css', (_req, res) => {
+    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }).type('text/css').send(chromeCss());
+  });
+  // Live wind for the game: public METAR via the shared 5-minute cache; any failure → labeled offline preset (200).
+  app.get('/api/cockpit/pattern/wind', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const icao = normalizeIcao(req.query.icao);
+    if (!icao) return res.status(400).json(offlineWind('', 'ICAO must be 3–4 letters/digits'));
+    try {
+      res.json(patternWindFromWeather(await getStationWeather({ icao }), icao));
+    } catch (err) {
+      res.json(offlineWind(icao, String(err.message || err)));
+    }
+  });
   app.get('/cockpit/acs', htmlPage((esc, ctx) => renderAcsPage(esc, ctx)));
   app.get('/cockpit/resources', htmlPage((esc, ctx) => renderResourcesPage(esc, ctx)));
   app.get('/cockpit/radio', async (req, res) => {
