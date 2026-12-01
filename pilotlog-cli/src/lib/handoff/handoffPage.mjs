@@ -161,7 +161,7 @@ export function renderHandoffPage(esc, ctx = {}, summary) {
 <title>Club Switch Helper — PilotLog</title>
 <style>${chromeCss()}${handoffCss()}</style></head><body>
 <div class="page">
-${renderNav(esc, { active: 'logbook', demo, user, timeZone: settings?.timeZone })}
+${renderNav(esc, { active: 'handoff', demo, user, timeZone: settings?.timeZone })}
 <header class="glass ho-head">
   <div>
     <div class="eyebrow">Logbook · Club switch helper${demo ? ' · SAMPLE DATA' : ''}</div>

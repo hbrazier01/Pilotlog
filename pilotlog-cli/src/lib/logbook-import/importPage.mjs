@@ -106,7 +106,7 @@ export function renderImportPage(esc, ctx = {}) {
 <link rel="stylesheet" href="/cockpit/import/chrome.css">
 </head><body>
 <div class="page">
-${renderNav(esc, { active: 'logbook', demo, user, timeZone: settings?.timeZone || '' })}
+${renderNav(esc, { active: 'import', demo, user, timeZone: settings?.timeZone || '' })}
 <header class="glass im-head">
   <div class="eyebrow">Logbook · Import</div>
   <h1 class="im-title">IMPORT FLIGHTS</h1>

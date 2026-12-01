@@ -229,7 +229,7 @@ test('logbook: the Ramp Mode entry point is linked from the Logbook; ramp entrie
     assert.doesNotMatch(html, /RAMP · SIGNED|CFI SIGNED/i);
     for (const p of ['/cockpit?demo=1', '/cockpit/training?demo=1', '/play', '/play/pattern-work', '/play/ramp-rush', '/cockpit/import?demo=1', '/cockpit/brief?demo=1', '/cockpit/debrief?demo=1', '/cockpit/handoff?demo=1', '/cockpit/countdown?demo=1']) {
       const r = await s.call('GET', p); assert.equal(r.status, 200, p);
-      assert.doesNotMatch(await r.text(), /data-ramp-link|href="\/ramp\/?"/, `${p} stays clean`);
+      assert.doesNotMatch((await r.text()).replace(/<nav class="top">[\s\S]*?<\/nav>/, ''), /data-ramp-link|href="\/ramp\/?"/, `${p} body stays clean (only the top-bar Logbook menu links it)`);
     }
   } finally { await s.stop(); }
 });

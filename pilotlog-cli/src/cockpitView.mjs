@@ -6,7 +6,7 @@
  */
 import { readinessScore, projectCheckride } from './lib/checkride/insights.mjs';
 import { cockpitGates, acsTiles, logbookTimeline, progressBars } from './lib/checkride/cockpit.mjs';
-import { chromeCss, renderNav, clockScript, accountCss, demoQ } from './lib/cockpit/chrome.mjs';
+import { chromeCss, renderNav, clockScript, accountCss, navCss, demoQ } from './lib/cockpit/chrome.mjs';
 import { instructorBriefing, minutesAgoLabel } from './lib/cockpit/briefing.mjs';
 
 const usd = (v) => '$' + Math.round(Number(v || 0)).toLocaleString('en-US');
@@ -338,17 +338,8 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background-ima
 a{color:var(--cy);text-decoration:none}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}.dim{color:var(--dim)}.c{color:var(--cy)}.ok{color:var(--gr)}
 .page{position:relative;max-width:1280px;margin:0 auto;padding:16px 18px 48px}
-nav{display:flex;align-items:center;gap:2px;margin-bottom:16px;overflow-x:auto;scrollbar-width:none}
-nav .brand{font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--cy);margin-right:12px;white-space:nowrap;display:flex;align-items:center;gap:8px}
-nav .brand:before{content:"";width:18px;height:18px;background:conic-gradient(from 210deg,var(--cy),var(--mg),var(--am),var(--cy));border-radius:50%;box-shadow:0 0 12px rgba(34,211,238,.5)}
-nav a{color:var(--dim);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:7px 12px;border-radius:999px;white-space:nowrap}
-nav a.on{color:var(--txt);background:rgba(34,211,238,.1);box-shadow:inset 0 0 0 1px rgba(34,211,238,.4)}
-nav a.nav-play{margin-left:8px;letter-spacing:.16em;border:1px solid transparent}
-nav a.nav-play:hover{color:var(--am);border-color:rgba(251,191,36,.45)}
-nav a.nav-play.on{color:var(--am);background:rgba(251,191,36,.1);box-shadow:inset 0 0 0 1px rgba(251,191,36,.45);border-bottom-color:var(--am)}
 a.play-back{display:inline-block;margin-top:10px;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 a.play-back:hover{color:var(--cy)}
-.nav-r{margin-left:auto;display:flex;align-items:center;gap:10px;font:600 10px var(--mono);letter-spacing:.12em;color:var(--dim)}
 .live{display:inline-flex;align-items:center;gap:6px;color:var(--gr)}.live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr);animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.35}}
 .demo{color:var(--mg);border:1px solid rgba(244,114,208,.45);padding:3px 8px;border-radius:999px}
@@ -522,11 +513,7 @@ a.play-back:hover{color:var(--cy)}
 .userchip .role{font:600 8px var(--mono);letter-spacing:.12em;color:var(--dim)}
 .demo{color:var(--mg);border:1px solid rgba(244,114,208,.45);padding:3px 8px;border-radius:999px}
 ${accountCss()}
-nav.top{display:flex;align-items:center;gap:2px;margin-bottom:16px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
-nav.top .brand{font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--cy);margin-right:12px;white-space:nowrap;display:flex;align-items:center;gap:8px}
-nav.top .brand:before{content:"";width:18px;height:18px;background:conic-gradient(from 210deg,var(--cy),var(--mg),var(--am),var(--cy));border-radius:50%;box-shadow:0 0 12px rgba(34,211,238,.5)}
-nav.top a{color:var(--dim);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:7px 11px;border-radius:999px;white-space:nowrap;border-bottom:2px solid transparent}
-nav.top a.on{color:var(--txt);background:rgba(34,211,238,.1);box-shadow:inset 0 0 0 1px rgba(34,211,238,.4);border-bottom-color:var(--cy)}
+${navCss()}
 
 @media(max-width:1100px){
   .grid{grid-template-columns:1fr 1fr}

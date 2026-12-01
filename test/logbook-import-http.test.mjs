@@ -146,8 +146,8 @@ test('Logbook links to the import (keeps demo query); Dashboard, Training and Pl
     assert.match(live, /href="\/cockpit\/import" data-import-link/);
     for (const p of ['/cockpit?demo=1', '/cockpit/training?demo=1', '/play?demo=1', '/cockpit/handoff?demo=1']) {
       const r = await s.call('GET', p); assert.equal(r.status, 200, p);
-      const h = await r.text();
-      assert.ok(!/data-import-link|\/cockpit\/import/.test(h), `${p} must not mention the import`);
+      const h = (await r.text()).replace(/<nav class="top">[\s\S]*?<\/nav>/, ''); // the grouped top bar (Logbook ▾ Import CSV) is intentional chrome
+      assert.ok(!/data-import-link|\/cockpit\/import/.test(h), `${p} body must not mention the import`);
     }
     assert.deepEqual(COCKPIT_NAV.map((n) => n.label), ['Dashboard', 'Brief', 'Replay', 'Radio', 'Flight Plan', 'Logbook', 'Debrief', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']);
   } finally { await s.close(); }
