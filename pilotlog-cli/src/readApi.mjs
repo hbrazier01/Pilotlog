@@ -32,6 +32,7 @@ import { registerCockpitRoutes } from "./cockpitRoutes.mjs";
 import { registerAccountsV2 } from "./lib/accounts/http.mjs";
 import { closeLegacyWrites, legacyWriteWallet } from "./lib/accounts/legacyGuard.mjs";
 import { registerStudentRoutes } from "./lib/accounts/studentRoutes.mjs";
+import { IMPORT_JSON_LIMIT } from "./lib/logbook-import/service.mjs";
 import { registerSignInPages } from "./lib/accounts/signInPages.mjs";
 
 const PORT = Number(process.env.PORT || 8788);
@@ -1410,6 +1411,8 @@ function safeJsonForScript(value) {
 }
 
 const app = express();
+// Logbook CSV import carries the file as JSON text (up to 1 MB); every other route keeps the 100 kb default.
+app.use("/api/cockpit/entries/import", express.json({ limit: IMPORT_JSON_LIMIT }));
 app.use(express.json());
 // Accounts v2 sessions (PR-2): no-op unless PILOTLOG_ACCOUNTS_V2=true and DATABASE_URL is set.
 const accountsV2 = registerAccountsV2(app, { pool: getPool() });
