@@ -280,5 +280,14 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
     res.json({ ok: true, doc: next });
   }));
 
-  return { loadContext, data, countdownDoc };
+
+  /** Pre-Lesson Brief context: the session student's own settings only; signed out → SAMPLE. */
+  async function briefContext(req) {
+    const s = st(req);
+    if (!s) return { demo: true, settings: settingsFor({ demo: true }), user: { ...DEMO_USER, account: { signedIn: false } } };
+    const settings = await data.settings(s);
+    return { demo: false, settings, user: studentUser(settings, s.id) };
+  }
+
+  return { loadContext, data, countdownDoc, briefContext };
 }

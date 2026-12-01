@@ -9,6 +9,7 @@
  *   GET  /play                Arcade hub (Pattern Work + Ramp Rush mini-games)
  *   GET  /play/pattern-work   Pattern Work traffic-pattern game; GET /api/cockpit/pattern/wind = live METAR wind
  *   GET  /play/ramp-rush      Ramp Rush FBO line-service arcade game (browser-only scores)
+ *   GET  /cockpit/brief, /api/cockpit/brief  Pre-Lesson Brief (signed out / ?demo=1 → SAMPLE)
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -51,9 +52,12 @@ import { renderPatternPage, PATTERN_HEADERS } from './lib/pattern/patternPage.mj
 import { patternWindFromWeather, offlineWind, normalizeIcao } from './lib/pattern/wind.mjs';
 import { renderRampRushPage, RAMP_RUSH_HEADERS } from './lib/ramprush/rampRushPage.mjs';
 import { renderPlayHub, PLAY_HEADERS } from './lib/play/playPage.mjs';
-import { chromeCss } from './lib/cockpit/chrome.mjs';
+import { chromeCss, COCKPIT_NAV } from './lib/cockpit/chrome.mjs';
+import { fetchBriefWeather } from './lib/brief/fetch.mjs';
+import { buildBrief, briefAirports, lessonWindow, sampleBriefWeather, DEFAULT_TZ } from './lib/brief/brief.mjs';
+import { renderBriefPage } from './lib/brief/briefPage.mjs';
 
-export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null }) {
+export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null, briefFetch = null }) {
   const store = createCheckrideStore(dataDir, pg);
 
   /** Prefer file-backed cockpit entries so readiness works without a wallet. */
@@ -258,6 +262,44 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
         .status(500)
         .type('html')
         .send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
+
+  // ── Pre-Lesson Brief ──
+  // Accounts v2: accounts.briefContext reads ONLY the session student's settings (signed out → SAMPLE).
+  // Legacy (flag off): single-user settings file, ?demo=1 → SAMPLE. Neither path reads any logbook.
+  const briefContext = accounts?.briefContext ? (req) => accounts.briefContext(req) : async (req) => {
+    const demo = req.query.demo === '1';
+    return { demo, settings: settingsFor({ demo, dataDir }), user: demo ? DEMO_USER : cockpitUser({ demo: false, dataDir }) };
+  };
+  async function briefFor(req) {
+    const ctx = await briefContext(req);
+    const s = ctx.settings || {};
+    const str = (v) => (typeof v === 'string' ? v : '');
+    const { home, alt } = ctx.demo ? { home: 'KAPA', alt: 'KCFO' } : briefAirports(s, { home: str(req.query.home), alt: str(req.query.alt) });
+    const window = lessonWindow({ at: str(req.query.at), dur: str(req.query.dur), timeZone: s.timeZone || DEFAULT_TZ });
+    const raw = ctx.demo
+      ? sampleBriefWeather()
+      : await fetchBriefWeather({ ids: [home, alt], force: req.query.refresh === '1', ...(briefFetch ? { fetchImpl: briefFetch } : {}) });
+    const brief = buildBrief({
+      raw, home, alt, window, settings: s, demo: !!ctx.demo, signedIn: !!ctx.user?.account?.signedIn,
+      lessonInput: str(req.query.lesson) || (ctx.demo ? 'pattern' : ''),
+      hasCountdown: COCKPIT_NAV.some((n) => n.id === 'countdown'),
+    });
+    return { ...ctx, brief };
+  }
+  app.get('/api/cockpit/brief', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json((await briefFor(req)).brief); } catch (err) {
+      console.error('[brief]', err.message);
+      res.status(500).json({ error: 'brief failed' });
+    }
+  });
+  app.get('/cockpit/brief', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.type('html').send(renderBriefPage(escapeHtml, await briefFor(req))); } catch (err) {
+      console.error('[brief]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Brief error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
     }
   });
 
