@@ -224,22 +224,21 @@ async function serve(dataDir) {
   return { base: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => srv.close(r)) };
 }
 
-test('GET /cockpit/ramp-rush: strict CSP + security headers, assets served, Dashboard link, top nav untouched', async () => {
+test('GET /play/ramp-rush: strict CSP + security headers, assets served', async () => {
   const s = await serve(fs.mkdtempSync(path.join(os.tmpdir(), 'pl-rr-')));
   try {
-    let r = await fetch(s.base + '/cockpit/ramp-rush');
+    let r = await fetch(s.base + '/play/ramp-rush');
     assert.equal(r.status, 200);
     for (const [k, v] of Object.entries(RAMP_RUSH_HEADERS)) assert.equal(r.headers.get(k), v, k);
     assert.match(RAMP_RUSH_CSP, /script-src 'self'(;|$)/); assert.match(RAMP_RUSH_CSP, /style-src 'self'(;|$)/);
     assert.ok(!/unsafe-inline|unsafe-eval/.test(RAMP_RUSH_CSP)); assert.match(RAMP_RUSH_CSP, /frame-ancestors 'none'/); assert.match(RAMP_RUSH_CSP, /object-src 'none'/);
     const html = await r.text(); assert.match(html, /RAMP RUSH/); assert.ok(!/\sstyle=/.test(html));
-    r = await fetch(s.base + '/cockpit/ramp-rush?demo=1'); assert.equal(r.status, 200); assert.match(await r.text(), /"demo":true/);
+    assert.match(html, /href="\/play" data-play-link/);
+    r = await fetch(s.base + '/play/ramp-rush?demo=1'); assert.equal(r.status, 200); assert.match(await r.text(), /"demo":true/);
     for (const f of ['game.js', 'model.js', 'autoplay.js', 'render.js']) { r = await fetch(`${s.base}/js/ramprush/${f}`); assert.equal(r.status, 200, f); assert.match(r.headers.get('content-type'), /javascript/); }
     r = await fetch(s.base + '/js/ramprush/ramprush.css'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/);
-    r = await fetch(s.base + '/cockpit/ramp-rush/chrome.css'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/); assert.match(await r.text(), /nav\.top/);
-    r = await fetch(s.base + '/cockpit'); assert.match(await r.text(), /href="\/cockpit\/ramp-rush" data-ramp-rush-link/);
-    r = await fetch(s.base + '/cockpit?demo=1'); assert.match(await r.text(), /href="\/cockpit\/ramp-rush\?demo=1" data-ramp-rush-link/);
-    assert.ok(!COCKPIT_NAV.some((n) => /ramp/.test(n.href)), 'top nav unchanged');
+    r = await fetch(s.base + '/play/chrome.css'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/); assert.match(await r.text(), /nav\.top/);
+    assert.ok(!COCKPIT_NAV.some((n) => /ramp|\/play/.test(n.href)), 'concept nav unchanged');
   } finally { await s.close(); }
 });
 

@@ -171,11 +171,8 @@ export function renderTrainingPage(esc, { demo = false, cr = null, briefing = nu
   return (
     shellStart({ title: 'Training', active: 'training', demo, escapeHtml: esc, user, timeZone: settings?.timeZone }) +
     `<section class="glass" style="padding:20px">
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
-    <div><div class="eyebrow">Training syllabus</div>
-  <h1 style="font-size:26px;margin:6px 0 8px">Lesson plan</h1></div>
-    <a class="btn sm ghost" href="/cockpit/pattern${demoQ(demo, user)}" data-pattern-link title="Traffic-pattern practice game">Pattern Work trainer →</a>
-  </div>
+  <div class="eyebrow">Training syllabus</div>
+  <h1 style="font-size:26px;margin:6px 0 8px">Lesson plan</h1>
   <p class="dim" style="margin-bottom:14px">Suggested sequence for Private ASEL. Next focus from your ACS: ${
     focus.length ? focus.map((f) => esc(f.text)).join(', ') : 'log flights to personalize'
   }.</p>

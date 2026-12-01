@@ -308,23 +308,22 @@ async function serve(dataDir) {
   return { base: `http://127.0.0.1:${srv.address().port}`, close: () => new Promise((r) => srv.close(r)) };
 }
 
-test('GET /cockpit/pattern: strict CSP + security headers, assets served, Training link, nav untouched, wind API', async () => {
+test('GET /play/pattern-work: strict CSP + security headers, assets served, wind API', async () => {
   const s = await serve(fs.mkdtempSync(path.join(os.tmpdir(), 'pl-pw-')));
   try {
-    let r = await fetch(s.base + '/cockpit/pattern');
+    let r = await fetch(s.base + '/play/pattern-work');
     assert.equal(r.status, 200);
     for (const [k, v] of Object.entries(PATTERN_HEADERS)) assert.equal(r.headers.get(k), v, k);
     assert.match(PATTERN_CSP, /script-src 'self'(;|$)/); assert.match(PATTERN_CSP, /style-src 'self'(;|$)/); assert.match(PATTERN_CSP, /connect-src 'self'/);
     assert.ok(!PATTERN_CSP.includes('unsafe-inline') && !PATTERN_CSP.includes('unsafe-eval'));
     assert.match(PATTERN_CSP, /frame-ancestors 'none'/); assert.match(PATTERN_CSP, /object-src 'none'/);
     const html = await r.text(); assert.match(html, /PATTERN WORK/); assert.ok(!/\sstyle=/.test(html));
-    r = await fetch(s.base + '/cockpit/pattern?demo=1'); assert.equal(r.status, 200); assert.match(await r.text(), /"demo":true/);
+    assert.match(html, /href="\/play" data-play-link/);
+    r = await fetch(s.base + '/play/pattern-work?demo=1'); assert.equal(r.status, 200); assert.match(await r.text(), /"demo":true/);
     for (const f of ['game.js', 'sim.js', 'radio.js', 'scoring.js', 'acs.js', 'autopilot.js']) { r = await fetch(`${s.base}/js/pattern/${f}`); assert.equal(r.status, 200, f); assert.match(r.headers.get('content-type'), /javascript/); }
     r = await fetch(s.base + '/js/pattern/pattern.css'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/);
-    r = await fetch(s.base + '/cockpit/pattern/chrome.css'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/); assert.match(await r.text(), /nav\.top/);
-    r = await fetch(s.base + '/cockpit/training'); assert.match(await r.text(), /href="\/cockpit\/pattern" data-pattern-link/);
-    r = await fetch(s.base + '/cockpit/training?demo=1'); assert.match(await r.text(), /href="\/cockpit\/pattern\?demo=1" data-pattern-link/);
-    assert.ok(!COCKPIT_NAV.some((n) => /pattern/.test(n.href)), 'top nav unchanged');
+    r = await fetch(s.base + '/play/chrome.css'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/); assert.match(await r.text(), /nav\.top/);
+    assert.ok(!COCKPIT_NAV.some((n) => /pattern|\/play/.test(n.href)), 'concept nav unchanged');
     r = await fetch(s.base + '/api/cockpit/pattern/wind?icao=not-an-icao');
     assert.equal(r.status, 400); const j = await r.json(); assert.equal(j.source, 'offline'); assert.deepEqual(j.wind, { ...OFFLINE_PRESET });
     assert.equal(r.headers.get('cache-control'), 'no-store');

@@ -1,5 +1,5 @@
 /**
- * Pattern Work headless smoke test: loads /cockpit/pattern in Chrome under its real CSP, flies a lap with the
+ * Pattern Work headless smoke test: loads /play/pattern-work in Chrome under its real CSP, flies a lap with the
  * keyboard, then completes a lap (radio prompts answered by clicking), checks the debrief + saved best score,
  * the mobile touch layout, and that there were zero console errors, page errors, CSP violations or
  * off-origin requests. Skipped when no Chrome is installed (CI sets PUPPETEER_SKIP_DOWNLOAD).
@@ -36,7 +36,7 @@ test('Pattern Work browser smoke: keyboard flight, full lap with radio clicks, d
   try {
     const page = await browser.newPage(); watch(page);
     await page.setViewport({ width: 1366, height: 900 });
-    await page.goto(`${base}/cockpit/pattern?demo=1`, { waitUntil: 'networkidle0' });
+    await page.goto(`${base}/play/pattern-work?demo=1`, { waitUntil: 'networkidle0' });
     assert.equal(await page.evaluate(() => typeof window.__patternWork), 'object', 'game module booted under CSP');
 
     // 1) keyboard: start, full power, rotate, climb, bank
@@ -86,7 +86,7 @@ test('Pattern Work browser smoke: keyboard flight, full lap with radio clicks, d
     // 3) mobile: touch controls visible, a tap on a hold button drives the sim
     const m = await browser.newPage(); watch(m);
     await m.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-    await m.goto(`${base}/cockpit/pattern`, { waitUntil: 'networkidle0' });
+    await m.goto(`${base}/play/pattern-work`, { waitUntil: 'networkidle0' });
     assert.equal(await m.$eval('#pwTouch', (e) => getComputedStyle(e).display), 'grid', 'touch pads shown on mobile');
     await m.tap('#pwStartBtn'); await sleep(300);
     await m.tap('[data-tap="flapsDown"]'); await sleep(200);

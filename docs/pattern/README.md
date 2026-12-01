@@ -1,8 +1,9 @@
-# Pattern Work — traffic-pattern trainer (draft)
+# Pattern Work — traffic-pattern mini-game
 
-`/cockpit/pattern` (linked from **Training → Pattern Work trainer**) is a browser game for practicing a full
+`/play/pattern-work` (from the **Play** arcade hub) is a browser game for practicing a full
 closed traffic pattern: **Upwind → Crosswind → Downwind → Base → Final → Touchdown / Go-Around**, under a preset
 or live METAR wind. It works signed in or signed out; best scores stay in this browser's `localStorage`.
+This is an aviation mini-game, not flight training or a substitute for instruction.
 
 | Desktop, in flight | Radio call prompt |
 |---|---|

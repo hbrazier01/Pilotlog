@@ -6,8 +6,9 @@
  *   GET  /cockpit/radio       Radio Practice (simulated tower; training only)
  *   GET  /cockpit/settings    Settings UI;  GET/PUT /api/cockpit/settings
  *   CRUD /api/cockpit/entries File-backed logbook (no wallet gate)
- *   GET  /cockpit/pattern     Pattern Work traffic-pattern trainer game; GET /api/cockpit/pattern/wind = live METAR wind
- *   GET  /cockpit/ramp-rush   Ramp Rush FBO line-service arcade game (browser-only scores)
+ *   GET  /play                Arcade hub (Pattern Work + Ramp Rush mini-games)
+ *   GET  /play/pattern-work   Pattern Work traffic-pattern game; GET /api/cockpit/pattern/wind = live METAR wind
+ *   GET  /play/ramp-rush      Ramp Rush FBO line-service arcade game (browser-only scores)
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -46,6 +47,7 @@ import { detectEvents } from './lib/replay/events.mjs';
 import { renderPatternPage, PATTERN_HEADERS } from './lib/pattern/patternPage.mjs';
 import { patternWindFromWeather, offlineWind, normalizeIcao } from './lib/pattern/wind.mjs';
 import { renderRampRushPage, RAMP_RUSH_HEADERS } from './lib/ramprush/rampRushPage.mjs';
+import { renderPlayHub, PLAY_HEADERS } from './lib/play/playPage.mjs';
 import { chromeCss } from './lib/cockpit/chrome.mjs';
 
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null }) {
@@ -259,20 +261,32 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
   app.get('/cockpit/flight-plan', htmlPage((esc, ctx) => renderFlightPlanPage(esc, ctx)));
   app.get('/cockpit/logbook', htmlPage((esc, ctx) => renderLogbookPage(esc, ctx)));
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));
-  // Pattern Work trainer: playable signed in or out (scores stay in the browser). Strict CSP: no inline script/style.
-  app.get('/cockpit/pattern', async (req, res) => {
+  // Play hub + games: playable signed in or out (scores stay in the browser). Strict CSP: no inline script/style.
+  const playCssHeaders = { 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' };
+  const sendPlayCss = (_req, res) => { res.set(playCssHeaders).type('text/css').send(chromeCss()); };
+  const redirectToPlay = (dest) => (req, res) => {
+    const q = new URL(req.originalUrl, 'http://local').search;
+    res.redirect(302, dest + q);
+  };
+  const sendPlayHtml = (render, headers) => async (req, res) => {
     try {
       const ctx = await loadContext(req);
-      res.set(PATTERN_HEADERS).type('html').send(renderPatternPage(escapeHtml, ctx));
+      res.set(headers).type('html').send(render(escapeHtml, ctx));
     } catch (err) {
       console.error('[cockpit]', err);
       res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
     }
-  });
-  app.get('/cockpit/pattern/chrome.css', (_req, res) => {
-    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }).type('text/css').send(chromeCss());
-  });
-  // Live wind for the game: public METAR via the shared 5-minute cache; any failure → labeled offline preset (200).
+  };
+  app.get('/play', sendPlayHtml(renderPlayHub, PLAY_HEADERS));
+  app.get('/play/pattern-work', sendPlayHtml(renderPatternPage, PATTERN_HEADERS));
+  app.get('/play/ramp-rush', sendPlayHtml(renderRampRushPage, RAMP_RUSH_HEADERS));
+  app.get('/play/chrome.css', sendPlayCss);
+  app.get('/cockpit/pattern/chrome.css', sendPlayCss);
+  app.get('/cockpit/ramp-rush/chrome.css', sendPlayCss);
+  app.get('/cockpit/pattern', redirectToPlay('/play/pattern-work'));
+  app.get('/cockpit/pattern-work', redirectToPlay('/play/pattern-work'));
+  app.get('/cockpit/ramp-rush', redirectToPlay('/play/ramp-rush'));
+  // Live wind for Pattern Work: public METAR via the shared 5-minute cache; any failure → labeled offline preset (200).
   app.get('/api/cockpit/pattern/wind', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const icao = normalizeIcao(req.query.icao);
@@ -284,19 +298,6 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
     }
   });
   app.get('/cockpit/acs', htmlPage((esc, ctx) => renderAcsPage(esc, ctx)));
-  // Ramp Rush FBO game: playable signed in or out (scores stay in the browser). Strict CSP: no inline script/style.
-  app.get('/cockpit/ramp-rush', async (req, res) => {
-    try {
-      const ctx = await loadContext(req);
-      res.set(RAMP_RUSH_HEADERS).type('html').send(renderRampRushPage(escapeHtml, ctx));
-    } catch (err) {
-      console.error('[cockpit]', err);
-      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
-    }
-  });
-  app.get('/cockpit/ramp-rush/chrome.css', (_req, res) => {
-    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }).type('text/css').send(chromeCss());
-  });
   app.get('/cockpit/resources', htmlPage((esc, ctx) => renderResourcesPage(esc, ctx)));
   app.get('/cockpit/radio', async (req, res) => {
     try {

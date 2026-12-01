@@ -1,8 +1,8 @@
-# Ramp Rush — FBO line-service arcade game (draft)
+# Ramp Rush — FBO line-service arcade game
 
-Route: `/cockpit/ramp-rush` (linked from a small "RAMP RUSH · LINE-SERVICE GAME" pill under the Dashboard's
-Logbook Timeline; the top nav is unchanged). Playable signed in or signed out; best shifts are kept in this
-browser's `localStorage` only (opaque per-student key, nothing sent to the server, no DB migration).
+Route: `/play/ramp-rush` (from the **Play** arcade hub at `/play`; a subtle Play link sits in the top nav).
+Playable signed in or signed out; best shifts are kept in this browser's `localStorage` only (opaque
+per-student key, nothing sent to the server, no DB migration). Arcade game, not line-service training.
 
 ## How a shift works
 

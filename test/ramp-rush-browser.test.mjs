@@ -1,5 +1,5 @@
 /**
- * Ramp Rush headless smoke test: loads /cockpit/ramp-rush in Chrome under its real CSP, starts a shift, services
+ * Ramp Rush headless smoke test: loads /play/ramp-rush in Chrome under its real CSP, starts a shift, services
  * an aircraft end to end with clicks + keyboard, triggers a misfuel safety stop, marshals by tapping the canvas,
  * runs to the end-of-shift debrief (best score saved), plays a demo shift, checks the mobile layout, and asserts
  * zero console errors, page errors, CSP violations or off-origin requests. Skipped when no Chrome is installed.
@@ -36,7 +36,7 @@ test('Ramp Rush browser smoke: shift, full turn, misfuel strike, canvas marshal,
   try {
     const page = await browser.newPage(); watch(page);
     await page.setViewport({ width: 1366, height: 900 });
-    await page.goto(`${base}/cockpit/ramp-rush?demo=1`, { waitUntil: 'networkidle0' });
+    await page.goto(`${base}/play/ramp-rush?demo=1`, { waitUntil: 'networkidle0' });
     assert.equal(await rr(page, () => typeof window.__rampRush), 'object', 'game module booted under CSP');
 
     // 1) start a real shift; the clock runs
@@ -101,7 +101,7 @@ test('Ramp Rush browser smoke: shift, full turn, misfuel strike, canvas marshal,
     // 6) mobile: no horizontal overflow, touch actions work
     const m = await browser.newPage(); watch(m);
     await m.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-    await m.goto(`${base}/cockpit/ramp-rush`, { waitUntil: 'networkidle0' });
+    await m.goto(`${base}/play/ramp-rush`, { waitUntil: 'networkidle0' });
     assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no horizontal scroll');
     await m.tap('#rrStartBtn');
     const mid = await m.evaluate(() => { const w = window.__rampRush; w.setPaused(true); const id = w.spawn({ type: 'twin', quick: false, badTicket: false }); w.select(id); return id; });

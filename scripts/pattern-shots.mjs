@@ -1,4 +1,4 @@
-// Local-only: serves /cockpit/pattern with a stub context (no database, no network beyond 127.0.0.1; live wind
+// Local-only: serves /play/pattern-work with a stub context (no database, no network beyond 127.0.0.1; live wind
 // stays off so nothing calls aviationweather.gov) and saves desktop flight, radio prompt, mobile and debrief shots.
 // Usage: OUT_DIR=/path node scripts/pattern-shots.mjs
 import express from 'express';
@@ -24,7 +24,7 @@ async function open(vp) {
   await page.setViewport(vp);
   page.errs = []; page.on('pageerror', (e) => page.errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && page.errs.push(m.text() + ' ' + (m.location()?.url || '')));
   page.on('request', (r) => { if (!r.url().startsWith(base)) page.errs.push('external request: ' + r.url()); });
-  await page.goto(`${base}/cockpit/pattern`, { waitUntil: 'networkidle0' });
+  await page.goto(`${base}/play/pattern-work`, { waitUntil: 'networkidle0' });
   return page;
 }
 async function snap(page, name, { full = false, el = null } = {}) {

@@ -1,13 +1,13 @@
 /**
- * Pattern Work trainer (GET /cockpit/pattern): a traffic-pattern practice game.
+ * Pattern Work (GET /play/pattern-work): a traffic-pattern aviation mini-game.
  *
  * The page is static markup + external modules (/js/pattern/*.js) and external stylesheets
- * (/cockpit/pattern/chrome.css, /js/pattern/pattern.css), so it runs under a strict CSP with no inline script
+ * (/play/chrome.css, /js/pattern/pattern.css), so it runs under a strict CSP with no inline script
  * and no inline style. Signed-in and signed-out visitors can both play; best scores live in this browser's
  * localStorage under an opaque per-student key and never reach the server.
  */
 import crypto from 'node:crypto';
-import { renderNav } from '../cockpit/chrome.mjs';
+import { renderNav, demoQ } from '../cockpit/chrome.mjs';
 
 export const PATTERN_CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
@@ -40,22 +40,24 @@ const RUNWAY_PAIRS = Array.from({ length: 18 }, (_, i) => { const a = i + 1; ret
 export function renderPatternPage(esc, ctx = {}) {
   const home = /^[A-Z0-9]{3,4}$/.test(String(ctx.settings?.homeAirport || '')) ? ctx.settings.homeAirport : '';
   const data = { scope: patternScope(ctx), signedIn: !!ctx.user?.account?.signedIn, demo: !!ctx.demo, homeAirport: home };
+  const q = demoQ(ctx.demo, ctx.user);
   const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03060f">
 <title>Pattern Work — PilotLog</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="/cockpit/pattern/chrome.css">
+<link rel="stylesheet" href="/play/chrome.css">
 <link rel="stylesheet" href="/js/pattern/pattern.css">
 </head><body class="pw">
 <div class="page">
-${renderNav(esc, { active: 'training', demo: ctx.demo, user: ctx.user, timeZone: ctx.settings?.timeZone || '' })}
+${renderNav(esc, { active: 'play', demo: ctx.demo, user: ctx.user, timeZone: ctx.settings?.timeZone || '' })}
 <section class="glass pw-head">
   <div>
-    <div class="eyebrow">Training · traffic pattern trainer</div>
+    <div class="eyebrow">Arcade · traffic pattern game</div>
     <h1 class="pw-title">PATTERN WORK</h1>
-    <p class="pw-sub">Fly a full closed pattern — upwind, crosswind, downwind, base, final — and land in the touchdown zone. Scored on altitude, spacing, airspeed, radio calls and touchdown, mapped to the Private Pilot ACS. Practice game only, not a substitute for instruction.</p>
+    <p class="pw-sub">Fly a full closed pattern — upwind, crosswind, downwind, base, final — and land in the touchdown zone. Scored on altitude, spacing, airspeed, radio calls and touchdown. Aviation mini-game only, not flight training or a substitute for instruction.</p>
+    <a class="play-back" href="/play${q}">← Back to arcade</a>
   </div>
   <div class="pw-best" id="pwBest" aria-live="polite"><span class="eyebrow">Best lap</span><b id="pwBestScore">—</b><span class="dim" id="pwBestMeta">Fly a lap to set one</span></div>
 </section>
@@ -119,6 +121,7 @@ ${renderNav(esc, { active: 'training', demo: ctx.demo, user: ctx.user, timeZone:
 </section>
 </div>
 <script type="application/json" id="patternData">${jsonIsland(data)}</script>
+<script type="module" src="/js/play/clock.js"></script>
 <script type="module" src="/js/pattern/game.js"></script>
 </body></html>`;
 }

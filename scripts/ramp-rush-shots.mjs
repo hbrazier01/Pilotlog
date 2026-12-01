@@ -22,7 +22,7 @@ async function open(vp, q = '') {
   const page = await browser.newPage(); await page.setViewport(vp);
   page.errs = []; page.on('pageerror', (e) => page.errs.push(String(e))); page.on('console', (m) => m.type() === 'error' && page.errs.push(m.text()));
   page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) page.errs.push('external request: ' + r.url()); });
-  await page.goto(`${base}/cockpit/ramp-rush${q}`, { waitUntil: 'networkidle0' });
+  await page.goto(`${base}/play/ramp-rush${q}`, { waitUntil: 'networkidle0' });
   return page;
 }
 async function snap(page, name, { el = null, full = false } = {}) {

@@ -1,13 +1,13 @@
 /**
- * Ramp Rush (GET /cockpit/ramp-rush): an FBO line-service arcade game.
+ * Ramp Rush (GET /play/ramp-rush): an FBO line-service arcade game.
  *
- * Static markup + external modules (/js/ramprush/*.js) and external stylesheets (/cockpit/ramp-rush/chrome.css,
+ * Static markup + external modules (/js/ramprush/*.js) and external stylesheets (/play/chrome.css,
  * /js/ramprush/ramprush.css), served under a strict CSP with no inline script and no inline style. Signed-in and
  * signed-out visitors can both play; best scores stay in this browser's localStorage under an opaque per-student
  * key and never reach the server. No database access.
  */
 import crypto from 'node:crypto';
-import { renderNav } from '../cockpit/chrome.mjs';
+import { renderNav, demoQ } from '../cockpit/chrome.mjs';
 
 export const RAMP_RUSH_CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
@@ -37,6 +37,7 @@ export function jsonIsland(obj) {
 
 export function renderRampRushPage(esc, ctx = {}) {
   const data = { scope: rampRushScope(ctx), signedIn: !!ctx.user?.account?.signedIn, demo: !!ctx.demo };
+  const q = demoQ(ctx.demo, ctx.user);
   const spotBtns = ['GA1', 'GA2', 'GA3', 'GA4', 'J1', 'J2', 'J3', 'J4']
     .map((id, i) => `<button type="button" class="rr-spot" data-spot="${id}" title="Marshal to ${id} (key ${i + 1})">${id}<small>${i + 1}</small></button>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -44,16 +45,17 @@ export function renderRampRushPage(esc, ctx = {}) {
 <meta name="theme-color" content="#03060f">
 <title>Ramp Rush — PilotLog</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="/cockpit/ramp-rush/chrome.css">
+<link rel="stylesheet" href="/play/chrome.css">
 <link rel="stylesheet" href="/js/ramprush/ramprush.css">
 </head><body class="rr">
 <div class="page">
-${renderNav(esc, { active: 'dashboard', demo: ctx.demo, user: ctx.user, timeZone: ctx.settings?.timeZone || '' })}
+${renderNav(esc, { active: 'play', demo: ctx.demo, user: ctx.user, timeZone: ctx.settings?.timeZone || '' })}
 <section class="glass rr-head">
   <div>
-    <div class="eyebrow">Line service · FBO ramp game</div>
+    <div class="eyebrow">Arcade · FBO ramp game</div>
     <h1 class="rr-title">RAMP RUSH</h1>
     <p class="rr-sub">Marshal, chock, fuel with the <b>right truck</b>, plug the GPU, push back, and get every airplane off the blocks before its slot closes. Jet-A into a piston or 100LL into a turbine is a <b>safety stop</b> — three strikes or a major incident ends the shift. Arcade game, not line-service training or certification.</p>
+    <a class="play-back" href="/play${q}">← Back to arcade</a>
   </div>
   <div class="rr-best" aria-live="polite"><span class="eyebrow">Best shift</span><b id="rrBestScore">—</b><span class="dim" id="rrBestMeta">Work a shift to set one</span></div>
 </section>
@@ -103,6 +105,7 @@ ${renderNav(esc, { active: 'dashboard', demo: ctx.demo, user: ctx.user, timeZone
 </section>
 </div>
 <script type="application/json" id="rampRushData">${jsonIsland(data)}</script>
+<script type="module" src="/js/play/clock.js"></script>
 <script type="module" src="/js/ramprush/game.js"></script>
 </body></html>`;
 }
