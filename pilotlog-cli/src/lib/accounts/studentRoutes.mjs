@@ -22,6 +22,8 @@ import { computeCountdown, countdownDemo, applyCountdownPatch, normalizeCountdow
 import { sanitizeEntry } from "../cockpit/entries.mjs";
 import { planImport } from "../logbook-import/plan.mjs";
 import { readText, previewPayload, commitImport, IMPORT_PATHS, COMMIT_COOLDOWN_MS } from "../logbook-import/service.mjs";
+import { syncRampBatch } from "../ramp/service.mjs";
+import { rampModeEnabled, RAMP_PATHS } from "../ramp/routes.mjs";
 import { settingsFor, sanitizeSettings } from "../cockpit/settings.mjs";
 import { DEMO_USER, formatPilotChip } from "../cockpit/profile.mjs";
 import { instructorBriefing } from "../cockpit/briefing.mjs";
@@ -176,6 +178,13 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
     if (result.status !== 201) lastImportAt.delete(s.id);
     res.status(result.status).json(result.body);
   }));
+  // ── Ramp Mode offline sync: verified flights from the device outbox become UNSIGNED logbook entries (idempotent per entry id) ──
+  if (rampModeEnabled(env)) {
+    app.post(RAMP_PATHS.sync, ...write(async (req, res, s) => {
+      try { res.json(await syncRampBatch(data, s, req.body?.entries)); }
+      catch (err) { if (err.status) return res.status(err.status).json({ error: err.message }); throw err; }
+    }));
+  }
   app.put("/api/cockpit/entries/:id", ...write(async (req, res, s) => {
     const entries = await data.entries(s);
     const i = ENTRY_ID_RE.test(req.params.id) ? entries.findIndex((e) => e.id === req.params.id) : -1;
