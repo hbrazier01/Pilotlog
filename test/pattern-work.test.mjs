@@ -297,7 +297,7 @@ test('page markup: strict-CSP friendly (no inline script/style/handlers), data i
   assert.equal(patternScope({ demo: true }), 'sample');
   const sc = patternScope({ user: { account: { signedIn: true, studentId: 'st_123' } } });
   assert.match(sc, /^s[0-9a-f]{20}$/); assert.ok(!sc.includes('st_123'));
-  assert.ok(!/<script/.test(renderPatternPage(esc, { settings: { homeAirport: '"><script>' } }).split('patternData')[0].split('<script type="application/json"')[0].replace(/<script type="module" src="\/js\/accounts.js"><\/script>/, '')), 'bad home airport never echoed');
+  assert.ok(!/<script/.test(renderPatternPage(esc, { settings: { homeAirport: '"><script>' } }).split('patternData')[0].split('<script type="application/json"')[0].replace(/<script type="module" src="\/js\/(accounts|nav).js"><\/script>/g, '')), 'bad home airport never echoed');
 });
 
 async function serve(dataDir) {

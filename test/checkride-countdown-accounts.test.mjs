@@ -63,7 +63,7 @@ test('page: editable shows controls + script; sample/legacy are read-only; nav h
   assert.ok(!/studentId|st_[0-9a-f]{24}/.test(ed.split('<script>')[1] || ''), 'client never sends a student id');
   const demo = renderCountdownPage(esc, { cd, demo: true });
   assert.ok(!demo.includes('data-stage=') && !demo.includes('id="cd-dates"') && !demo.includes('/api/cockpit/countdown') && demo.includes('SAMPLE data'));
-  assert.match(demo, /<a class="on" href="\/cockpit\/countdown\?demo=1">Countdown<\/a>/);
+  assert.match(demo, /<a class="on" href="\/cockpit\/countdown\?demo=1" aria-current="page" role="menuitem">Checkride Countdown<\/a>/);
   const labels = COCKPIT_NAV.map((n) => n.label);
   assert.equal(labels.indexOf('Countdown'), labels.indexOf('Training') + 1);
 });

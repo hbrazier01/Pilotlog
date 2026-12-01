@@ -15,6 +15,34 @@ export const COCKPIT_NAV = [
   { href: '/cockpit/settings', id: 'settings', label: 'Settings' },
 ];
 
+/**
+ * Grouped top bar (5 items + a gear). Every COCKPIT_NAV route, plus Import, Club Switch Packet and Ramp Mode, is
+ * reachable from here. `demo: false` marks links that must not carry ?demo=1 (the Ramp PWA ignores it).
+ */
+export const NAV_GROUPS = [
+  { id: 'dashboard', label: 'Dashboard', href: '/cockpit' },
+  { id: 'logbook-group', label: 'Logbook', items: [
+    { id: 'logbook', label: 'Logbook', href: '/cockpit/logbook' },
+    { id: 'debrief', label: 'Debrief', href: '/cockpit/debrief' },
+    { id: 'import', label: 'Import CSV', href: '/cockpit/import' },
+    { id: 'handoff', label: 'Club Switch Packet', href: '/cockpit/handoff' },
+    { id: 'ramp', label: 'Ramp Mode', href: '/ramp/', demo: false },
+  ] },
+  { id: 'fly-group', label: 'Fly', items: [
+    { id: 'brief', label: 'Pre-Lesson Brief', href: '/cockpit/brief' },
+    { id: 'flight-plan', label: 'Flight Plan', href: '/cockpit/flight-plan' },
+    { id: 'replay', label: 'Replay', href: '/cockpit/replay' },
+    { id: 'radio', label: 'Radio', href: '/cockpit/radio' },
+  ] },
+  { id: 'training-group', label: 'Training', items: [
+    { id: 'training', label: 'Training', href: '/cockpit/training' },
+    { id: 'countdown', label: 'Checkride Countdown', href: '/cockpit/countdown' },
+    { id: 'acs', label: 'ACS', href: '/cockpit/acs' },
+    { id: 'resources', label: 'Resources', href: '/cockpit/resources' },
+  ] },
+];
+export const NAV_SETTINGS = { id: 'settings', label: 'Settings', href: '/cockpit/settings' };
+
 /** Query appended to cockpit links only on the signed-out sample-data path. A session never carries ?demo=1. */
 export function demoQ(demo, user = null) {
   if (!demo || user?.account?.signedIn) return '';
@@ -29,17 +57,9 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background-ima
 a{color:var(--cy);text-decoration:none}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}.dim{color:var(--dim)}.c{color:var(--cy)}.ok{color:var(--gr)}.am{color:var(--am)}.mg{color:var(--mg)}
 .page{position:relative;max-width:1280px;margin:0 auto;padding:16px 18px 48px}
-nav.top{display:flex;align-items:center;gap:2px;margin-bottom:16px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
-nav.top .brand{font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--cy);margin-right:12px;white-space:nowrap;display:flex;align-items:center;gap:8px}
-nav.top .brand:before{content:"";width:18px;height:18px;background:conic-gradient(from 210deg,var(--cy),var(--mg),var(--am),var(--cy));border-radius:50%;box-shadow:0 0 12px rgba(34,211,238,.5)}
-nav.top a{color:var(--dim);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:7px 11px;border-radius:999px;white-space:nowrap;border-bottom:2px solid transparent}
-nav.top a.on{color:var(--txt);background:rgba(34,211,238,.1);box-shadow:inset 0 0 0 1px rgba(34,211,238,.4);border-bottom-color:var(--cy)}
-nav.top a.nav-play{margin-left:8px;letter-spacing:.16em;border:1px solid transparent}
-nav.top a.nav-play:hover{color:var(--am);border-color:rgba(251,191,36,.45)}
-nav.top a.nav-play.on{color:var(--am);background:rgba(251,191,36,.1);box-shadow:inset 0 0 0 1px rgba(251,191,36,.45);border-bottom-color:var(--am)}
+${navCss()}
 a.play-back{display:inline-block;margin-top:10px;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 a.play-back:hover{color:var(--cy)}
-.nav-r{margin-left:auto;display:flex;align-items:center;gap:10px;font:600 10px var(--mono);letter-spacing:.1em;color:var(--dim)}
 .live{display:inline-flex;align-items:center;gap:6px;color:var(--gr)}.live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr);animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.35}}
 .demo{color:var(--mg);border:1px solid rgba(244,114,208,.45);padding:3px 8px;border-radius:999px}
@@ -66,6 +86,35 @@ ${accountCss()}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 }
 
+/** Top bar: brand | grouped nav (min-width:0, wraps to its own row when narrow) | status cluster (never shrinks). */
+export function navCss() {
+  return `nav.top{position:relative;display:flex;align-items:center;gap:6px 14px;margin-bottom:18px;padding:6px 0 10px;border-bottom:1px solid var(--line)}
+nav.top .brand{flex:0 0 auto;font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--cy);white-space:nowrap;display:flex;align-items:center;gap:8px}
+nav.top .brand:before{content:"";width:18px;height:18px;background:conic-gradient(from 210deg,var(--cy),var(--mg),var(--am),var(--cy));border-radius:50%;box-shadow:0 0 12px rgba(34,211,238,.5)}
+.nav-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px}
+.nav-link,.nav-sum,.nav-play,.nav-gear{display:inline-flex;align-items:center;gap:6px;color:var(--dim);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:7px 12px;border-radius:999px;white-space:nowrap;border-bottom:2px solid transparent;cursor:pointer;background:none;border-top:0;border-left:0;border-right:0;font-family:inherit}
+.nav-link:hover,.nav-sum:hover,.nav-gear:hover{color:var(--txt);background:rgba(255,255,255,.05)}
+.nav-link.on,.nav-group.on>.nav-sum,.nav-gear.on{color:var(--txt);background:rgba(34,211,238,.1);box-shadow:inset 0 0 0 1px rgba(34,211,238,.4);border-bottom-color:var(--cy)}
+.nav-group{position:relative}
+.nav-sum{list-style:none;user-select:none}
+.nav-sum::-webkit-details-marker{display:none}
+.nav-sum::after{content:"";width:5px;height:5px;margin:-3px 0 0 2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.nav-group[open]>.nav-sum{color:var(--txt);background:rgba(255,255,255,.06)}
+.nav-group[open]>.nav-sum::after{transform:rotate(225deg);margin-top:3px}
+.nav-sum:focus-visible,.nav-link:focus-visible,.nav-play:focus-visible,.nav-gear:focus-visible,.nav-menu a:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.nav-menu{position:absolute;z-index:50;top:calc(100% + 8px);left:0;min-width:220px;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:14px;border:1px solid var(--line);background:rgba(8,14,28,.97);box-shadow:0 18px 48px -12px #000,0 1px 0 rgba(255,255,255,.04) inset;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.nav-menu a{display:block;padding:9px 12px;border-radius:9px;color:var(--dim);font-size:11px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.nav-menu a:hover{color:var(--txt);background:rgba(255,255,255,.06)}
+.nav-menu a.on{color:var(--txt);background:rgba(34,211,238,.12);box-shadow:inset 2px 0 0 var(--cy)}
+.nav-play{margin-left:6px;letter-spacing:.16em;border:1px solid rgba(251,191,36,.28)}
+.nav-play:hover{color:var(--am);border-color:rgba(251,191,36,.45)}
+.nav-play.on{color:var(--am);background:rgba(251,191,36,.1);box-shadow:inset 0 0 0 1px rgba(251,191,36,.45);border-bottom-color:var(--am)}
+.nav-r{flex:0 0 auto;margin-left:auto;display:flex;align-items:center;gap:10px;font:600 10px var(--mono);letter-spacing:.1em;color:var(--dim);white-space:nowrap}
+.nav-gear{padding:0;width:30px;height:30px;justify-content:center;font-size:15px;letter-spacing:0;border:1px solid var(--line);border-radius:50%}
+@media(max-width:860px){nav.top{flex-wrap:wrap}.nav-r{order:2}.nav-main{order:3;flex:1 0 100%;margin-top:4px}.nav-group{position:static}.nav-menu{left:0;right:0;min-width:0}}
+@media(max-width:420px){.nav-main{gap:0}.nav-link,.nav-sum,.nav-play{padding:7px 8px;letter-spacing:.04em;font-size:10px}.nav-sum::after{margin-left:0}.nav-play{margin-left:0}nav.top .brand{letter-spacing:.14em}}`;
+}
+
 /** Accounts v2 sign-in chip + SAMPLE banner styles (ported from PR #11; also used by cockpitView's stylesheet). */
 export function accountCss() {
   return `.acct{display:inline-flex;align-items:center;gap:7px;padding:5px 6px 5px 11px;border-radius:999px;border:1px solid rgba(34,211,238,.35);background:linear-gradient(180deg,rgba(20,50,74,.55),rgba(12,34,52,.4));font:600 10px var(--mono);letter-spacing:.08em;color:var(--txt);white-space:nowrap}
@@ -76,9 +125,8 @@ export function accountCss() {
 .acct.out a{color:#031018;background:linear-gradient(90deg,var(--cy),#7ff3ff);border:0;padding:7px 13px;font-size:10px;box-shadow:0 0 16px rgba(34,211,238,.35)}
 .signin-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-4px 0 14px;padding:10px 14px;border-radius:14px;border:1px solid rgba(34,211,238,.3);background:linear-gradient(90deg,rgba(34,211,238,.12),rgba(244,114,208,.06));font:600 12px/1.4 var(--mono);color:var(--txt)}
 .signin-banner b{color:var(--cy)}.signin-banner a{color:var(--cy)}
-.nav-r:has(.acct){position:sticky;right:0;padding-left:14px;background:linear-gradient(90deg,transparent,var(--bg) 14px)}
 @media(max-width:1440px){.nav-r:has(.acct) .userchip{display:none}}
-@media(max-width:1180px){.nav-r:has(.acct) .clock{display:none}}
+@media(max-width:1000px){.nav-r:has(.acct) .clock{display:none}}
 @media(max-width:720px){.nav-r:has(.acct) .live{display:none}.signin-banner{font-size:11px;padding:9px 12px}}`;
 }
 
@@ -94,18 +142,32 @@ export function renderNav(esc, { active, demo = false, user = null, timeZone = '
   const signedIn = !!user?.account?.signedIn;
   const showDemo = !!demo && !signedIn;
   const q = demoQ(showDemo, user);
-  const links = COCKPIT_NAV.map((n) => {
-    const href = n.href === '/cockpit' ? `/cockpit${q}` : `${n.href}${q}`;
-    return `<a class="${n.id === active ? 'on' : ''}" href="${esc(href)}">${esc(n.label)}</a>`;
-  }).join('');
+  const hrefFor = (item) => {
+    const base = item.href === '/cockpit' ? `/cockpit${q}` : item.demo === false ? item.href : `${item.href}${q}`;
+    return esc(base);
+  };
+  const itemHtml = (n) => `<a${n.id === active ? ' class="on"' : ''} href="${hrefFor(n)}"${n.id === active ? ' aria-current="page"' : ''} role="menuitem">${esc(n.label)}</a>`;
+  const groups = NAV_GROUPS.map((g) => {
+    if (!g.items) {
+      return `<a class="nav-link${g.id === active ? ' on' : ''}" href="${hrefFor(g)}"${g.id === active ? ' aria-current="page"' : ''}>${esc(g.label)}</a>`;
+    }
+    const on = g.items.some((n) => n.id === active);
+    return `<details class="nav-group${on ? ' on' : ''}" data-nav-group>
+      <summary class="nav-sum" aria-haspopup="menu">${esc(g.label)}</summary>
+      <div class="nav-menu" role="menu" aria-label="${esc(g.label)}">${g.items.map(itemHtml).join('')}</div>
+    </details>`;
+  }).join('\n    ');
   const playCls = 'nav-play' + (active === 'play' ? ' on' : '');
+  const gearCls = 'nav-gear' + (active === NAV_SETTINGS.id ? ' on' : '');
   const u = user || (showDemo
     ? { name: 'JORDAN P.', role: 'PRIVATE PILOT STUDENT', initials: 'JP', sample: true }
     : { name: 'PILOT', role: 'PRIVATE PILOT STUDENT', initials: 'P', sample: false });
   return `<nav class="top">
   <span class="brand">PILOTLOG</span>
-  ${links}
-  <a class="${playCls}" href="/play${q}" data-play-link>Play</a>
+  <div class="nav-main">
+    ${groups}
+    <a class="${playCls}" href="/play${q}" data-play-link>Play</a>
+  </div>
   <div class="nav-r">
     ${showDemo ? '<span class="demo">SAMPLE</span>' : '<span class="live">LIVE</span>'}
     <span class="clock" id="clock" data-tz="${esc(timeZone || '')}">—</span>
@@ -114,8 +176,9 @@ export function renderNav(esc, { active, demo = false, user = null, timeZone = '
       <span><span class="nm">${esc(u.name)}</span><br><span class="role">${esc(u.role)}</span></span>
     </div>${u.account ? `
     ${renderAccountChip(esc, u.account)}` : ''}
+    <a class="${gearCls}" href="${hrefFor(NAV_SETTINGS)}" aria-label="Settings" title="Settings"${active === NAV_SETTINGS.id ? ' aria-current="page"' : ''}>&#9881;&#xFE0E;</a>
   </div>
-</nav>${u.account && !u.account.signedIn ? `
+</nav><script type="module" src="/js/nav.js"></script>${u.account && !u.account.signedIn ? `
 <div class="signin-banner" role="note"><span>You're viewing <b>SAMPLE</b> data.</span><span class="dim"><a href="/signin">Sign in</a> with email or a passkey to see and save your own logbook, settings and replays.</span></div>` : ''}`;
 }
 
