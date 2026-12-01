@@ -11,6 +11,7 @@
  *   GET  /play/ramp-rush      Ramp Rush FBO line-service arcade game (browser-only scores)
  *   GET  /cockpit/brief, /api/cockpit/brief  Pre-Lesson Brief (signed out / ?demo=1 → SAMPLE)
  *   GET  /cockpit/debrief     Post-Flight Debrief (talk or type → reviewed, unsigned logbook entry)
+ *   GET  /cockpit/import      Logbook Import (ForeFlight / plain CSV → preview → confirm → unsigned entries); POST /api/cockpit/entries/import[/preview]
  *   GET  /cockpit/handoff     Club Switch Helper (student transition packet); GET /api/cockpit/handoff = its summary JSON
  */
 import { renderCockpitPage } from './cockpitView.mjs';
@@ -61,6 +62,9 @@ import { renderBriefPage } from './lib/brief/briefPage.mjs';
 import { renderDebriefPage, DEBRIEF_CSP } from './lib/debrief/debriefPage.mjs';
 import { buildHandoff, sampleHandoffEntries } from './lib/handoff/summary.mjs';
 import { renderHandoffPage, HANDOFF_HEADERS } from './lib/handoff/handoffPage.mjs';
+import { renderImportPage, importStylesheet, IMPORT_HEADERS } from './lib/logbook-import/importPage.mjs';
+import { planImport } from './lib/logbook-import/plan.mjs';
+import { readText, previewPayload, IMPORT_PATHS } from './lib/logbook-import/service.mjs';
 
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null, briefFetch = null }) {
   const store = createCheckrideStore(dataDir, pg);
@@ -344,6 +348,31 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
       console.error('[cockpit]', err);
       res.status(500).json({ error: 'request failed' });
     }
+  });
+  // Logbook Import. Page: signed in = can save (accounts v2), signed out / legacy = preview only. Uses the light page context
+  // (settings + user, no logbook read). The v2 preview/commit handlers live in studentRoutes and answer first when accounts are on;
+  // below are the accounts-off fallbacks: a stateless preview (no storage, no duplicate check) and a closed commit.
+  app.get('/cockpit/import', async (req, res) => {
+    try {
+      const ctx = await briefContext(req);
+      res.set(IMPORT_HEADERS).type('html').send(renderImportPage(escapeHtml, ctx));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
+  app.get('/cockpit/import/chrome.css', (_req, res) => {
+    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }).type('text/css').send(importStylesheet());
+  });
+  app.post(IMPORT_PATHS.preview, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const t = readText(req.body);
+    if (t.error) return res.status(400).json({ ok: false, error: t.error, errors: [t.error] });
+    const plan = planImport(t.text, []);
+    res.status(plan.ok ? 200 : 400).json(previewPayload(plan, { signedIn: false, demo: true }));
+  });
+  app.post(IMPORT_PATHS.commit, (_req, res) => {
+    res.status(410).json({ error: 'Saving is disabled until you sign in. Preview only.', readOnly: true, signIn: '/signin' });
   });
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));
   // Play hub + games: playable signed in or out (scores stay in the browser). Strict CSP: no inline script/style.

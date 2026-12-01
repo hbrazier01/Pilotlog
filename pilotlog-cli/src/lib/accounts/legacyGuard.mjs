@@ -11,7 +11,7 @@
  * Exceptions: stateless endpoints that change no server state (STATELESS_POSTS).
  */
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-export const STATELESS_POSTS = Object.freeze(new Set(["/api/cockpit/tracks/parse"]));
+export const STATELESS_POSTS = Object.freeze(new Set(["/api/cockpit/tracks/parse", "/api/cockpit/entries/import/preview"]));
 
 export function closeLegacyWrites({ accountsEnabled }) {
   const message = accountsEnabled

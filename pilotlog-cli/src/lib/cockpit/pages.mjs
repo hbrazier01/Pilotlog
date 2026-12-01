@@ -72,7 +72,7 @@ export function renderLogbookPage(esc, { demo = false, entries = [], user = null
       <td class="mono">${Number(e.dual || 0).toFixed(1)}</td>
       <td class="mono">${Number(e.solo || 0).toFixed(1)}</td>
       <td class="mono">${Number(e.night || 0).toFixed(1)}</td>
-      <td class="dim">${e.source === 'debrief' ? '<span class="pill dim" title="Saved from a Post-Flight Debrief. Student entry, not signed by an instructor.">DEBRIEF · UNSIGNED</span> ' : ''}${esc((e.remarks || '').slice(0, 48))}</td>
+      <td class="dim">${e.source === 'debrief' ? '<span class="pill dim" title="Saved from a Post-Flight Debrief. Student entry, not signed by an instructor.">DEBRIEF · UNSIGNED</span> ' : ''}${e.source === 'csv-import' ? '<span class="pill dim" title="Imported from a CSV file. Student entry, not signed by an instructor.">IMPORTED · UNSIGNED</span> ' : ''}${esc((e.remarks || '').slice(0, 48))}</td>
       ${demo ? '<td></td>' : `<td><button class="btn sm" type="button" data-del="${esc(e.id)}">Delete</button></td>`}
     </tr>`
     )
@@ -128,6 +128,7 @@ document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',as
       <span>SOLO <b>${tot.solo}</b></span>
       <span>NIGHT <b>${tot.night}</b></span>
       <span>FLIGHTS <b>${tot.count}</b></span>
+      <a class="btn sm" href="/cockpit/import${q}" data-import-link title="Import flights from a ForeFlight or spreadsheet CSV (preview first, saved unsigned)">Import CSV →</a>
       <a class="btn sm" href="/cockpit/handoff${q}" data-handoff-link title="Student transition packet for a new school or club">Club switch packet →</a>
     </div>
   </div>

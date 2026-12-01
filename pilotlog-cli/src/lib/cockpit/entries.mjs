@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { applyEntrySource } from '../debrief/entryMeta.mjs';
 
-const NUM = ['totalTime', 'dual', 'solo', 'pic', 'night', 'xc', 'simulatedInstrument', 'dayLandings', 'nightLandings', 'xcDistanceNm', 'fullStopPoints', 'longestLegNm', 'towerFullStops', 'nightTakeoffs', 'nightFullStops'];
+const NUM = ['totalTime', 'dual', 'solo', 'pic', 'night', 'xc', 'simulatedInstrument', 'actualInstrument', 'dayLandings', 'nightLandings', 'xcDistanceNm', 'fullStopPoints', 'longestLegNm', 'towerFullStops', 'nightTakeoffs', 'nightFullStops'];
 
 export function entriesPath(dataDir) {
   return path.join(dataDir, 'entries.json');

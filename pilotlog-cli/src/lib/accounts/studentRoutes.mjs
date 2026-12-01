@@ -20,6 +20,8 @@ import { computeCheckride, mergeFlightDetails, ENDORSEMENT_CATALOG, sanitizeEndo
 import { demoData } from "../checkride/insights.mjs";
 import { computeCountdown, countdownDemo, applyCountdownPatch, normalizeCountdownDoc, configFromDoc } from "../checkride/countdown.mjs";
 import { sanitizeEntry } from "../cockpit/entries.mjs";
+import { planImport } from "../logbook-import/plan.mjs";
+import { readText, previewPayload, commitImport, IMPORT_PATHS, COMMIT_COOLDOWN_MS } from "../logbook-import/service.mjs";
 import { settingsFor, sanitizeSettings } from "../cockpit/settings.mjs";
 import { DEMO_USER, formatPilotChip } from "../cockpit/profile.mjs";
 import { instructorBriefing } from "../cockpit/briefing.mjs";
@@ -139,6 +141,40 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
     entries.push(entry);
     await data.saveEntries(s, entries);
     res.status(201).json(entry);
+  }));
+  // ── logbook CSV import (ForeFlight + plain CSV): preview writes nothing; commit saves UNSIGNED entries only ──
+  // Preview works signed out (stateless, no duplicate check) and signed in (duplicates checked against that student's
+  // own logbook). Commit needs a session, re-parses the submitted text server-side, and is limited to one per cooldown.
+  const cooldownEnv = Number(env.PILOTLOG_IMPORT_COOLDOWN_MS);
+  const importCooldownMs = env.PILOTLOG_IMPORT_COOLDOWN_MS !== undefined && Number.isFinite(cooldownEnv) && cooldownEnv >= 0 ? cooldownEnv : COMMIT_COOLDOWN_MS;
+  const lastImportAt = new Map();
+  app.post(IMPORT_PATHS.preview, guard, wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const t = readText(req.body);
+    if (t.error) return res.status(400).json({ ok: false, error: t.error, errors: [t.error] });
+    const s = st(req);
+    const existing = s ? await data.entries(s) : [];
+    const plan = planImport(t.text, existing);
+    res.status(plan.ok ? 200 : 400).json(previewPayload(plan, { signedIn: !!s, demo: !s, existingCount: existing.length }));
+  }));
+  app.post(IMPORT_PATHS.commit, ...write(async (req, res, s) => {
+    const now = Date.now();
+    const last = lastImportAt.get(s.id);
+    if (last !== undefined && now - last < importCooldownMs) {
+      const wait = Math.max(1, Math.ceil((importCooldownMs - (now - last)) / 1000));
+      res.set("Retry-After", String(wait));
+      return res.status(429).json({ error: `Wait ${wait} second${wait === 1 ? "" : "s"} before importing again.`, retryAfterSeconds: wait });
+    }
+    lastImportAt.set(s.id, now); // stamped before any await so a double-click cannot import twice
+    for (const [k, v] of lastImportAt) if (now - v > importCooldownMs) lastImportAt.delete(k);
+    let result;
+    try {
+      const existing = await data.entries(s);
+      result = commitImport(req.body, existing);
+      if (result.status === 201) await data.saveEntries(s, result.entries);
+    } catch (err) { lastImportAt.delete(s.id); throw err; }
+    if (result.status !== 201) lastImportAt.delete(s.id);
+    res.status(result.status).json(result.body);
   }));
   app.put("/api/cockpit/entries/:id", ...write(async (req, res, s) => {
     const entries = await data.entries(s);
