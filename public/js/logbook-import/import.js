@@ -8,6 +8,8 @@ const MAX_BYTES = 1_000_000;
 
 let text = '';          // the text the current preview was built from
 let preview = null;     // last preview payload
+let lastBatch = null;   // { batchId, imported, totalHours } from the most recent successful import
+let pendingUndo = null; // batch chosen in the confirm panel
 const picked = new Set();     // ticked row ids
 const overridden = new Set(); // duplicate rows the student ticked on purpose
 
@@ -160,7 +162,7 @@ $('imFile').addEventListener('change', async () => {
 });
 $('imPreview').addEventListener('click', runPreview);
 $('imClear').addEventListener('click', () => {
-  $('imText').value = ''; $('imFile').value = ''; text = ''; preview = null; picked.clear(); overridden.clear();
+  $('imText').value = ''; $('imFile').value = ''; text = ''; preview = null; lastBatch = null; picked.clear(); overridden.clear();
   $('imResult').hidden = true; $('imDone').hidden = true; say($('imMsg'), '');
 });
 $('imAll').addEventListener('change', (ev) => {
@@ -191,9 +193,108 @@ $('imConfirmYes').addEventListener('click', async () => {
     return say($('imSel'), status === 401 ? 'Your session ended. Sign in again, then retry.' : (json.error || `Import failed (${status}).`), 'err');
   }
   $('imResult').hidden = true;
+  lastBatch = { batchId: json.batchId, imported: json.imported, totalHours: json.totalHours };
   $('imDoneText').textContent = `Imported ${json.imported} flight${json.imported === 1 ? '' : 's'} (${h1(json.totalHours)} hr) as unsigned entries. Nothing was marked as signed or endorsed.`;
+  $('imUndoLast').hidden = !json.batchId;
   $('imDone').hidden = false;
   $('imDone').scrollIntoView({ block: 'start' });
   preview = null; picked.clear(); overridden.clear();
+  const listed = Array.isArray(json.batches) ? json.batches : await loadBatches();
+  showBatches(listed.length ? listed : [{ batchId: lastBatch.batchId, count: lastBatch.imported, hours: lastBatch.totalHours, format: 'csv', importedAt: new Date().toISOString().slice(0, 10) }]);
 });
 $('imAgain').addEventListener('click', () => { $('imClear').click(); window.scrollTo({ top: 0 }); });
+
+function formatBatch(b) {
+  const flights = `${b.count} flight${b.count === 1 ? '' : 's'}`;
+  const fmt = b.format === 'foreflight' ? 'ForeFlight' : 'CSV';
+  const when = b.importedAt ? b.importedAt.slice(0, 10) : '';
+  const range = b.dateFrom && b.dateTo ? (b.dateFrom === b.dateTo ? b.dateFrom : `${b.dateFrom} → ${b.dateTo}`) : '';
+  return { flights, hours: h1(b.hours), fmt, when, range, id: b.batchId };
+}
+
+function showBatches(batches) {
+  const sec = $('imBatches');
+  if (!canImport) { sec.hidden = true; return; }
+  sec.hidden = false;
+  const list = $('imBatchList');
+  list.replaceChildren();
+  $('imUndoConfirm').hidden = true;
+  pendingUndo = null;
+  if (!batches || !batches.length) {
+    list.append(el('p', 'im-hint', 'No imports to undo. Imported flights show up here after you save a file.'));
+    return;
+  }
+  for (const b of batches) {
+    const meta = formatBatch(b);
+    const row = el('div', 'im-batch');
+    const info = el('div', 'im-batch-meta');
+    info.append(el('b', '', meta.flights), ` · ${meta.hours} hr · ${meta.fmt}`);
+    if (meta.when) info.append(` · ${meta.when}`);
+    if (meta.range) info.append(` · ${meta.range}`);
+    const btn = el('button', 'btn ghost');
+    btn.type = 'button';
+    btn.textContent = 'Undo';
+    btn.setAttribute('aria-label', `Undo import of ${meta.flights}`);
+    btn.addEventListener('click', () => offerUndo(b));
+    row.append(info, btn);
+    list.append(row);
+  }
+}
+
+async function loadBatches() {
+  if (!canImport) return [];
+  try {
+    const r = await fetch('/api/cockpit/entries/import/batches', { credentials: 'same-origin' });
+    if (r.status !== 200) return [];
+    const json = await r.json();
+    return Array.isArray(json.batches) ? json.batches : [];
+  } catch { return []; }
+}
+
+function offerUndo(batch) {
+  pendingUndo = batch;
+  const meta = formatBatch(batch);
+  $('imUndoText').textContent = `Remove ${meta.flights} (${meta.hours} hr) imported as unsigned entries? Manually logged flights, Ramp Mode flights, and signed entries are not affected.`;
+  $('imUndoConfirm').hidden = false;
+  $('imUndoMsg').textContent = '';
+  $('imUndoYes').focus();
+  $('imBatches').scrollIntoView({ block: 'nearest' });
+}
+
+$('imUndoLast').addEventListener('click', () => {
+  if (!lastBatch?.batchId) return;
+  offerUndo({
+    batchId: lastBatch.batchId,
+    count: lastBatch.imported,
+    hours: lastBatch.totalHours,
+    format: 'csv',
+    importedAt: '',
+    dateFrom: '',
+    dateTo: '',
+  });
+});
+$('imUndoNo').addEventListener('click', () => { $('imUndoConfirm').hidden = true; pendingUndo = null; });
+$('imUndoYes').addEventListener('click', async () => {
+  const batch = pendingUndo;
+  if (!batch?.batchId) return;
+  const btn = $('imUndoYes');
+  btn.disabled = true;
+  const { status, json } = await post('/api/cockpit/entries/import/undo', { batchId: batch.batchId, confirm: true });
+  btn.disabled = false;
+  if (status !== 200 || !json.ok) {
+    return say($('imUndoMsg'), status === 401 ? 'Your session ended. Sign in again, then retry.' : (json.error || `Undo failed (${status}).`), 'err');
+  }
+  const n = json.removed;
+  const msg = n === 0
+    ? 'Nothing to undo — those flights were already removed or are no longer unsigned imports.'
+    : `Removed ${n} flight${n === 1 ? '' : 's'} from that import.`;
+  say($('imUndoMsg'), msg, 'ok');
+  if (lastBatch && lastBatch.batchId === batch.batchId) {
+    $('imDoneText').textContent = msg;
+    $('imUndoLast').hidden = true;
+    lastBatch = null;
+  }
+  showBatches(json.batches || []);
+});
+
+if (canImport) loadBatches().then(showBatches);

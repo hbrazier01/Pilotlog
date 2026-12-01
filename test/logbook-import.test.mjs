@@ -11,6 +11,7 @@ import { parseCsv, sniffDelimiter } from '../pilotlog-cli/src/lib/logbook-import
 import { parseLogbookText, mapHeader, LIMITS } from '../pilotlog-cli/src/lib/logbook-import/parse.mjs';
 import { planImport, chooseRows, buildImportedEntries, mapFlight, parseDate, parseHours, sameFlight, IMPORT_SOURCE } from '../pilotlog-cli/src/lib/logbook-import/plan.mjs';
 import { commitImport, previewPayload, readText } from '../pilotlog-cli/src/lib/logbook-import/service.mjs';
+import { isUndoableImportEntry, listImportBatches, undoImportBatch, BATCH_ID_RE } from '../pilotlog-cli/src/lib/logbook-import/undo.mjs';
 import { sanitizeEntry } from '../pilotlog-cli/src/lib/cockpit/entries.mjs';
 import { isSimEntry } from '../pilotlog-cli/src/lib/handoff/summary.mjs';
 import { foreflightExport, GOOD_FLIGHTS, BAD_ROWS, PLAIN_CSV, FLIGHT_COLUMNS, csvLine, flightRow } from './fixtures/foreflight-synthetic.mjs';
@@ -346,7 +347,7 @@ test('previewPayload: signed out cannot import and sends no duplicate check; row
 // ── Public-repo hygiene ──────────────────────────────────────────────────────
 const HYGIENE_FILES = [
   'pilotlog-cli/src/lib/logbook-import/csv.mjs', 'pilotlog-cli/src/lib/logbook-import/parse.mjs', 'pilotlog-cli/src/lib/logbook-import/plan.mjs',
-  'pilotlog-cli/src/lib/logbook-import/service.mjs', 'pilotlog-cli/src/lib/logbook-import/importPage.mjs',
+  'pilotlog-cli/src/lib/logbook-import/service.mjs', 'pilotlog-cli/src/lib/logbook-import/undo.mjs', 'pilotlog-cli/src/lib/logbook-import/importPage.mjs',
   'public/js/logbook-import/import.js', 'test/fixtures/foreflight-synthetic.mjs', 'test/logbook-import.test.mjs', 'test/logbook-import-http.test.mjs',
 ];
 test('hygiene: no personal names, club/employer names, or real-looking tail numbers in import code, fixtures or tests', () => {
@@ -359,4 +360,116 @@ test('hygiene: no personal names, club/employer names, or real-looking tail numb
     for (const re of forbidden) assert.ok(!re.test(src), `${f} mentions ${re}`);
     for (const m of src.matchAll(/\bN\d{1,5}[A-Z]{0,2}\b/g)) assert.ok(allowedTails.has(m[0]) || /^N\d$/.test(m[0]), `${f}: unexpected tail number ${m[0]}`);
   }
+});
+
+
+// ── Undo import ──────────────────────────────────────────────────────────────
+const hid = (n) => n.toString(16).padStart(16, '0');
+const BATCH_A = 'aaaaaaaaaaaa';
+const BATCH_B = 'bbbbbbbbbbbb';
+
+function imported(id, batch, extra = {}) {
+  return {
+    id: hid(id), date: extra.date || '2026-05-01', aircraftId: extra.aircraftId || 'N123AB',
+    from: 'KAPA', to: extra.to || 'KBJC', totalTime: extra.totalTime ?? 1.2, dual: 1.2, solo: 0,
+    source: IMPORT_SOURCE, importFormat: extra.importFormat || 'foreflight', importBatch: batch,
+    unsigned: true, createdAt: extra.createdAt || '2026-12-01T18:00:00.000Z', remarks: extra.remarks || 'imported',
+  };
+}
+
+test('BATCH_ID_RE accepts only 12 lowercase hex characters', () => {
+  assert.equal(BATCH_ID_RE.test('aaaaaaaaaaaa'), true);
+  assert.equal(BATCH_ID_RE.test('ABCDEF123456'), false);
+  assert.equal(BATCH_ID_RE.test('aaaaaaaaaaa'), false);
+  assert.equal(BATCH_ID_RE.test('aaaaaaaaaaaag'), false);
+  assert.equal(BATCH_ID_RE.test(''), false);
+});
+
+test('isUndoableImportEntry: only unsigned csv-import rows with a matching batch id', () => {
+  const ok = imported(1, BATCH_A);
+  assert.equal(isUndoableImportEntry(ok, BATCH_A), true);
+  assert.equal(isUndoableImportEntry(ok, BATCH_B), false);
+  assert.equal(isUndoableImportEntry({ ...ok, source: 'ramp-offline' }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, source: 'debrief' }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, unsigned: false }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, unsigned: 'true' }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, signed: true }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, cfiSigned: true }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, cfiSignature: 'x' }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, signature: 'x' }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, endorsement: 'solo' }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ ...ok, instructor: 'Someone' }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry({ date: '2026-05-01', totalTime: 1 }, BATCH_A), false);
+  assert.equal(isUndoableImportEntry(null, BATCH_A), false);
+});
+
+test('listImportBatches: groups undoable rows, newest first, omits signed/other sources, caps the list', () => {
+  const entries = [
+    imported(1, BATCH_A, { totalTime: 1, createdAt: '2026-11-01T00:00:00.000Z', date: '2026-04-01' }),
+    imported(2, BATCH_A, { totalTime: 1.5, createdAt: '2026-11-01T00:01:00.000Z', date: '2026-05-10' }),
+    imported(3, BATCH_B, { totalTime: 2, createdAt: '2026-12-01T00:00:00.000Z', date: '2026-06-01', importFormat: 'csv' }),
+    { ...imported(4, BATCH_A), signed: true, unsigned: false, cfiSignature: 'x' }, // not listed
+    { id: hid(5), date: '2026-05-02', aircraftId: 'N456CD', totalTime: 1, source: 'ramp-offline', unsigned: true, createdAt: '2026-12-01T12:00:00.000Z' },
+    { id: hid(6), date: '2026-05-03', aircraftId: 'N123AB', totalTime: 1.1, createdAt: '2026-12-01T13:00:00.000Z' }, // manual
+  ];
+  const list = listImportBatches(entries);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].batchId, BATCH_B);
+  assert.deepEqual(list[0], { batchId: BATCH_B, count: 1, hours: 2, importedAt: '2026-12-01T00:00:00.000Z', format: 'csv', dateFrom: '2026-06-01', dateTo: '2026-06-01' });
+  assert.equal(list[1].batchId, BATCH_A);
+  assert.equal(list[1].count, 2);
+  assert.equal(list[1].hours, 2.5);
+  assert.equal(list[1].format, 'foreflight');
+  assert.equal(list[1].dateFrom, '2026-04-01');
+  assert.equal(list[1].dateTo, '2026-05-10');
+  assert.equal(list[1].importedAt, '2026-11-01T00:00:00.000Z');
+  assert.equal(listImportBatches(entries, { limit: 1 }).map((b) => b.batchId).join(), BATCH_B);
+  assert.deepEqual(listImportBatches([]), []);
+  assert.deepEqual(listImportBatches(null), []);
+});
+
+test('undoImportBatch: removes only that unsigned csv-import batch; preserves everything else; is idempotent', () => {
+  const manual = { id: hid(10), date: '2026-05-03', aircraftId: 'N123AB', from: 'KAPA', to: 'KAPA', totalTime: 0.8, createdAt: '2026-10-01T00:00:00.000Z' };
+  const ramp = { id: hid(11), date: '2026-05-04', aircraftId: 'N456CD', totalTime: 1, source: 'ramp-offline', unsigned: true, createdAt: '2026-11-01T00:00:00.000Z' };
+  const other = imported(12, BATCH_B, { aircraftId: 'N999ZZ', remarks: 'other batch' });
+  const signed = { ...imported(13, BATCH_A, { remarks: 'later signed' }), unsigned: false, signed: true, cfiSignature: 'x' };
+  const target = [imported(1, BATCH_A), imported(2, BATCH_A, { date: '2026-05-02', totalTime: 0.9 })];
+  const entries = [manual, ...target, ramp, other, signed];
+
+  const bad = undoImportBatch(entries, 'not-a-batch');
+  assert.equal(bad.ok, false); assert.equal(bad.status, 400); assert.equal(entries.length, 6, 'invalid id must not mutate the input');
+
+  const first = undoImportBatch(entries, BATCH_A);
+  assert.equal(first.ok, true); assert.equal(first.status, 200);
+  assert.equal(first.removed, 2); assert.equal(first.kept, 1);
+  assert.equal(first.entries.length, 4);
+  assert.deepEqual(first.entries.map((e) => e.id), [manual.id, ramp.id, other.id, signed.id]);
+  assert.equal(first.entries.includes(target[0]), false);
+  assert.deepEqual(first.batches.map((b) => b.batchId), [BATCH_B]);
+  assert.equal(entries.length, 6, 'input array is not mutated');
+
+  const again = undoImportBatch(first.entries, BATCH_A);
+  assert.equal(again.ok, true); assert.equal(again.removed, 0); assert.equal(again.kept, 1);
+  assert.equal(again.entries.length, 4);
+  assert.deepEqual(again.entries.map((e) => e.id), first.entries.map((e) => e.id));
+
+  const empty = undoImportBatch([], BATCH_A);
+  assert.equal(empty.ok, true); assert.equal(empty.removed, 0); assert.deepEqual(empty.entries, []);
+});
+
+test('undoImportBatch after a real commitImport: only that batch is removed', () => {
+  const text = foreflightExport();
+  const plan = planImport(text, [], { today: TODAY });
+  const ids = plan.rows.filter((x) => x.selected).map((x) => x.id);
+  const first = commitImport({ text, confirm: true, selected: ids }, [], { now: TODAY });
+  const manual = { id: hid(99), date: '2026-01-01', aircraftId: 'N0000A', totalTime: 1.0, remarks: 'hand logged' };
+  const second = commitImport({ text, confirm: true, selected: [ids[0]], duplicateOverride: [ids[0]] }, [...first.entries, manual], { now: new Date('2026-12-02T00:00:00Z') });
+  assert.equal(second.status, 201);
+  assert.notEqual(second.body.batchId, first.body.batchId);
+  const undone = undoImportBatch(second.entries, first.body.batchId);
+  assert.equal(undone.removed, first.body.imported);
+  assert.ok(undone.entries.some((e) => e.id === manual.id));
+  assert.equal(undone.entries.filter((e) => e.source === IMPORT_SOURCE).length, 1);
+  assert.equal(undone.entries.filter((e) => e.importBatch === second.body.batchId).length, 1);
+  assert.equal(undoImportBatch(undone.entries, first.body.batchId).removed, 0);
 });

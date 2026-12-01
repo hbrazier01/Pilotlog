@@ -11,7 +11,7 @@
  *   GET  /play/ramp-rush      Ramp Rush FBO line-service arcade game (browser-only scores)
  *   GET  /cockpit/brief, /api/cockpit/brief  Pre-Lesson Brief (signed out / ?demo=1 → SAMPLE)
  *   GET  /cockpit/debrief     Post-Flight Debrief (talk or type → reviewed, unsigned logbook entry)
- *   GET  /cockpit/import      Logbook Import (ForeFlight / plain CSV → preview → confirm → unsigned entries); POST /api/cockpit/entries/import[/preview]
+ *   GET  /cockpit/import      Logbook Import (ForeFlight / plain CSV → preview → confirm → unsigned entries); POST /api/cockpit/entries/import[/preview|/undo], GET .../batches
  *   GET  /cockpit/handoff     Club Switch Helper (student transition packet); GET /api/cockpit/handoff = its summary JSON
  */
 import { renderCockpitPage } from './cockpitView.mjs';
@@ -350,8 +350,8 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
     }
   });
   // Logbook Import. Page: signed in = can save (accounts v2), signed out / legacy = preview only. Uses the light page context
-  // (settings + user, no logbook read). The v2 preview/commit handlers live in studentRoutes and answer first when accounts are on;
-  // below are the accounts-off fallbacks: a stateless preview (no storage, no duplicate check) and a closed commit.
+  // (settings + user, no logbook read). The v2 preview/commit/undo/batches handlers live in studentRoutes and answer first when
+  // accounts are on; below are the accounts-off fallbacks: a stateless preview (no storage, no duplicate check) and closed writes.
   app.get('/cockpit/import', async (req, res) => {
     try {
       const ctx = await briefContext(req);
@@ -372,6 +372,12 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
     res.status(plan.ok ? 200 : 400).json(previewPayload(plan, { signedIn: false, demo: true }));
   });
   app.post(IMPORT_PATHS.commit, (_req, res) => {
+    res.status(410).json({ error: 'Saving is disabled until you sign in. Preview only.', readOnly: true, signIn: '/signin' });
+  });
+  app.get(IMPORT_PATHS.batches, (_req, res) => {
+    res.status(410).json({ error: 'Saving is disabled until you sign in. Preview only.', readOnly: true, signIn: '/signin' });
+  });
+  app.post(IMPORT_PATHS.undo, (_req, res) => {
     res.status(410).json({ error: 'Saving is disabled until you sign in. Preview only.', readOnly: true, signIn: '/signin' });
   });
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));

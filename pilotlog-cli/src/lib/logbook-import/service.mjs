@@ -7,7 +7,12 @@ import { planImport, chooseRows, buildImportedEntries, newBatchId, MAX_LOGBOOK_E
 import { LIMITS } from './parse.mjs';
 
 export const IMPORT_JSON_LIMIT = '1mb';
-export const IMPORT_PATHS = Object.freeze({ preview: '/api/cockpit/entries/import/preview', commit: '/api/cockpit/entries/import' });
+export const IMPORT_PATHS = Object.freeze({
+  preview: '/api/cockpit/entries/import/preview',
+  commit: '/api/cockpit/entries/import',
+  batches: '/api/cockpit/entries/import/batches',
+  undo: '/api/cockpit/entries/import/undo',
+});
 export const COMMIT_COOLDOWN_MS = 10_000;
 
 /** Body text must be a string within the byte limit. */
