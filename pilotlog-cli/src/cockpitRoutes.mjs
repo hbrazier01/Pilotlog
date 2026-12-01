@@ -6,6 +6,7 @@
  *   GET  /cockpit/radio       Radio Practice (simulated tower; training only)
  *   GET  /cockpit/settings    Settings UI;  GET/PUT /api/cockpit/settings
  *   CRUD /api/cockpit/entries File-backed logbook (no wallet gate)
+ *   GET  /cockpit/handoff     Club Switch Helper (student transition packet); GET /api/cockpit/handoff = its summary JSON
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -41,6 +42,8 @@ import { acsSkillStrip } from './lib/replay/acsStrip.mjs';
 import { getTrack, saveTrackForEntry, readTracks } from './lib/replay/tracks.mjs';
 import { parseTrack } from './lib/replay/parse.mjs';
 import { detectEvents } from './lib/replay/events.mjs';
+import { buildHandoff, sampleHandoffEntries } from './lib/handoff/summary.mjs';
+import { renderHandoffPage, HANDOFF_HEADERS } from './lib/handoff/handoffPage.mjs';
 
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null }) {
   const store = createCheckrideStore(dataDir, pg);
@@ -252,6 +255,31 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
 
   app.get('/cockpit/flight-plan', htmlPage((esc, ctx) => renderFlightPlanPage(esc, ctx)));
   app.get('/cockpit/logbook', htmlPage((esc, ctx) => renderLogbookPage(esc, ctx)));
+  // Club Switch Helper. Signed out (v2) / ?demo=1 (legacy) = sample logbook. Signed in = only the session student's
+  // own entries + checkride flight details (loadContext is per-student; ?demo=1 is ignored when signed in).
+  function handoffSummary(ctx) {
+    if (ctx.demo) return buildHandoff({ entries: sampleHandoffEntries(), settings: ctx.settings, demo: true });
+    return buildHandoff({ entries: ctx.entries || [], flightDetails: ctx.cr?.flightDetails || {}, settings: ctx.settings, testDate: ctx.cr?.testDate });
+  }
+  app.get('/cockpit/handoff', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set(HANDOFF_HEADERS).type('html').send(renderHandoffPage(escapeHtml, ctx, handoffSummary(ctx)));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
+  app.get('/cockpit/transfer', (req, res) => res.redirect(302, '/cockpit/handoff' + (req.query.demo === '1' ? '?demo=1' : '')));
+  app.get('/api/cockpit/handoff', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set('Cache-Control', 'no-store').json({ demo: !!ctx.demo, signedIn: !!ctx.user?.account?.signedIn, handoff: handoffSummary(ctx) });
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).json({ error: 'request failed' });
+    }
+  });
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));
   app.get('/cockpit/acs', htmlPage((esc, ctx) => renderAcsPage(esc, ctx)));
   app.get('/cockpit/resources', htmlPage((esc, ctx) => renderResourcesPage(esc, ctx)));
