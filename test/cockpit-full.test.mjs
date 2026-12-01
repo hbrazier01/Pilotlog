@@ -37,7 +37,7 @@ const esc = (s) =>
 test('concept nav has Dashboard through Settings', () => {
   assert.deepEqual(
     COCKPIT_NAV.map((n) => n.label),
-    ['Dashboard', 'Brief', 'Replay', 'Radio', 'Flight Plan', 'Logbook', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']
+    ['Dashboard', 'Brief', 'Replay', 'Radio', 'Flight Plan', 'Logbook', 'Debrief', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']
   );
 });
 

@@ -72,7 +72,7 @@ export function renderLogbookPage(esc, { demo = false, entries = [], user = null
       <td class="mono">${Number(e.dual || 0).toFixed(1)}</td>
       <td class="mono">${Number(e.solo || 0).toFixed(1)}</td>
       <td class="mono">${Number(e.night || 0).toFixed(1)}</td>
-      <td class="dim">${esc((e.remarks || '').slice(0, 48))}</td>
+      <td class="dim">${e.source === 'debrief' ? '<span class="pill dim" title="Saved from a Post-Flight Debrief. Student entry, not signed by an instructor.">DEBRIEF · UNSIGNED</span> ' : ''}${esc((e.remarks || '').slice(0, 48))}</td>
       ${demo ? '<td></td>' : `<td><button class="btn sm" type="button" data-del="${esc(e.id)}">Delete</button></td>`}
     </tr>`
     )

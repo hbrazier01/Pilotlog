@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { applyEntrySource } from '../debrief/entryMeta.mjs';
 
 const NUM = ['totalTime', 'dual', 'solo', 'pic', 'night', 'xc', 'simulatedInstrument', 'dayLandings', 'nightLandings', 'xcDistanceNm', 'fullStopPoints', 'longestLegNm', 'towerFullStops', 'nightTakeoffs', 'nightFullStops'];
 
@@ -52,6 +53,8 @@ export function sanitizeEntry(input = {}, { partial = false } = {}) {
     out[k] = Math.round(v * 10) / 10;
   }
   if (input.checkridePrep !== undefined) out.checkridePrep = input.checkridePrep === true || input.checkridePrep === 'true';
+  // source/debrief metadata are set once at creation and never changed by an edit (partial updates ignore them)
+  if (!partial) applyEntrySource(input, out);
   return out;
 }
 

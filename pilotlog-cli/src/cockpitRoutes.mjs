@@ -10,6 +10,7 @@
  *   GET  /play/pattern-work   Pattern Work traffic-pattern game; GET /api/cockpit/pattern/wind = live METAR wind
  *   GET  /play/ramp-rush      Ramp Rush FBO line-service arcade game (browser-only scores)
  *   GET  /cockpit/brief, /api/cockpit/brief  Pre-Lesson Brief (signed out / ?demo=1 → SAMPLE)
+ *   GET  /cockpit/debrief     Post-Flight Debrief (talk or type → reviewed, unsigned logbook entry)
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -56,6 +57,7 @@ import { chromeCss, COCKPIT_NAV } from './lib/cockpit/chrome.mjs';
 import { fetchBriefWeather } from './lib/brief/fetch.mjs';
 import { buildBrief, briefAirports, lessonWindow, sampleBriefWeather, DEFAULT_TZ } from './lib/brief/brief.mjs';
 import { renderBriefPage } from './lib/brief/briefPage.mjs';
+import { renderDebriefPage, DEBRIEF_CSP } from './lib/debrief/debriefPage.mjs';
 
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null, briefFetch = null }) {
   const store = createCheckrideStore(dataDir, pg);
@@ -305,6 +307,16 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
 
   app.get('/cockpit/flight-plan', htmlPage((esc, ctx) => renderFlightPlanPage(esc, ctx)));
   app.get('/cockpit/logbook', htmlPage((esc, ctx) => renderLogbookPage(esc, ctx)));
+  app.get('/cockpit/debrief', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set('Cache-Control', 'no-store').set('Content-Security-Policy', DEBRIEF_CSP).set('Permissions-Policy', 'microphone=(self)')
+        .type('html').send(renderDebriefPage(escapeHtml, ctx));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));
   // Play hub + games: playable signed in or out (scores stay in the browser). Strict CSP: no inline script/style.
   const playCssHeaders = { 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' };
