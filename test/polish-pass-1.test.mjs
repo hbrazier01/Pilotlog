@@ -105,10 +105,10 @@ test('Replay sample debrief sits on the shared 2026 sample timeline, not May 202
   } finally { await s.close(); }
 });
 
-test('Dashboard and Flight Plan show flight category + conditions, never a GO / NO-GO verdict', async () => {
+test('Dashboard shows flight category + conditions, never a GO / NO-GO verdict', async () => {
   const s = await serveNav();
   try {
-    for (const p of ['/cockpit?demo=1', '/cockpit/flight-plan?demo=1']) {
+    for (const p of ['/cockpit?demo=1']) {
       const raw = await (await fetch(s.base + p)).text();
       const t = text(raw);
       assert.match(raw, /class="cat-pill vfr">VFR</, p);

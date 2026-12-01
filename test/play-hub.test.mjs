@@ -46,7 +46,7 @@ test('page markup: strict-CSP friendly (no inline script/style/handlers) and fra
 test('renderNav adds a subtle Play link without changing COCKPIT_NAV', () => {
   assert.deepEqual(
     COCKPIT_NAV.map((n) => n.label),
-    ['Dashboard', 'Brief', 'Replay', 'Radio', 'Flight Plan', 'Logbook', 'Debrief', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']
+    ['Dashboard', 'Brief', 'Replay', 'Radio', 'Logbook', 'Debrief', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']
   );
   assert.ok(!COCKPIT_NAV.some((n) => n.id === 'play' || /\/play/.test(n.href)));
   const nav = renderNav(esc, { active: 'dashboard', demo: true });

@@ -149,7 +149,7 @@ test('Logbook links to the import (keeps demo query); Dashboard, Training and Pl
       const h = (await r.text()).replace(/<nav class="top">[\s\S]*?<\/nav>/, ''); // the grouped top bar (Logbook ▾ Import CSV) is intentional chrome
       assert.ok(!/data-import-link|\/cockpit\/import/.test(h), `${p} body must not mention the import`);
     }
-    assert.deepEqual(COCKPIT_NAV.map((n) => n.label), ['Dashboard', 'Brief', 'Replay', 'Radio', 'Flight Plan', 'Logbook', 'Debrief', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']);
+    assert.deepEqual(COCKPIT_NAV.map((n) => n.label), ['Dashboard', 'Brief', 'Replay', 'Radio', 'Logbook', 'Debrief', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']);
   } finally { await s.close(); }
 });
 

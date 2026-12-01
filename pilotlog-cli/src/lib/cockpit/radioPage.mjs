@@ -79,7 +79,7 @@ export function renderRadioPage(esc, { demo = false, user = null, settings = {},
  .lcd .mhz{font-size:17px}.lcd .ch{font-size:15px}.log{max-height:340px}}
 @media(max-width:1100px){.rp{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.radio{grid-column:1/-1;order:-1}}
 @media(max-width:720px){.rp{grid-template-columns:minmax(0,1fr)}.rp>*{min-width:0}.scen{order:-2!important}.rp-head h1{font-size:24px}.radio{min-height:520px}
- .scen{padding:10px}.scen-list{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}.sc{min-width:150px;margin:0;flex-direction:column;gap:6px}.sc .d{display:none}
+ .scen{padding:10px}.scen-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sc{min-width:0;margin:0;align-items:center;gap:8px;padding:10px;border-color:var(--line)}.sc.on{border-color:rgba(34,211,238,.5)}.sc:last-child:nth-child(odd){grid-column:1/-1}.sc .ic{width:30px;height:30px}.sc .t{overflow-wrap:anywhere;line-height:1.25}.sc .d{display:none}
  .ptt{width:72px;height:72px}.msg{max-width:94%;font-size:13px}.disc{font-size:11px}}
 </style>`;
   const scen = SCENARIOS.map((s, i) => `<button type="button" class="sc${i === 0 ? ' on' : ''}" data-id="${esc(s.id)}"><span class="ic">${esc(s.icon)}</span><span><span class="t">${esc(s.title)}</span><span class="d">${esc(s.blurb)}</span></span></button>`).join('');

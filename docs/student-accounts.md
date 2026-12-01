@@ -36,7 +36,7 @@ student id comes only from the server-side session (`req.accountV2.studentId`); 
 | Replay tracks | `tracks` | `GET/POST /api/cockpit/tracks/:entryId` (entry must belong to the student); `/tracks/sample` and `/tracks/parse` stay public/stateless |
 | Radio practice | `radio` (last 200) | `GET/POST /api/cockpit/radio/attempts` (posted by `atc-practice.js` only when signed in) |
 | AI-coach usage | `student_usage` (per month) | `GET /api/cockpit/usage`; writes are server-side only (`store.recordUsage`), cap `COACH_MONTHLY_CAP_USD` (default 1) |
-| HTML pages | — | `/cockpit`, `/cockpit/{flight-plan,logbook,training,acs,resources,radio,settings,replay}` use the student's context |
+| HTML pages | — | `/cockpit`, `/cockpit/{logbook,training,acs,resources,radio,settings,replay}` use the student's context; `/cockpit/flight-plan` 302-redirects to `/cockpit/brief` |
 
 Signed out: GETs return SAMPLE data (`demo: true`), writes return `401 {"error":"sign in required","signIn":"/signin"}`,
 private reads (tracks, radio, usage) return 401. Writes also pass the same-origin guard (403 cross-origin).
