@@ -6,6 +6,7 @@
  *   GET  /cockpit/radio       Radio Practice (simulated tower; training only)
  *   GET  /cockpit/settings    Settings UI;  GET/PUT /api/cockpit/settings
  *   CRUD /api/cockpit/entries File-backed logbook (no wallet gate)
+ *   GET  /cockpit/ramp-rush   Ramp Rush FBO line-service arcade game (browser-only scores)
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -41,6 +42,8 @@ import { acsSkillStrip } from './lib/replay/acsStrip.mjs';
 import { getTrack, saveTrackForEntry, readTracks } from './lib/replay/tracks.mjs';
 import { parseTrack } from './lib/replay/parse.mjs';
 import { detectEvents } from './lib/replay/events.mjs';
+import { renderRampRushPage, RAMP_RUSH_HEADERS } from './lib/ramprush/rampRushPage.mjs';
+import { chromeCss as rampRushChromeCss } from './lib/cockpit/chrome.mjs';
 
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null }) {
   const store = createCheckrideStore(dataDir, pg);
@@ -254,6 +257,19 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
   app.get('/cockpit/logbook', htmlPage((esc, ctx) => renderLogbookPage(esc, ctx)));
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));
   app.get('/cockpit/acs', htmlPage((esc, ctx) => renderAcsPage(esc, ctx)));
+  // Ramp Rush FBO game: playable signed in or out (scores stay in the browser). Strict CSP: no inline script/style.
+  app.get('/cockpit/ramp-rush', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set(RAMP_RUSH_HEADERS).type('html').send(renderRampRushPage(escapeHtml, ctx));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
+  app.get('/cockpit/ramp-rush/chrome.css', (_req, res) => {
+    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }).type('text/css').send(rampRushChromeCss());
+  });
   app.get('/cockpit/resources', htmlPage((esc, ctx) => renderResourcesPage(esc, ctx)));
   app.get('/cockpit/radio', async (req, res) => {
     try {

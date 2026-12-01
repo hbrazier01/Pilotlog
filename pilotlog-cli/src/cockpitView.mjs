@@ -349,6 +349,7 @@ nav a.on{color:var(--txt);background:rgba(34,211,238,.1);box-shadow:inset 0 0 0 
 .demo{color:var(--mg);border:1px solid rgba(244,114,208,.45);padding:3px 8px;border-radius:999px}
 .glass{background:var(--panel);border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 60px -32px #000}
 .eyebrow{font:600 10px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--dim)}
+.rr-link{display:inline-block;margin-top:10px;font-size:10px;letter-spacing:.16em;color:var(--dim);border:1px dashed rgba(215,255,58,.35);border-radius:999px;padding:4px 10px}.rr-link:hover{color:#d7ff3a;border-color:#d7ff3a}
 
 /* 3-column grid */
 .grid{display:grid;grid-template-columns:minmax(240px,280px) minmax(0,1fr) minmax(240px,300px);gap:14px;align-items:stretch}
@@ -610,6 +611,7 @@ ${renderNav(esc, { active: 'dashboard', demo, user, timeZone: settings?.timeZone
         <span>PIC <b>${timeline.totals.pic} HRS</b></span>
         <span>DUAL <b>${timeline.totals.dual} HRS</b></span>
       </div>
+      <a class="rr-link mono" href="/cockpit/ramp-rush${demoQ(demo, user)}" data-ramp-rush-link title="FBO line-service arcade game">RAMP RUSH · LINE-SERVICE GAME →</a>
     </section>
   </div>
 
