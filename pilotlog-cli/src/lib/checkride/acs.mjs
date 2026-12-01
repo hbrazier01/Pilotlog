@@ -31,8 +31,8 @@ export const PPL_ASEL_ACS = [
     ['A', 'Emergency Descent'], ['B', 'Emergency Approach and Landing (Simulated)'],
     ['C', 'Systems and Equipment Malfunctions'], ['D', 'Emergency Equipment and Survival Gear']] },
   { area: 'X', title: 'Multiengine Operations (not applicable to ASEL)', tasks: [] },
-  { area: 'XI', title: 'Night Operations', tasks: [['A', 'Night Preparation']] },
-  { area: 'XII', title: 'Postflight Procedures', tasks: [['A', 'After Landing, Parking and Securing']] },
+  { area: 'XI', title: 'Night Operations', tasks: [['A', 'Night Operations']] },
+  { area: 'XII', title: 'Postflight Procedures', tasks: [['A', 'After Landing, Parking, and Securing']] },
 ];
 
 export const acsTaskId = (area, letter) => `PA.${area}.${letter}`;

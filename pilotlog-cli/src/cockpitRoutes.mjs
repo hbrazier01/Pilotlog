@@ -9,6 +9,9 @@
  *   GET  /play                Arcade hub (Pattern Work + Ramp Rush mini-games)
  *   GET  /play/pattern-work   Pattern Work traffic-pattern game; GET /api/cockpit/pattern/wind = live METAR wind
  *   GET  /play/ramp-rush      Ramp Rush FBO line-service arcade game (browser-only scores)
+ *   GET  /cockpit/brief, /api/cockpit/brief  Pre-Lesson Brief (signed out / ?demo=1 → SAMPLE)
+ *   GET  /cockpit/debrief     Post-Flight Debrief (talk or type → reviewed, unsigned logbook entry)
+ *   GET  /cockpit/handoff     Club Switch Helper (student transition packet); GET /api/cockpit/handoff = its summary JSON
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -31,6 +34,9 @@ import { getKapaWeather, getStationWeather } from './lib/weather/fetch.mjs';
 import { settingsFor, writeSettings, bookingAction, sanitizeSettings, readSettings } from './lib/cockpit/settings.mjs';
 import { renderSettingsPage } from './lib/cockpit/settingsPage.mjs';
 import { renderRadioPage } from './lib/cockpit/radioPage.mjs';
+import { renderCountdownPage } from './lib/cockpit/countdownPage.mjs';
+import { computeCountdown, countdownDemo, configFromDoc } from './lib/checkride/countdown.mjs';
+import { mergeFlightDetails } from './lib/checkride/index.mjs';
 import { getRadioAirportData } from './lib/airport/airportData.mjs';
 import { parseTileParams, terrariumUrl } from './lib/weather/terrain.mjs';
 import { imageryEnabled, fetchImageryTile, imageryAttribution } from './lib/weather/imagery.mjs';
@@ -48,9 +54,15 @@ import { renderPatternPage, PATTERN_HEADERS } from './lib/pattern/patternPage.mj
 import { patternWindFromWeather, offlineWind, normalizeIcao } from './lib/pattern/wind.mjs';
 import { renderRampRushPage, RAMP_RUSH_HEADERS } from './lib/ramprush/rampRushPage.mjs';
 import { renderPlayHub, PLAY_HEADERS } from './lib/play/playPage.mjs';
-import { chromeCss } from './lib/cockpit/chrome.mjs';
+import { chromeCss, COCKPIT_NAV } from './lib/cockpit/chrome.mjs';
+import { fetchBriefWeather } from './lib/brief/fetch.mjs';
+import { buildBrief, briefAirports, lessonWindow, sampleBriefWeather, DEFAULT_TZ } from './lib/brief/brief.mjs';
+import { renderBriefPage } from './lib/brief/briefPage.mjs';
+import { renderDebriefPage, DEBRIEF_CSP } from './lib/debrief/debriefPage.mjs';
+import { buildHandoff, sampleHandoffEntries } from './lib/handoff/summary.mjs';
+import { renderHandoffPage, HANDOFF_HEADERS } from './lib/handoff/handoffPage.mjs';
 
-export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null }) {
+export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null, briefFetch = null }) {
   const store = createCheckrideStore(dataDir, pg);
 
   /** Prefer file-backed cockpit entries so readiness works without a wallet. */
@@ -258,8 +270,81 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
     }
   });
 
+  // ── Pre-Lesson Brief ──
+  // Accounts v2: accounts.briefContext reads ONLY the session student's settings (signed out → SAMPLE).
+  // Legacy (flag off): single-user settings file, ?demo=1 → SAMPLE. Neither path reads any logbook.
+  const briefContext = accounts?.briefContext ? (req) => accounts.briefContext(req) : async (req) => {
+    const demo = req.query.demo === '1';
+    return { demo, settings: settingsFor({ demo, dataDir }), user: demo ? DEMO_USER : cockpitUser({ demo: false, dataDir }) };
+  };
+  async function briefFor(req) {
+    const ctx = await briefContext(req);
+    const s = ctx.settings || {};
+    const str = (v) => (typeof v === 'string' ? v : '');
+    const { home, alt } = ctx.demo ? { home: 'KAPA', alt: 'KCFO' } : briefAirports(s, { home: str(req.query.home), alt: str(req.query.alt) });
+    const window = lessonWindow({ at: str(req.query.at), dur: str(req.query.dur), timeZone: s.timeZone || DEFAULT_TZ });
+    const raw = ctx.demo
+      ? sampleBriefWeather()
+      : await fetchBriefWeather({ ids: [home, alt], force: req.query.refresh === '1', ...(briefFetch ? { fetchImpl: briefFetch } : {}) });
+    const brief = buildBrief({
+      raw, home, alt, window, settings: s, demo: !!ctx.demo, signedIn: !!ctx.user?.account?.signedIn,
+      lessonInput: str(req.query.lesson) || (ctx.demo ? 'pattern' : ''),
+      hasCountdown: COCKPIT_NAV.some((n) => n.id === 'countdown'),
+    });
+    return { ...ctx, brief };
+  }
+  app.get('/api/cockpit/brief', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.json((await briefFor(req)).brief); } catch (err) {
+      console.error('[brief]', err.message);
+      res.status(500).json({ error: 'brief failed' });
+    }
+  });
+  app.get('/cockpit/brief', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { res.type('html').send(renderBriefPage(escapeHtml, await briefFor(req))); } catch (err) {
+      console.error('[brief]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Brief error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
+
   app.get('/cockpit/flight-plan', htmlPage((esc, ctx) => renderFlightPlanPage(esc, ctx)));
   app.get('/cockpit/logbook', htmlPage((esc, ctx) => renderLogbookPage(esc, ctx)));
+  app.get('/cockpit/debrief', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set('Cache-Control', 'no-store').set('Content-Security-Policy', DEBRIEF_CSP).set('Permissions-Policy', 'microphone=(self)')
+        .type('html').send(renderDebriefPage(escapeHtml, ctx));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
+  // Club Switch Helper. Signed out (v2) / ?demo=1 (legacy) = sample logbook. Signed in = only the session student's
+  // own entries + checkride flight details (loadContext is per-student; ?demo=1 is ignored when signed in).
+  function handoffSummary(ctx) {
+    if (ctx.demo) return buildHandoff({ entries: sampleHandoffEntries(), settings: ctx.settings, demo: true });
+    return buildHandoff({ entries: ctx.entries || [], flightDetails: ctx.cr?.flightDetails || {}, settings: ctx.settings, testDate: ctx.cr?.testDate });
+  }
+  app.get('/cockpit/handoff', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set(HANDOFF_HEADERS).type('html').send(renderHandoffPage(escapeHtml, ctx, handoffSummary(ctx)));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
+  app.get('/cockpit/transfer', (req, res) => res.redirect(302, '/cockpit/handoff' + (req.query.demo === '1' ? '?demo=1' : '')));
+  app.get('/api/cockpit/handoff', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      res.set('Cache-Control', 'no-store').json({ demo: !!ctx.demo, signedIn: !!ctx.user?.account?.signedIn, handoff: handoffSummary(ctx) });
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).json({ error: 'request failed' });
+    }
+  });
   app.get('/cockpit/training', htmlPage((esc, ctx) => renderTrainingPage(esc, ctx)));
   // Play hub + games: playable signed in or out (scores stay in the browser). Strict CSP: no inline script/style.
   const playCssHeaders = { 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' };
@@ -299,6 +384,25 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
   });
   app.get('/cockpit/acs', htmlPage((esc, ctx) => renderAcsPage(esc, ctx)));
   app.get('/cockpit/resources', htmlPage((esc, ctx) => renderResourcesPage(esc, ctx)));
+  // Checkride Countdown. Signed out / ?demo=1 (legacy) = synthetic logbook. Signed in (accounts v2) = that student's
+  // own entries (+ checkride flight details) and saved ticks/dates via accounts.countdownDoc. Legacy single-user = read-only defaults.
+  app.get('/cockpit/countdown', async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      if (ctx.demo) {
+        const d = countdownDemo();
+        return res.type('html').send(renderCountdownPage(escapeHtml, { ...ctx, cd: computeCountdown(d.entries, d.config) }));
+      }
+      const doc = accounts?.countdownDoc ? await accounts.countdownDoc(req) : null;
+      const editable = !!(accounts?.countdownDoc && ctx.user?.account?.signedIn);
+      const entries = mergeFlightDetails(ctx.entries || [], ctx.cr?.flightDetails || {});
+      res.set('Cache-Control', 'no-store').type('html')
+        .send(renderCountdownPage(escapeHtml, { ...ctx, editable, cd: computeCountdown(entries, configFromDoc(doc)) }));
+    } catch (err) {
+      console.error('[cockpit]', err);
+      res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
+    }
+  });
   app.get('/cockpit/radio', async (req, res) => {
     try {
       const ctx = await loadContext(req);

@@ -23,6 +23,7 @@ const PROVIDER_IDS = new Set(SCHEDULING_PROVIDERS.map((p) => p.id));
 export const DEFAULT_SETTINGS = Object.freeze({
   scheduling: { provider: 'none', url: '', label: '' },
   homeAirport: '',
+  alternateAirport: '',
   instructorName: '',
   aircraftLabel: '',
   aircraftType: '',
@@ -37,6 +38,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 export const DEMO_SETTINGS = Object.freeze({
   scheduling: { provider: 'flightcircle', url: 'https://www.flightcircle.com/', label: '' },
   homeAirport: 'KAPA',
+  alternateAirport: 'KCFO',
   instructorName: 'Alex (sample CFI)',
   aircraftLabel: 'DA40',
   aircraftType: 'da40',
@@ -88,6 +90,11 @@ export function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
     const icao = str(input.homeAirport, 4).toUpperCase();
     if (icao && !/^[A-Z0-9]{3,4}$/.test(icao)) throw new Error('home airport must be a 3–4 character ICAO/FAA id');
     out.homeAirport = icao;
+  }
+  if (input.alternateAirport !== undefined) {
+    const icao = str(input.alternateAirport, 4).toUpperCase();
+    if (icao && !/^[A-Z0-9]{3,4}$/.test(icao)) throw new Error('alternate airport must be a 3–4 character ICAO/FAA id');
+    out.alternateAirport = icao;
   }
   if (input.instructorName !== undefined) out.instructorName = str(input.instructorName, 40);
   if (input.aircraftLabel !== undefined) out.aircraftLabel = str(input.aircraftLabel, 40);
