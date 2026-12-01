@@ -74,11 +74,11 @@ test('renderCockpitPage includes 3D canvas, voice btn, SVG fallback, DEMO', () =
   assert.match(html, /cockpit-synth3d\.js/);
   assert.match(html, /id="voiceBtn"/);
   assert.match(html, /speechSynthesis/);
-  assert.match(html, /go-dial go/);
-  assert.match(html, /GO \/ NO-GO/);
+  assert.match(html, /FLIGHT CATEGORY/);
+  assert.doesNotMatch(html, /go-dial|GO \/ NO-GO/);
   assert.match(html, /METAR KAPA DEMO SAMPLE/);
   assert.match(html, /ACS Tasks/);
   assert.match(html, /Logbook Timeline/);
-  assert.match(html, /Advisory only/);
+  assert.match(html, /Conditions only, not a go\/no-go call/);
   assert.match(html, /VIEW READINESS REPORT/);
 });

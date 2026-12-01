@@ -3,13 +3,13 @@
  */
 import { shellStart, shellEnd, demoQ } from './chrome.mjs';
 import { entryTotals } from './entries.mjs';
+import { renderConditions, CONDITIONS_ADVISORY } from '../weather/conditions.mjs';
 import { ACS_STATUSES } from '../checkride/acs.mjs';
 
 const usd = () => '';
 
 export function renderFlightPlanPage(esc, { demo = false, weather = null, user = null, settings = null } = {}) {
   const wx = weather || {};
-  const go = wx.goNoGo || {};
   const metar = wx.metar?.raw || '—';
   const taf = wx.taf?.raw || '—';
   const st = wx.station || null;
@@ -39,13 +39,12 @@ export function renderFlightPlanPage(esc, { demo = false, weather = null, user =
     </div>
     <div class="glass" style="padding:16px;background:rgba(0,0,0,.25)">
       <div class="eyebrow">Weather snapshot · ${esc(home)}</div>
-      <div style="margin:10px 0"><span class="pill ${go.decision === 'GO' ? 'go' : go.decision === 'CAUTION' ? 'caut' : go.decision === 'NO-GO' ? 'nogo' : 'dim'}">${esc(go.decision || 'UNKNOWN')}</span>
-      <span class="dim mono" style="margin-left:8px">${esc((go.reasons || []).slice(0, 2).join(' · '))}</span></div>
+      ${renderConditions(esc, wx, { briefHref: `/cockpit/brief${demoQ(demo, user)}` })}
       <div class="eyebrow">METAR</div>
       <pre class="mono dim" style="white-space:pre-wrap;font-size:11px;margin:6px 0 12px">${esc(metar)}</pre>
       <div class="eyebrow">TAF</div>
       <pre class="mono dim" style="white-space:pre-wrap;font-size:11px">${esc(taf)}</pre>
-      <p class="dim" style="font-size:11px;margin-top:12px">Advisory only — get an official briefing and check NOTAMs before flight.${wx.demo ? ' · SAMPLE weather.' : ''}</p>
+      <p class="dim" style="font-size:11px;margin-top:12px">${esc(CONDITIONS_ADVISORY)} Get an official briefing and check NOTAMs before flight.${wx.demo ? ' · SAMPLE weather.' : ''}</p>
     </div>
   </div>
   <div class="glass" style="padding:16px;margin-top:14px;background:rgba(0,0,0,.2)">
@@ -79,7 +78,7 @@ export function renderLogbookPage(esc, { demo = false, entries = [], user = null
     .join('') || `<tr><td colspan="9" class="dim">No flights yet. Add your first entry below.</td></tr>`;
 
   const form = demo
-    ? `<p class="dim" style="margin-top:12px">Demo mode is read-only SAMPLE data. Open <a href="/cockpit/logbook">/cockpit/logbook</a> without <span class="mono">?demo=1</span> to add real flights.</p>`
+    ? `<p class="dim" style="margin-top:12px">Demo mode is read-only SAMPLE data. <a href="/signin">Sign in</a> to add and save your own flights.</p>`
     : `<form id="addEntry" class="glass" style="padding:16px;margin-top:14px;background:rgba(0,0,0,.22)">
   <div class="eyebrow">Add flight</div>
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px">
@@ -130,7 +129,7 @@ document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',as
       <span>FLIGHTS <b>${tot.count}</b></span>
       <a class="btn sm" href="/cockpit/import${q}" data-import-link title="Import flights from a ForeFlight or spreadsheet CSV (preview first, saved unsigned)">Import CSV →</a>
       <a class="btn sm" href="/ramp/" data-ramp-link title="Log flights with no signal; they sync later as unsigned entries">Ramp Mode →</a>
-      <a class="btn sm" href="/cockpit/handoff${q}" data-handoff-link title="Student transition packet for a new school or club">Club switch packet →</a>
+      <a class="btn sm" href="/cockpit/handoff${q}" data-handoff-link title="Student transition packet for a new school or club">Club Switch Packet →</a>
     </div>
   </div>
   <div style="overflow-x:auto;margin-top:12px">

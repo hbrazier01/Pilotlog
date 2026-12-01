@@ -4,6 +4,7 @@
 import { ACS_STATUSES, PHASES, PHASE_LABELS } from './lib/checkride/index.mjs';
 import { whatsLeft } from './lib/checkride/summary.mjs';
 import { readinessScore, projectCheckride, flightPath, nextLesson, briefText } from './lib/checkride/insights.mjs';
+import { FAVICON_LINKS } from './lib/cockpit/favicon.mjs';
 
 const usd = (v) => '$' + Math.round(Number(v || 0)).toLocaleString('en-US');
 const fmtDate = (iso) => iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '—';
@@ -94,7 +95,7 @@ export function renderCheckridePage(cr, esc, { entries = [], demo = false } = {}
   }).join('') || '<div class="dim">No flights yet.</div>';
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#03060f"><title>Checkride Readiness — PilotLog</title><style>
+<meta name="theme-color" content="#03060f"><title>Checkride Readiness — PilotLog</title>${FAVICON_LINKS}<style>
 :root{--bg:#03060f;--panel:rgba(14,22,40,.72);--line:rgba(120,160,255,.12);--txt:#e6edf7;--dim:#7d8aa5;--cy:#22d3ee;--gr:#34f5a0;--mg:#f472d0;--am:#fbbf24;--mono:ui-monospace,'SF Mono','JetBrains Mono',Menlo,Consolas,monospace}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:radial-gradient(1200px 600px at 50% -200px,#0c1a3a 0,transparent 60%),radial-gradient(800px 400px at 100% 100%,#1a0b2e55,transparent),var(--bg);color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}

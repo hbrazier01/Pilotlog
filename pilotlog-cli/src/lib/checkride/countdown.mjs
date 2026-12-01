@@ -244,7 +244,8 @@ export function computeCountdown(entries = [], config = {}, { asOf } = {}) {
 }
 
 /**
- * Synthetic demo logbook (~34 hrs incl. 2.0 sim). No real data.
+ * Synthetic standalone fixture (~34 hrs incl. 2.0 sim) for unit tests and screenshot scripts. No real data.
+ * NOT used by any route: the signed-out SAMPLE view uses demoCountdownInput() (demoCountdown.mjs), i.e. the shared demoData() logbook.
  */
 export function countdownDemo() {
   const E = (date, h, o = {}) => ({ id: 'cd-' + date, date, from: 'KAPA', to: o.to || 'KAPA', aircraftId: o.ac || 'N123AF', totalTime: h,

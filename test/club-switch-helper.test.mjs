@@ -138,7 +138,7 @@ test('CSV export neutralises spreadsheet formulas and quotes commas/quotes', () 
 
 test('sample logbook: fake IDs only, includes one training-device session', () => {
   const s = sampleHandoffEntries();
-  assert.ok(s.every((e) => ['SMPL-A', 'SMPL-B', 'SIM-AATD'].includes(e.aircraftId)));
+  assert.ok(s.every((e) => ['N123AB', 'N456CD', 'BATD-1'].includes(e.aircraftId)));
   assert.equal(s.filter(isSimEntry).length, 1);
 });
 
@@ -193,7 +193,7 @@ test('GET /cockpit/handoff: strict CSP + security headers; ?demo=1 serves SAMPLE
     let html = await r.text();
     assert.match(html, /N0000A/); assert.ok(!html.includes('SAMPLE DATA'));
     r = await fetch(s.base + '/cockpit/handoff?demo=1'); html = await r.text();
-    assert.match(html, /SAMPLE DATA/); assert.match(html, /SMPL-A/); assert.ok(!html.includes('N0000A'));
+    assert.match(html, /SAMPLE DATA/); assert.match(html, /N123AB/); assert.ok(!html.includes('N0000A'));
     r = await fetch(s.base + '/cockpit/transfer?demo=1', { redirect: 'manual' });
     assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/cockpit/handoff?demo=1');
     r = await fetch(s.base + '/api/cockpit/handoff');

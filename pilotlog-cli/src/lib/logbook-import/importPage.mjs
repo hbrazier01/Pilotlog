@@ -9,6 +9,7 @@
  * UNSIGNED entries. Signed out / sample mode: preview works, nothing can be saved, and the page points to sign-in.
  */
 import { renderNav, chromeCss, demoQ } from '../cockpit/chrome.mjs';
+import { FAVICON_LINKS } from '../cockpit/favicon.mjs';
 
 export const IMPORT_CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'",
@@ -102,7 +103,7 @@ export function renderImportPage(esc, ctx = {}) {
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03060f">
 <title>Logbook Import — PilotLog</title>
-<link rel="icon" href="data:,">
+${FAVICON_LINKS}
 <link rel="stylesheet" href="/cockpit/import/chrome.css">
 </head><body>
 <div class="page">

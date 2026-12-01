@@ -1,4 +1,6 @@
 /** Shared glass-cockpit chrome: nav, tokens, shell HTML helpers. */
+import { FAVICON_LINKS } from './favicon.mjs';
+import { conditionsCss } from '../weather/conditions.mjs';
 
 export const COCKPIT_NAV = [
   { href: '/cockpit', id: 'dashboard', label: 'Dashboard' },
@@ -90,6 +92,7 @@ ${accountCss()}
 export function navCss() {
   return `nav.top{position:relative;display:flex;align-items:center;gap:6px 14px;margin-bottom:18px;padding:6px 0 10px;border-bottom:1px solid var(--line)}
 nav.top .brand{flex:0 0 auto;font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--cy);white-space:nowrap;display:flex;align-items:center;gap:8px}
+nav.top a.brand{text-decoration:none}nav.top a.brand:hover{color:var(--txt)}nav.top a.brand:focus-visible{outline:2px solid var(--cy);outline-offset:3px;border-radius:6px}
 nav.top .brand:before{content:"";width:18px;height:18px;background:conic-gradient(from 210deg,var(--cy),var(--mg),var(--am),var(--cy));border-radius:50%;box-shadow:0 0 12px rgba(34,211,238,.5)}
 .nav-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px}
 .nav-link,.nav-sum,.nav-play,.nav-gear{display:inline-flex;align-items:center;gap:6px;color:var(--dim);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:7px 12px;border-radius:999px;white-space:nowrap;border-bottom:2px solid transparent;cursor:pointer;background:none;border-top:0;border-left:0;border-right:0;font-family:inherit}
@@ -163,7 +166,7 @@ export function renderNav(esc, { active, demo = false, user = null, timeZone = '
     ? { name: 'JORDAN P.', role: 'PRIVATE PILOT STUDENT', initials: 'JP', sample: true }
     : { name: 'PILOT', role: 'PRIVATE PILOT STUDENT', initials: 'P', sample: false });
   return `<nav class="top">
-  <span class="brand">PILOTLOG</span>
+  <a class="brand" href="${esc(`/cockpit${q}`)}" aria-label="PilotLog home">PILOTLOG</a>
   <div class="nav-main">
     ${groups}
     <a class="${playCls}" href="/play${q}" data-play-link>Play</a>
@@ -196,7 +199,8 @@ export function shellStart({ title, active, demo, escapeHtml: esc, user, timeZon
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03060f">
 <title>${esc(title)} — PilotLog</title>
-<style>${chromeCss()}</style></head><body>
+${FAVICON_LINKS}
+<style>${chromeCss()}${conditionsCss()}</style></head><body>
 <div class="page">
 ${renderNav(esc, { active, demo, user, timeZone })}`;
 }

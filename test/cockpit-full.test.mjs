@@ -41,7 +41,7 @@ test('concept nav has Dashboard through Settings', () => {
   );
 });
 
-test('renderCockpitPage: GO dial, SAMPLE chip, AI briefing, concept nav', () => {
+test('renderCockpitPage: conditions strip (no GO dial), SAMPLE chip, AI briefing, concept nav', () => {
   const d = demoData(new Date('2026-10-14'));
   const cr = computeCheckride(d.entries, d.store, { asOf: '2026-10-14' });
   const briefing = instructorBriefing(cr, { updatedAt: new Date(Date.now() - 120000).toISOString() });
@@ -59,8 +59,9 @@ test('renderCockpitPage: GO dial, SAMPLE chip, AI briefing, concept nav', () => 
     user: { name: 'JORDAN P.', role: 'PRIVATE PILOT STUDENT', initials: 'JP', sample: true },
   });
   assert.match(html, /SAMPLE/);
-  assert.match(html, /go-dial/);
-  assert.match(html, /GO \/ NO-GO/);
+  assert.match(html, /data-conditions=/);
+  assert.match(html, /FLIGHT CATEGORY/);
+  assert.doesNotMatch(html, /go-dial|GO \/ NO-GO/);
   assert.match(html, /utcClock/);
   assert.match(html, /AI INSTRUCTOR BRIEFING/);
   assert.match(html, /ai-badge/);
@@ -74,7 +75,6 @@ test('renderCockpitPage: GO dial, SAMPLE chip, AI briefing, concept nav', () => 
   assert.match(html, /id="synth3d"/);
   assert.match(html, /id="voiceBtn"/);
   assert.match(html, /speechSynthesis/);
-  assert.match(html, /badge go[\s\S]*?GO|go-dial go/);
 });
 
 test('secondary pages render glass content (no placeholders)', () => {

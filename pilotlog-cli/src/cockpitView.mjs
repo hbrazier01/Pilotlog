@@ -7,7 +7,9 @@
 import { readinessScore, projectCheckride } from './lib/checkride/insights.mjs';
 import { cockpitGates, acsTiles, logbookTimeline, progressBars } from './lib/checkride/cockpit.mjs';
 import { chromeCss, renderNav, clockScript, accountCss, navCss, demoQ } from './lib/cockpit/chrome.mjs';
+import { renderConditions, conditionsCss, CONDITIONS_ADVISORY } from './lib/weather/conditions.mjs';
 import { instructorBriefing, minutesAgoLabel } from './lib/cockpit/briefing.mjs';
+import { FAVICON_LINKS } from './lib/cockpit/favicon.mjs';
 
 const usd = (v) => '$' + Math.round(Number(v || 0)).toLocaleString('en-US');
 const fmtDate = (iso) =>
@@ -201,37 +203,6 @@ function synthVision(gates, st = stationLabels(null)) {
   </svg>`;
 }
 
-function goBadge(decision) {
-  const map = {
-    GO: { cls: 'go', icon: '✓', label: 'GO' },
-    'NO-GO': { cls: 'nogo', icon: '✕', label: 'NO-GO' },
-    CAUTION: { cls: 'caut', icon: '!', label: 'CAUTION' },
-    UNKNOWN: { cls: 'unk', icon: '?', label: 'UNKNOWN' },
-  };
-  const m = map[decision] || map.UNKNOWN;
-  return `<span class="badge ${m.cls}"><i>${m.icon}</i> ${m.label}</span>`;
-}
-
-/** Large circular GO / NO-GO dial matching the concept. */
-function goDial(decision) {
-  const map = {
-    GO: { cls: 'go', icon: '✓', label: 'GO', ring: '#34f5a0' },
-    'NO-GO': { cls: 'nogo', icon: '✕', label: 'NO-GO', ring: '#fb7185' },
-    CAUTION: { cls: 'caut', icon: '!', label: 'CAUTION', ring: '#fbbf24' },
-    UNKNOWN: { cls: 'unk', icon: '?', label: '—', ring: '#64748b' },
-  };
-  const m = map[decision] || map.UNKNOWN;
-  return `<div class="go-dial ${m.cls}" role="img" aria-label="Go/no-go ${m.label}">
-  <svg viewBox="0 0 120 120" class="go-svg">
-    <circle cx="60" cy="60" r="52" class="go-track"/>
-    <circle cx="60" cy="60" r="52" class="go-arc" stroke="${m.ring}"/>
-    <circle cx="60" cy="60" r="40" class="go-face"/>
-  </svg>
-  <div class="go-core"><span class="go-ico">${m.icon}</span><span class="go-lab">${m.label}</span></div>
-</div>
-<div class="go-caption">GO / NO-GO</div>`;
-}
-
 export function renderCockpitPage(cr, esc, { entries = [], demo = false, weather = null, briefing = null, user = null, settings = null } = {}) {
   const st = stationLabels(weather?.station, esc);
   const acLabel = settings?.aircraftLabel || cr.costs.rates.aircraftLabel || '';
@@ -330,6 +301,7 @@ export function renderCockpitPage(cr, esc, { entries = [], demo = false, weather
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03060f">
 <title>Cockpit — PilotLog</title>
+${FAVICON_LINKS}
 <style>
 :root{--bg:#03060f;--panel:rgba(14,22,40,.72);--line:rgba(120,160,255,.14);--txt:#e6edf7;--dim:#7d8aa5;--cy:#22d3ee;--gr:#34f5a0;--mg:#f472d0;--am:#fbbf24;--mono:ui-monospace,'SF Mono','JetBrains Mono',Menlo,Consolas,monospace}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -432,15 +404,9 @@ a.play-back:hover{color:var(--cy)}
 /* right column */
 .wx,.brief,.fuelc{padding:14px 14px 12px}
 .wx-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-.badge{display:inline-flex;align-items:center;gap:5px;font:700 11px var(--mono);letter-spacing:.12em;padding:4px 10px;border-radius:999px}
-.badge i{font-style:normal;font-size:12px}
-.badge.go{color:#06281c;background:var(--gr);box-shadow:0 0 16px rgba(52,245,160,.45)}
-.badge.nogo{color:#1a0505;background:#fb7185;box-shadow:0 0 16px rgba(251,113,133,.4)}
-.badge.caut{color:#1a1200;background:var(--am);box-shadow:0 0 16px rgba(251,191,36,.4)}
-.badge.unk{color:var(--dim);background:rgba(255,255,255,.08);border:1px solid var(--line)}
 .raw{font:10px/1.4 var(--mono);color:#9aa8c0;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:8px 9px;max-height:72px;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:6px 0}
 .adv{font:10px/1.35 var(--mono);color:#56627c;margin-top:6px}
-.reasons{font:11px/1.4 var(--mono);color:var(--dim);margin:4px 0 2px}
+${conditionsCss()}
 .slip{display:flex;justify-content:space-between;font:600 9px var(--mono);letter-spacing:.16em;color:var(--dim);border-bottom:1px dashed rgba(255,255,255,.12);padding-bottom:8px;margin-bottom:8px}
 .fi{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .fi .n{font:700 12px var(--mono);color:var(--gr);width:20px;flex:none}
@@ -489,19 +455,6 @@ a.play-back:hover{color:var(--cy)}
 .tl-sum b{color:var(--txt);font-size:14px;margin-left:6px}
 
 
-.go-wrap{display:flex;flex-direction:column;align-items:center;margin:4px 0 8px}
-.go-dial{position:relative;width:118px;height:118px}
-.go-svg{width:100%;height:100%;display:block}
-.go-track{fill:none;stroke:rgba(255,255,255,.08);stroke-width:8}
-.go-arc{fill:none;stroke-width:8;stroke-linecap:round;filter:drop-shadow(0 0 10px currentColor)}
-.go-face{fill:rgba(3,6,15,.55);stroke:rgba(255,255,255,.06);stroke-width:1}
-.go-core{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-.go-ico{font:700 28px/1 var(--mono)}.go-lab{font:800 14px/1 var(--mono);letter-spacing:.14em}
-.go-dial.go .go-ico,.go-dial.go .go-lab{color:var(--gr)}.go-dial.go .go-arc{filter:drop-shadow(0 0 14px #34f5a0)}
-.go-dial.nogo .go-ico,.go-dial.nogo .go-lab{color:#fb7185}
-.go-dial.caut .go-ico,.go-dial.caut .go-lab{color:var(--am)}
-.go-dial.unk .go-ico,.go-dial.unk .go-lab{color:var(--dim)}
-.go-caption{font:700 9px var(--mono);letter-spacing:.2em;color:var(--dim);margin-top:2px}
 .wx-meta{display:inline-flex;align-items:center;gap:6px;font-size:10px}
 .icon-btn{background:transparent;border:1px solid var(--line);color:var(--cy);border-radius:6px;width:22px;height:22px;cursor:pointer;font-size:13px;line-height:1;padding:0}
 .icon-btn:hover{box-shadow:0 0 10px rgba(34,211,238,.3)}
@@ -552,7 +505,7 @@ ${renderNav(esc, { active: 'dashboard', demo, user, timeZone: settings?.timeZone
         ${days != null ? `<div class="days">≈ ${days} DAYS</div>` : ''}
       </div>
       ${barHtml}
-      <a class="btn" href="/cockpit/acs${demoQ(demo, user)}">VIEW READINESS REPORT →</a>
+      <a class="btn" href="/cockpit/countdown${demoQ(demo, user)}">VIEW READINESS REPORT →</a>
     </section>
 
     <section class="fuelc glass">
@@ -613,13 +566,12 @@ ${renderNav(esc, { active: 'dashboard', demo, user, timeZone: settings?.timeZone
           <button type="button" class="icon-btn" id="wxRefresh" title="Refresh weather" aria-label="Refresh weather">↻</button>
         </span>
       </div>
-      <div class="go-wrap">${goDial(go.decision || 'UNKNOWN')}</div>
-      ${(go.reasons || []).length ? `<div class="reasons">${esc((go.reasons || []).slice(0, 3).join(' · '))}</div>` : ''}
+      ${renderConditions(esc, wx, { briefHref: `/cockpit/brief${demoQ(demo, user)}` })}
       <div class="eyebrow" style="margin-top:6px">METAR</div>
       <div class="raw" id="metar">${esc(metarRaw)}</div>
       <div class="eyebrow">TAF</div>
       <div class="raw" id="taf">${esc(tafRaw)}</div>
-      <div class="adv">${esc(go.advisory || wx.advisory || 'Advisory only — not a substitute for an official weather briefing.')}${wx.demo ? ' · SAMPLE weather.' : ''}${wx.stale ? ' · Stale cache.' : ''}</div>
+      <div class="adv">${esc(CONDITIONS_ADVISORY)} ${esc(wx.advisory || 'Not a substitute for an official weather briefing.')}${wx.demo ? ' · SAMPLE weather.' : ''}${wx.stale ? ' · Stale cache.' : ''}</div>
     </section>
 
     <section class="brief glass">

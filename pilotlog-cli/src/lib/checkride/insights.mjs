@@ -88,30 +88,33 @@ export function demoData(asOf = new Date()) {
   const day = (ago) => new Date(base.getTime() - ago * DAY).toISOString().slice(0, 10);
   // Chronological dual → first solo → more solo → dual XC (short) → dual. No night yet.
   // Totals ~19.5 hrs; solo ~3.2 hrs; first solo after ~14 dual hrs.
+  // Synthetic aircraft IDs only (never real tail numbers): N123AB / N456CD are the repo's canonical fake tails.
   const raw = [
-    { ago: 68, h: 1.4, dual: 1.4 },
-    { ago: 64, h: 1.3, dual: 1.3 },
-    { ago: 60, h: 1.5, dual: 1.5, instrument: 0.4 },
-    { ago: 55, h: 1.2, dual: 1.2 },
-    { ago: 50, h: 1.4, dual: 1.4 },
-    { ago: 45, h: 1.3, dual: 1.3 },
-    { ago: 40, h: 1.5, dual: 1.5, instrument: 0.4 },
-    { ago: 35, h: 1.2, dual: 1.2 },
-    { ago: 30, h: 1.4, dual: 1.4 },
-    { ago: 26, h: 1.3, dual: 1.3 },
+    { ago: 68, h: 1.4, dual: 1.4, rem: 'Intro flight: controls, climbs and turns' },
+    { ago: 64, h: 1.3, dual: 1.3, rem: 'Slow flight and power-off stalls' },
+    { ago: 60, h: 1.5, dual: 1.5, instrument: 0.4, rem: 'Steep turns; hood work intro' },
+    { ago: 55, h: 1.2, dual: 1.2, rem: 'Normal takeoffs and landings' },
+    { ago: 50, h: 1.4, dual: 1.4, rem: 'Crosswind pattern work' },
+    { ago: 45, h: 1.3, dual: 1.3, rem: 'Emergency procedures review' },
+    { ago: 40, h: 1.5, dual: 1.5, instrument: 0.4, rem: 'Ground reference maneuvers; hood turns' },
+    { ago: 35, h: 1.2, dual: 1.2, rem: 'Soft-field and short-field practice' },
+    { ago: 30, h: 1.4, dual: 1.4, rem: 'Go-arounds and slips to landing' },
+    { ago: 26, h: 1.3, dual: 1.3, rem: 'Pre-solo stage check prep' },
     // first solo (~14.5 hrs total)
-    { ago: 22, h: 1.2, solo: 1.2, tower: 3 },
-    { ago: 18, h: 1.0, solo: 1.0 },
-    { ago: 14, h: 1.0, solo: 1.0 },
+    { ago: 22, h: 1.2, solo: 1.2, tower: 3, rem: 'First solo: three full-stop landings' },
+    { ago: 18, h: 1.0, solo: 1.0, rem: 'Solo pattern work' },
+    { ago: 14, h: 1.0, solo: 1.0, rem: 'Solo practice area: maneuvers' },
     // dual XC after solo (does not meet long solo XC — keeps flightPath on soloxc)
-    { ago: 10, h: 1.6, dual: 1.6, xc: 1.6, to: 'KCOS', nm: 52 },
-    { ago: 5, h: 1.2, dual: 1.2 },
+    { ago: 10, h: 1.6, dual: 1.6, xc: 1.6, to: 'KCOS', nm: 52, rem: 'Dual cross-country to KCOS; pilotage and nav' },
+    { ago: 5, h: 1.2, dual: 1.2, rem: 'Landing review and radio work' },
   ];
   const entries = raw.map((r, i) => ({
     id: `demo${i}`,
     date: day(r.ago),
     from: 'KAPA',
     to: r.to || 'KAPA',
+    aircraftId: i < 10 ? 'N123AB' : 'N456CD',
+    aircraftType: i < 10 ? 'DA40 (sample)' : 'PA-28-181 (sample)',
     totalTime: r.h,
     dual: r.dual || 0,
     solo: r.solo || 0,
@@ -119,6 +122,7 @@ export function demoData(asOf = new Date()) {
     simulatedInstrument: r.instrument || 0,
     xcDistanceNm: r.nm || 0,
     towerFullStops: r.tower || 0,
+    remarks: r.rem,
   }));
   const soloEntry = entries.find(e => e.solo > 0);
   const p = (s) => ({ status: s });
