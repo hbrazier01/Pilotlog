@@ -16,7 +16,6 @@
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
-  renderFlightPlanPage,
   renderLogbookPage,
   renderTrainingPage,
   renderAcsPage,
@@ -61,6 +60,7 @@ import { chromeCss, COCKPIT_NAV } from './lib/cockpit/chrome.mjs';
 import { fetchBriefWeather } from './lib/brief/fetch.mjs';
 import { buildBrief, briefAirports, lessonWindow, sampleBriefWeather, DEFAULT_TZ } from './lib/brief/brief.mjs';
 import { renderBriefPage } from './lib/brief/briefPage.mjs';
+import { lessonBySlug } from './lib/training/syllabus.mjs';
 import { renderDebriefPage, DEBRIEF_CSP } from './lib/debrief/debriefPage.mjs';
 import { buildHandoff, sampleHandoffEntries } from './lib/handoff/summary.mjs';
 import { renderHandoffPage, HANDOFF_HEADERS } from './lib/handoff/handoffPage.mjs';
@@ -299,9 +299,12 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
     const raw = ctx.demo
       ? sampleBriefWeather()
       : await fetchBriefWeather({ ids: [home, alt], force: req.query.refresh === '1', ...(briefFetch ? { fetchImpl: briefFetch } : {}) });
+    // ?lesson=<syllabus slug> (from Training) resolves to that lesson's ACS focus; any other ?lesson= is matched as before.
+    const syllabus = lessonBySlug(str(req.query.lesson));
     const brief = buildBrief({
       raw, home, alt, window, settings: s, demo: !!ctx.demo, signedIn: !!ctx.user?.account?.signedIn,
-      lessonInput: str(req.query.lesson) || (ctx.demo ? 'pattern' : ''),
+      lessonInput: syllabus ? syllabus.briefInput : (str(req.query.lesson) || (ctx.demo ? 'pattern' : '')),
+      syllabus,
       hasCountdown: COCKPIT_NAV.some((n) => n.id === 'countdown'),
     });
     return { ...ctx, brief };
@@ -321,13 +324,17 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
     }
   });
 
-  app.get('/cockpit/flight-plan', htmlPage((esc, ctx) => renderFlightPlanPage(esc, ctx)));
+  // Flight Plan was folded into the Pre-Lesson Brief (route & legs strip). Old links keep working: 302 with the query intact.
+  app.get('/cockpit/flight-plan', (req, res) => {
+    const search = new URL(req.originalUrl, 'http://local').search;
+    res.redirect(302, '/cockpit/brief' + search);
+  });
   app.get('/cockpit/logbook', htmlPage((esc, ctx) => renderLogbookPage(esc, ctx)));
   app.get('/cockpit/debrief', async (req, res) => {
     try {
       const ctx = await loadContext(req);
       res.set('Cache-Control', 'no-store').set('Content-Security-Policy', DEBRIEF_CSP).set('Permissions-Policy', 'microphone=(self)')
-        .type('html').send(renderDebriefPage(escapeHtml, ctx));
+        .type('html').send(renderDebriefPage(escapeHtml, { ...ctx, lesson: lessonBySlug(typeof req.query.lesson === 'string' ? req.query.lesson : '') }));
     } catch (err) {
       console.error('[cockpit]', err);
       res.status(500).type('html').send(`<!doctype html><title>Cockpit error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);

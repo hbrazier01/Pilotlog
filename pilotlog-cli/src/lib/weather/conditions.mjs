@@ -1,5 +1,5 @@
 /**
- * conditions.mjs — "conditions + trend" weather display shared by Dashboard and Flight Plan.
+ * conditions.mjs — "conditions + trend" weather display shared by the Dashboard.
  *
  * Describes what the weather IS (flight category, ceiling, visibility, wind, crosswind) and points at the TAF for
  * the trend. It never renders a GO / NO-GO verdict: the student and their CFI make that call with an official

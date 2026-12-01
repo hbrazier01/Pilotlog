@@ -118,7 +118,7 @@ function stationBrief(id, raw, window, limits, now) {
 /**
  * @param {{ raw, home, alt, lessonInput, window, settings, demo, signedIn, hasCountdown, now }} p
  */
-export function buildBrief({ raw, home, alt, lessonInput = '', window, settings = {}, demo = false, signedIn = false, hasCountdown = false, now = Date.now() }) {
+export function buildBrief({ raw, home, alt, lessonInput = '', syllabus = null, window, settings = {}, demo = false, signedIn = false, hasCountdown = false, now = Date.now() }) {
   const lesson = matchLesson(lessonInput || '');
   const feedDown = !raw || raw.ok === false;
   return {
@@ -135,11 +135,45 @@ export function buildBrief({ raw, home, alt, lessonInput = '', window, settings 
     },
     window,
     airports: [stationBrief(home, raw, window, settings.limits, now), stationBrief(alt, raw, window, settings.limits, now)],
-    lesson: { ...lesson, presets: LESSONS.map((l) => ({ id: l.id, label: l.label })), doc: ACS_DOC, docUrl: ACS_URL },
+    lesson: {
+      ...lesson, presets: LESSONS.map((l) => ({ id: l.id, label: l.label })), doc: ACS_DOC, docUrl: ACS_URL,
+      // Set when the brief was opened from a Training syllabus card (?lesson=<slug>): the page shows its number and title.
+      syllabus: syllabus ? { slug: syllabus.slug, n: syllabus.n, title: syllabus.title, tags: [...syllabus.tags] } : null,
+    },
+    route: routeLegs({ home, alt, lesson, settings }),
     bring: BRING,
     next: hasCountdown
       ? { href: '/cockpit/countdown', label: 'Checkride countdown', note: 'See what’s left before your checkride' }
       : { href: '/cockpit/training', label: 'Training progress', note: 'Hours and endorsements toward your checkride' },
+  };
+}
+
+/**
+ * Route & leg summary for the brief (what the old Flight Plan page showed, folded in). Local practice-area flight by
+ * default; an XC lesson (cross-country / navigation presets) gets a navigation-leg version. Facts and prompts only.
+ */
+export function routeLegs({ home, alt, lesson, settings = {} }) {
+  const xc = (lesson?.matched || []).some((m) => m.id === 'xc-prep');
+  const focus = (lesson?.matched || []).map((m) => m.label).join(' + ');
+  const legs = xc
+    ? [
+        { from: home, to: 'First checkpoint', note: 'Depart per local procedures; fly pilotage and dead reckoning as planned' },
+        { from: 'First checkpoint', to: 'Destination', note: 'Check ETE and fuel against the plan at each checkpoint' },
+        { from: 'Destination', to: home, note: `Plan the return and a diversion option (alternate ${alt})` },
+      ]
+    : [
+        { from: home, to: 'Practice area', note: 'Depart per local procedures; remain clear of overlying airspace' },
+        { from: 'Practice area', to: 'Practice area', note: focus ? `${focus}, as briefed` : 'Maneuvers as briefed' },
+        { from: 'Practice area', to: home, note: 'Return via a published VFR landmark; get ATIS/AWOS early' },
+      ];
+  const ac = typeof settings?.aircraftLabel === 'string' ? settings.aircraftLabel.trim() : '';
+  return {
+    kind: xc ? 'xc' : 'local',
+    title: xc ? 'Cross-country route & legs' : 'Local route & legs',
+    legs,
+    frequencies: `Frequencies: use the current Chart Supplement for ${home}.`,
+    fuel: `Plan at least 30 min day / 45 min night VFR fuel reserve (14 CFR 91.151)${ac ? ` and confirm ${ac} fuel burn in the POH` : ' and confirm fuel burn in your POH'}.`,
+    note: 'Planning aid for you and your CFI. Check the sectional for airspace; this is not a flight plan filing.',
   };
 }
 

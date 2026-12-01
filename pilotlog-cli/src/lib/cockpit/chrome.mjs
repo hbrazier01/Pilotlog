@@ -7,7 +7,6 @@ export const COCKPIT_NAV = [
   { href: '/cockpit/brief', id: 'brief', label: 'Brief' },
   { href: '/cockpit/replay', id: 'replay', label: 'Replay' },
   { href: '/cockpit/radio', id: 'radio', label: 'Radio' },
-  { href: '/cockpit/flight-plan', id: 'flight-plan', label: 'Flight Plan' },
   { href: '/cockpit/logbook', id: 'logbook', label: 'Logbook' },
   { href: '/cockpit/debrief', id: 'debrief', label: 'Debrief' },
   { href: '/cockpit/training', id: 'training', label: 'Training' },
@@ -32,7 +31,6 @@ export const NAV_GROUPS = [
   ] },
   { id: 'fly-group', label: 'Fly', items: [
     { id: 'brief', label: 'Pre-Lesson Brief', href: '/cockpit/brief' },
-    { id: 'flight-plan', label: 'Flight Plan', href: '/cockpit/flight-plan' },
     { id: 'replay', label: 'Replay', href: '/cockpit/replay' },
     { id: 'radio', label: 'Radio', href: '/cockpit/radio' },
   ] },

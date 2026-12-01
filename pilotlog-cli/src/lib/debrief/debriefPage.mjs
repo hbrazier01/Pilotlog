@@ -8,7 +8,8 @@
  *
  * All client code is external (/js/debrief/*.js) so the page runs under a strict CSP with no inline script.
  */
-import { shellStart } from '../cockpit/chrome.mjs';
+import { shellStart, demoQ } from '../cockpit/chrome.mjs';
+import { lessonHref } from '../training/syllabus.mjs';
 import { DEBRIEF_ACS_TASKS, SHORT_LABELS, ACS_DOC, ACS_URL } from '../../../../public/js/debrief/acs-ref.js';
 
 export const DEBRIEF_CSP = [
@@ -25,6 +26,11 @@ export function saveMode(ctx = {}) {
 
 export function debriefCss() {
   return `
+.db-lesson{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 14px;margin-bottom:14px;border-radius:14px}
+.db-lesson b{font:700 14px var(--mono);letter-spacing:.04em}
+.db-lesson .tags{display:flex;gap:4px;flex-wrap:wrap}
+.db-lesson .go{margin-left:auto;display:flex;gap:12px;font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase}
+@media(max-width:520px){.db-lesson .go{margin-left:0;width:100%}}
 .db-hero{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:18px;align-items:stretch}
 .db-panel{padding:18px 18px 16px;position:relative;overflow:hidden}
 .db-title{font:800 26px/1 var(--mono);letter-spacing:.14em;margin:6px 0 4px}
@@ -129,6 +135,16 @@ tr.dropped td{opacity:.38;text-decoration:line-through}
 @media(prefers-reduced-motion:reduce){.ptt{transition:none}}`;
 }
 
+/** Shown when the page is opened from a Training card (?lesson=<slug>); empty otherwise. Class-only markup. */
+function lessonBanner(esc, lesson, q) {
+  if (!lesson) return '';
+  return `<aside class="glass db-lesson" data-lesson="${esc(lesson.slug)}" aria-label="Lesson being debriefed">
+  <span class="eyebrow">Debriefing lesson ${esc(lesson.n)}</span><b>${esc(lesson.title)}</b>
+  <span class="tags">${lesson.tags.map((t) => `<span class="pill dim">${esc(t)}</span>`).join('')}</span>
+  <span class="go"><a href="${esc(lessonHref('brief', lesson.slug, q))}">Brief</a><a href="${esc(`/cockpit/training${q}`)}">Training</a></span>
+</aside>`;
+}
+
 export function renderDebriefPage(esc, ctx = {}) {
   const { demo = false, user = null, settings = null } = ctx;
   const mode = saveMode(ctx);
@@ -144,6 +160,7 @@ export function renderDebriefPage(esc, ctx = {}) {
     .replace('</style>', `${debriefCss()}</style>`);
   return `${head}
 <main id="debrief" data-save="${esc(mode)}" data-home="${esc(home)}">
+${lessonBanner(esc, ctx.lesson, demoQ(demo, user))}
 <section class="db-hero">
   <div class="glass db-panel">
     <div class="eyebrow">After landing · ~60 seconds</div>

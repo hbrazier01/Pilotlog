@@ -17,7 +17,7 @@ test('main bar has 5 top-level items (Dashboard, Logbook, Fly, Training, Play) p
   assert.match(html, /class="nav-gear" href="\/cockpit\/settings\?demo=1" aria-label="Settings"/);
   assert.deepEqual(NAV_GROUPS.map((g) => g.label), ['Dashboard', 'Logbook', 'Fly', 'Training']);
   assert.deepEqual(NAV_GROUPS.find((g) => g.label === 'Logbook').items.map((i) => i.label), ['Logbook', 'Debrief', 'Import CSV', 'Club Switch Packet', 'Ramp Mode']);
-  assert.deepEqual(NAV_GROUPS.find((g) => g.label === 'Fly').items.map((i) => i.label), ['Pre-Lesson Brief', 'Flight Plan', 'Replay', 'Radio']);
+  assert.deepEqual(NAV_GROUPS.find((g) => g.label === 'Fly').items.map((i) => i.label), ['Pre-Lesson Brief', 'Replay', 'Radio']);
   assert.deepEqual(NAV_GROUPS.find((g) => g.label === 'Training').items.map((i) => i.label), ['Training', 'Checkride Countdown', 'ACS', 'Resources']);
 });
 

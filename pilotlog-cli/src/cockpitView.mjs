@@ -479,6 +479,11 @@ ${navCss()}
   .tiles{grid-template-columns:1fr 1fr}
   .hero-stage,.synth{min-height:0}
   .ms-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tl-track{flex-direction:column;overflow:visible;margin-top:4px}
+  .tl-n{flex:none;min-width:0;width:100%;display:grid;grid-template-columns:14px minmax(0,1fr) auto;grid-template-areas:"dot lab hrs" "dot dt dt";align-items:center;gap:0 12px;text-align:left;padding:2px 0}
+  .tl-dot{grid-area:dot;margin:0}.tl-lab{grid-area:lab;overflow-wrap:anywhere}.tl-hrs{grid-area:hrs;margin:0;text-align:right;white-space:nowrap}.tl-dt{grid-area:dt}
+  .tl-line{flex:none;width:2px;height:14px;margin:0 0 0 6px;align-self:flex-start}
+  .tl-sum{flex-wrap:wrap;justify-content:flex-start;gap:6px 18px}
   .nav-r .clock{display:none}
   .g-pct{font-size:40px}
 }

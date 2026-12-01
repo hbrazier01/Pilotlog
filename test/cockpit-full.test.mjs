@@ -7,7 +7,6 @@ import { computeCheckride } from '../pilotlog-cli/src/lib/checkride/index.mjs';
 import { demoData } from '../pilotlog-cli/src/lib/checkride/insights.mjs';
 import { renderCockpitPage } from '../pilotlog-cli/src/cockpitView.mjs';
 import {
-  renderFlightPlanPage,
   renderLogbookPage,
   renderTrainingPage,
   renderAcsPage,
@@ -30,6 +29,9 @@ import {
   FALLBACK_USER,
 } from '../pilotlog-cli/src/lib/cockpit/profile.mjs';
 import { renderNav } from '../pilotlog-cli/src/lib/cockpit/chrome.mjs';
+import { routeLegs } from '../pilotlog-cli/src/lib/brief/brief.mjs';
+import { routeStrip } from '../pilotlog-cli/src/lib/brief/briefPage.mjs';
+import { matchLesson } from '../pilotlog-cli/src/lib/brief/lessons.mjs';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,7 +39,7 @@ const esc = (s) =>
 test('concept nav has Dashboard through Settings', () => {
   assert.deepEqual(
     COCKPIT_NAV.map((n) => n.label),
-    ['Dashboard', 'Brief', 'Replay', 'Radio', 'Flight Plan', 'Logbook', 'Debrief', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']
+    ['Dashboard', 'Brief', 'Replay', 'Radio', 'Logbook', 'Debrief', 'Training', 'Countdown', 'ACS', 'Resources', 'Settings']
   );
 });
 
@@ -66,7 +68,7 @@ test('renderCockpitPage: conditions strip (no GO dial), SAMPLE chip, AI briefing
   assert.match(html, /AI INSTRUCTOR BRIEFING/);
   assert.match(html, /ai-badge/);
   assert.match(html, /BRIEFING UPDATED/);
-  assert.match(html, /Flight Plan/);
+  assert.doesNotMatch(html, /Flight Plan|\/cockpit\/flight-plan/, 'Flight Plan is folded into the Pre-Lesson Brief');
   assert.match(html, /href="\/cockpit\/logbook/);
   assert.match(html, /href="\/cockpit\/training/);
   assert.match(html, /href="\/cockpit\/acs/);
@@ -81,16 +83,14 @@ test('secondary pages render glass content (no placeholders)', () => {
   const d = demoData(new Date('2026-10-14'));
   const cr = computeCheckride(d.entries, d.store, { asOf: '2026-10-14' });
   const briefing = instructorBriefing(cr);
-  const wx = { goNoGo: { decision: 'GO', reasons: ['ok'] }, metar: { raw: 'METAR' }, taf: { raw: 'TAF' } };
-  const fp = renderFlightPlanPage(esc, { demo: true, weather: wx });
-  assert.match(fp, /Local training plan/);
+  // Flight Plan is folded into the Pre-Lesson Brief: the route & legs strip replaces the old standalone page.
+  const fp = routeStrip(routeLegs({ home: 'KPAO', alt: 'KSQL', lesson: matchLesson(''), settings: { aircraftLabel: 'C172S' } }), esc);
+  assert.match(fp, /Local route &amp; legs/);
   assert.match(fp, /Practice area/);
-  assert.match(fp, /Set your home airport/);
+  assert.match(fp, /KPAO/);
+  assert.match(fp, /C172S fuel burn/);
+  assert.match(fp, /Chart Supplement for KPAO/);
   assert.doesNotMatch(fp, /KAPA|Centennial|KBJC|DEN App/);
-  const fp2 = renderFlightPlanPage(esc, { weather: { ...wx, station: { icao: 'KPAO', name: 'PALO ALTO', runways: [{ id: '13/31' }] } }, settings: { aircraftLabel: 'C172S' } });
-  assert.match(fp2, /KPAO/);
-  assert.match(fp2, /Palo Alto training plan/);
-  assert.match(fp2, /C172S/);
   assert.doesNotMatch(fp, /TODO|placeholder|Coming soon/i);
 
   const lb = renderLogbookPage(esc, { demo: true, entries: d.entries });
@@ -104,7 +104,8 @@ test('secondary pages render glass content (no placeholders)', () => {
 
   const acs = renderAcsPage(esc, { demo: true, cr });
   assert.match(acs, /Airman Certification Standards/);
-  assert.match(acs, /select data-task=/);
+  assert.match(acs, /class="ax-seg"[^>]*data-task=/);
+  assert.doesNotMatch(acs, /<select/);
   assert.match(acs, /disabled/);
 
   const res = renderResourcesPage(esc, { demo: true });

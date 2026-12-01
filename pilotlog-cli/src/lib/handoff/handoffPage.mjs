@@ -56,7 +56,8 @@ export function handoffCss() {
 .ho-msg{font:700 11px var(--mono);color:var(--gr);min-height:1.2em;margin-top:6px}
 .ho-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}
 .ho-sec{padding:18px 18px 16px}
-.ho-sec h2{font:800 13px var(--mono);letter-spacing:.18em;text-transform:uppercase;margin:4px 0 12px;display:flex;align-items:center;gap:10px}
+.ho-sec{min-width:0}
+.ho-sec h2{font:800 13px var(--mono);letter-spacing:.18em;text-transform:uppercase;margin:4px 0 12px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
 .ho-sec h2 .num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.45);color:var(--cy);font-size:11px}
 .gauges{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .g{border:1px solid var(--line);border-radius:12px;padding:10px 8px;background:rgba(0,0,0,.28);text-align:center}
@@ -88,8 +89,8 @@ tr.met td{color:var(--dim)}
 .st.ok{background:var(--gr);color:#06281c}.st.need{background:rgba(251,191,36,.15);color:var(--am);border:1px solid rgba(251,191,36,.45)}
 .cant{margin-top:12px;font-size:12px;color:var(--dim)}.cant li{margin:3px 0 3px 18px}
 .print-only{display:none}
-@media(max-width:900px){.ho-grid{grid-template-columns:1fr}.gauges{grid-template-columns:repeat(3,1fr)}.ho-to{grid-template-columns:1fr}}
-@media(max-width:480px){.gauges{grid-template-columns:repeat(2,1fr)}.ho-title{font-size:22px}ul.chk li{grid-template-columns:22px 1fr}ul.chk .side{grid-column:2}}
+@media(max-width:900px){.ho-grid{grid-template-columns:minmax(0,1fr)}.gauges{grid-template-columns:repeat(3,minmax(0,1fr))}.ho-to{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.gauges{grid-template-columns:repeat(2,minmax(0,1fr))}.ho-title{font-size:22px}ul.chk li{grid-template-columns:22px 1fr}ul.chk .side{grid-column:2}}
 @media print{
   @page{size:letter;margin:12mm}
   :root{--txt:#000;--dim:#444;--line:#999;--cy:#000;--gr:#000;--am:#000;--mg:#000}

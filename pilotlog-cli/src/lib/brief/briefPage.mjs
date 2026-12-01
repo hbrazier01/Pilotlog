@@ -10,6 +10,17 @@ const CAT_CLASS = { VFR: 'vfr', MVFR: 'mvfr', IFR: 'ifr', LIFR: 'lifr' };
 const CAT_WORD = { VFR: 'Visual flight rules', MVFR: 'Marginal VFR', IFR: 'Instrument conditions', LIFR: 'Low IFR' };
 const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
 
+/** Compact route & legs strip (the old Flight Plan page, folded in). Class-only markup: strict-CSP clean. */
+export function routeStrip(route, esc, { q = '' } = {}) {
+  if (!route?.legs?.length) return '';
+  const legs = route.legs.map((l, i) => `<li class="leg"><span class="n mono">${i + 1}</span><span class="r"><b>${esc(l.from)}</b><span class="ar" aria-hidden="true">→</span><b>${esc(l.to)}</b></span><span class="nt">${esc(l.note)}</span></li>`).join('');
+  return `<section class="glass routebar" id="route" aria-label="${esc(route.title)}" data-route="${esc(route.kind)}">
+    <div class="rb-h"><span class="eyebrow">${esc(route.title)}</span>${route.kind === 'local' ? `<a class="rb-sw" href="${esc(`/cockpit/brief${q}${q ? '&' : '?'}lesson=xc-prep#route`)}">Planning a cross-country? →</a>` : `<a class="rb-sw" href="${esc(`/cockpit/brief${q}#route`)}">Local flight →</a>`}</div>
+    <ol class="legs">${legs}</ol>
+    <p class="rb-f">${esc(route.frequencies)} ${esc(route.fuel)} ${esc(route.note)}</p>
+  </section>`;
+}
+
 function briefCss() {
   return `
 .brief{--vfr:#34f5a0;--mvfr:#60a5fa;--ifr:#fb7185;--lifr:#f472d0;display:grid;gap:14px}
@@ -28,6 +39,16 @@ function briefCss() {
 .ticker{display:grid;gap:4px;margin-top:12px;position:relative}
 .tk{display:flex;flex-wrap:wrap;gap:4px 12px;font:600 11px var(--mono);color:#cbd5e1}
 .tk b{font-weight:800;letter-spacing:.06em}.tk b.vfr{color:var(--vfr)}.tk b.mvfr{color:var(--mvfr)}.tk b.ifr{color:var(--ifr)}.tk b.lifr{color:var(--lifr)}
+.routebar{padding:12px 14px 10px;border-radius:16px}
+.rb-h{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:8px}
+.rb-sw{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.legs{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.leg{display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.22);min-width:0}
+.leg .n{grid-row:1/3;display:grid;place-items:center;width:22px;height:22px;border-radius:6px;background:rgba(244,114,208,.12);border:1px solid rgba(244,114,208,.4);color:var(--mg);font-size:11px;font-weight:700}
+.leg .r{font:700 12px var(--mono);display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline;min-width:0}.leg .r .ar{color:var(--mg)}
+.leg .nt{font-size:11px;color:var(--dim);line-height:1.35;overflow-wrap:anywhere}
+.rb-f{margin-top:8px;font-size:11px;line-height:1.5;color:var(--dim)}
+@media(max-width:720px){.legs{grid-template-columns:minmax(0,1fr)}}
 .banner{border-radius:14px;padding:11px 14px;font-size:13px;border:1px solid}
 .banner.warn{background:rgba(251,191,36,.08);border-color:rgba(251,191,36,.45);color:#fde68a}
 .banner.sample{background:rgba(244,114,208,.08);border-color:rgba(244,114,208,.45);color:#fbcfe8}
@@ -198,7 +219,7 @@ export function renderBriefPage(esc, ctx) {
   const q = demoQ(demo, ctx.user);
   const href = (params) => `/cockpit/brief${q}${Object.keys(params).length ? (q ? '&' : '?') + new URLSearchParams(params).toString() : ''}`;
   const L = b.lesson;
-  const lessonTitle = L.matched.length ? L.matched.map((m) => m.label).join(' + ') : (L.input || 'Pick today’s lesson');
+  const lessonTitle = L.syllabus ? L.syllabus.title : L.matched.length ? L.matched.map((m) => m.label).join(' + ') : (L.input || 'Pick today’s lesson');
   const totalStd = L.tasks.reduce((n, t) => n + t.standards.length, 0);
   const pct = Math.max(4, Math.min(100, 100 - (b.window.leadMin ?? 0) / 1.2));
   const air = b.airports;
@@ -210,7 +231,7 @@ export function renderBriefPage(esc, ctx) {
 <main class="brief" id="brief" data-demo="${demo ? '1' : '0'}">
   <section class="strip" aria-label="Lesson">
     <div class="top"><div>
-      <div class="eyebrow" style="color:#a5f3fc">✈ Pre-lesson brief${demo ? ' · <span class="mg">SAMPLE</span>' : ''}</div>
+      <div class="eyebrow" style="color:#a5f3fc">✈ Pre-lesson brief${L.syllabus ? ` · Lesson ${esc(L.syllabus.n)}` : ''}${demo ? ' · <span class="mg">SAMPLE</span>' : ''}</div>
       <h1>${esc(lessonTitle)}</h1>
       <div class="win"><b>${esc(win.label)}</b> · ${esc(win.day)} · ${esc(lead)}</div></div>
       <div class="ring" title="About a 2-minute read"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#1d2a44" stroke-width="3"/>
@@ -239,6 +260,8 @@ export function renderBriefPage(esc, ctx) {
       ${demo ? '' : '<p class="dim" style="font-size:11px">Save default airports in <a href="/cockpit/settings#airport">Settings</a>.</p>'}
     </form>
   </details>
+
+  ${routeStrip(b.route, esc, { q })}
 
   <div class="sec-h"><h2><i>01</i>Weather</h2><span class="eyebrow">${esc(b.feed.source)}</span></div>
   <section class="stations">${air.map((st, i) => stationCard(st, i, esc, { feedOk: b.feed.ok, demo })).join('')}</section>
