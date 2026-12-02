@@ -6749,7 +6749,7 @@ app.post("/identity/verify-midname", async (req, res) => {
     if (session.coinPublicKey) {
       try {
         const { MidnightBech32m, ShieldedCoinPublicKey, ShieldedAddress } =
-          await import("@midnight-ntwrk/wallet-sdk-address-format");
+          await import("@midnightntwrk/wallet-sdk-address-format");
 
         const parsedResolved = MidnightBech32m.parse(resolvedAddress);
         let resolvedCpk;
@@ -6829,7 +6829,7 @@ app.post("/identity/verify-midname", async (req, res) => {
 async function autoResolveMidnameFromWallet(walletAddress, coinPublicKey) {
   try {
     const { getDefaultProvider, getContractLedger, keyToDomain } = await import("@midnames/sdk");
-    const { MidnightBech32m } = await import("@midnight-ntwrk/wallet-sdk-address-format");
+    const { MidnightBech32m } = await import("@midnightntwrk/wallet-sdk-address-format");
 
     const provider = getDefaultProvider("preprod");
     const ledgerResult = await getContractLedger(provider);

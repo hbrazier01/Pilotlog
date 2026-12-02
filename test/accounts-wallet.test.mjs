@@ -1,6 +1,7 @@
 /**
  * Accounts v2 PR-5: Midnight wallets as identities (rework of PR #11). Real keys/signatures from
- * @midnight-ntwrk/ledger-v8 8.0.3 (sampleSigningKey + signData), no network.
+ * @midnightntwrk/ledger-v9 1.0.1 (sampleSigningKey + signData), no network. Ledger v9 keys/signatures are
+ * tagged { tag, value }; the helper below sends the DApp connector wire shape (hex strings) like a wallet does.
  * Postgres tests need PILOTLOG_TEST_DATABASE_URL.
  */
 import { test } from 'node:test';
@@ -8,8 +9,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import express from 'express';
 import pg from 'pg';
-import * as L from '@midnight-ntwrk/ledger-v8';
-import { UnshieldedAddress } from '@midnight-ntwrk/wallet-sdk-address-format';
+import * as L from '@midnightntwrk/ledger-v9';
+import { UnshieldedAddress } from '@midnightntwrk/wallet-sdk-address-format';
 import { migrate } from '../pilotlog-cli/src/db.mjs';
 import { migrateAccountsV2 } from '../pilotlog-cli/src/lib/accounts/schemaV2.mjs';
 import { registerAccountsV2 } from '../pilotlog-cli/src/lib/accounts/http.mjs';
@@ -25,7 +26,7 @@ function wallet() {
   const sk = L.sampleSigningKey();
   const vk = L.signatureVerifyingKey(sk);
   const address = UnshieldedAddress.codec.encode('preprod', new UnshieldedAddress(Buffer.from(L.addressFromKey(vk), 'hex'))).asString();
-  return { address, sign: (m) => ({ signature: L.signData(sk, signedMessageBytes(m)), verifyingKey: vk }) };
+  return { address, sign: (m) => ({ signature: L.signData(sk, signedMessageBytes(m)).value, verifyingKey: vk.value }) };
 }
 async function serve(app) {
   const srv = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
