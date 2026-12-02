@@ -2,8 +2,12 @@
  * walletVerify.mjs — Midnight wallet signature verification, ported from PR #11 (981fc87, identity.mjs).
  *
  * Kept from PR #11 unchanged in substance: DApp connector `signData` over a server-issued message, verified
- * with @midnight-ntwrk/ledger-v8 (8.0.3, same pin as main) `verifySignature`, with the verifying key bound to
- * the claimed mn_addr_… via `addressFromKey`. 1AM and Lace go through the exact same check.
+ * with @midnightntwrk/ledger-v9 (1.0.1) `verifySignature`, with the verifying key bound to the claimed
+ * mn_addr_… via `addressFromKey`. 1AM and Lace go through the exact same check.
+ * Ledger v9 (was ledger-v8 8.0.3): keys and signatures are tagged `{ tag: 'schnorr' | 'ecdsa', value: hex }`
+ * instead of bare hex strings, and ECDSA/secp256k1 joins BIP-340 Schnorr. The wire format from the wallet is
+ * unchanged (hex `signature` + `verifyingKey`, optional `scheme`), so we map the connector scheme to the ledger
+ * tag here. Schnorr keys hash to the same address as under v8, so wallets linked before the upgrade still match.
  * Dropped: studentIdFor(address) — accounts v2 student ids are random (ids.mjs) and wallets are identities.
  * Changed: the signed message now carries the intent (login | link) and, for link, the student id.
  */
@@ -20,7 +24,7 @@ let _libs = null;
 async function libs() {
   if (!_libs) {
     const [ledger, fmt] = await Promise.all([
-      import("@midnight-ntwrk/ledger-v8"), import("@midnight-ntwrk/wallet-sdk-address-format")]);
+      import("@midnightntwrk/ledger-v9"), import("@midnightntwrk/wallet-sdk-address-format")]);
     _libs = { ledger, fmt };
   }
   return _libs;
@@ -57,20 +61,34 @@ export function challengeMessage({ intent, address, nonce, issuedAt, domain, stu
   ].join("\n");
 }
 
+/**
+ * DApp connector v4 `Signature.scheme` → ledger v9 `SignatureKind`, with the exact hex lengths the connector
+ * spec allows (signature r||s is 64 bytes for both; vk is 32-byte x-only for BIP-340, 33-byte SEC1 for ECDSA).
+ * `scheme` omitted means schnorr_bip340 (connector backward compatibility).
+ */
+export const SIGNATURE_SCHEMES = Object.freeze({
+  schnorr_bip340: Object.freeze({ tag: "schnorr", vkHex: 64, sigHex: 128 }),
+  ecdsa_secp256k1_sha256: Object.freeze({ tag: "ecdsa", vkHex: 66, sigHex: 128 }),
+});
+
 /** Throws unless `signature` is valid over `message` AND its verifying key hashes to `address`. */
 export async function verifyWalletSignature({ address, message, signature, network }) {
   const sig = String(signature?.signature || "");
   const vk = String(signature?.verifyingKey || "");
-  const scheme = signature?.scheme || "schnorr_bip340";
-  if (scheme !== "schnorr_bip340") throw new Error("unsupported signature scheme");
-  if (!HEX_RE.test(sig) || sig.length > 512 || !HEX_RE.test(vk) || vk.length > 256) throw new Error("signature and verifyingKey must be hex");
+  const scheme = signature?.scheme ?? "schnorr_bip340";
+  const spec = Object.hasOwn(SIGNATURE_SCHEMES, scheme) ? SIGNATURE_SCHEMES[scheme] : null;
+  if (!spec) throw new Error("unsupported signature scheme");
+  if (!HEX_RE.test(sig) || sig.length !== spec.sigHex || !HEX_RE.test(vk) || vk.length !== spec.vkHex) {
+    throw new Error("signature and verifyingKey must be hex of the right length for the scheme");
+  }
   const expectedHex = await decodeUnshieldedAddress(address, network);
   const { ledger } = await libs();
+  const verifyingKey = { tag: spec.tag, value: vk.toLowerCase() };
   let keyAddr;
-  try { keyAddr = ledger.addressFromKey(vk); } catch { throw new Error("invalid verifying key"); }
+  try { keyAddr = ledger.addressFromKey(verifyingKey); } catch { throw new Error("invalid verifying key"); }
   if (String(keyAddr).toLowerCase() !== expectedHex.toLowerCase()) throw new Error("verifying key does not belong to this address");
   let ok = false;
-  try { ok = ledger.verifySignature(vk, signedMessageBytes(message), sig); } catch { ok = false; }
+  try { ok = ledger.verifySignature(verifyingKey, signedMessageBytes(message), { tag: spec.tag, value: sig.toLowerCase() }) === true; } catch { ok = false; }
   if (!ok) throw new Error("signature does not verify");
   return true;
 }

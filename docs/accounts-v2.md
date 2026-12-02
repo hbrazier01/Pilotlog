@@ -131,7 +131,7 @@ Library: `@simplewebauthn/server` **14.0.3** (pinned exactly; Node ≥ 20). Only
 
 ## PR-5: Midnight wallets as identities (rework of PR #11)
 Files: `lib/accounts/walletVerify.mjs` (ported from PR #11 `identity.mjs`), `lib/accounts/walletIdentity.mjs`, `lib/accounts/walletRoutes.mjs`.
-Supersedes #11. Ledger pins are unchanged from main: `@midnight-ntwrk/ledger-v8` **8.0.3** and `@midnight-ntwrk/wallet-sdk-address-format` **3.1.0**. Both are now also listed in the root `package.json`, because CI installs from the root.
+Supersedes #11. Ledger pins (root `package.json`, because CI installs from the root): `@midnightntwrk/ledger-v9` **1.0.1** and `@midnightntwrk/wallet-sdk-address-format` **4.0.0** (upgraded from `@midnight-ntwrk/ledger-v8` 8.0.3 / address-format 3.1.0; see [midnight-ledger-v9.md](midnight-ledger-v9.md)). Wallet signatures may use `schnorr_bip340` (default) or `ecdsa_secp256k1_sha256`.
 
 | Route | Auth | Notes |
 |---|---|---|
