@@ -14,6 +14,7 @@
  *   GET  /cockpit/debrief     Post-Flight Debrief (talk or type → reviewed, unsigned logbook entry)
  *   GET  /cockpit/import      Logbook Import (ForeFlight / plain CSV → preview → confirm → unsigned entries); POST /api/cockpit/entries/import[/preview|/undo], GET .../batches
  *   GET  /cockpit/handoff     Club Switch Helper (student transition packet); GET /api/cockpit/handoff = its summary JSON
+ *   GET  /cfi, /cfi/:id       Find-a-CFI preview (mock instructors, share-my-record, request cards); 404 unless PILOTLOG_ENABLE_CFI_PREVIEW=true
  */
 import { renderCockpitPage } from './cockpitView.mjs';
 import {
@@ -69,6 +70,7 @@ import { renderHandoffPage, HANDOFF_HEADERS } from './lib/handoff/handoffPage.mj
 import { renderImportPage, importStylesheet, IMPORT_HEADERS } from './lib/logbook-import/importPage.mjs';
 import { planImport } from './lib/logbook-import/plan.mjs';
 import { readText, previewPayload, IMPORT_PATHS } from './lib/logbook-import/service.mjs';
+import { registerCfiRoutes } from './lib/cfi/routes.mjs';
 
 /** Sample replay starts on the shared sample logbook's most recent flight date (14:15Z), so it sits on the same timeline. */
 export function sampleTrackStartIso(entries = []) {
@@ -76,7 +78,7 @@ export function sampleTrackStartIso(entries = []) {
   return `${last || new Date().toISOString().slice(0, 10)}T14:15:00Z`;
 }
 
-export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null, briefFetch = null }) {
+export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null, briefFetch = null, env = process.env }) {
   const store = createCheckrideStore(dataDir, pg);
   registerFavicon(app); // /favicon.ico + /favicon.svg (cockpit orb)
 
@@ -525,6 +527,9 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
       res.status(500).type('html').send(`<!doctype html><title>Replay error</title><pre>${escapeHtml(String(err.message || err))}</pre>`);
     }
   });
+
+  // Find-a-CFI preview (flag-gated, off by default; not in the nav). Same per-student page context as the cockpit pages.
+  registerCfiRoutes(app, { loadContext, escapeHtml, env });
 
   app.get('/api/cockpit/tracks/sample', (_req, res) => {
     res.json(buildSampleKapaTrack({ startIso: sampleTrackStartIso(demoData().entries) }));
