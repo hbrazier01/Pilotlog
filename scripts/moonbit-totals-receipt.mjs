@@ -27,8 +27,6 @@ export const TOTALS_RECEIPT_SOURCES = [
   'moonbit/rules/jsapi_totals/api_wbtest.mbt',
   'public/js/rules/totals.js',
   'pilotlog-cli/src/lib/rules/mbTotals.mjs',
-  'pilotlog-cli/src/lib/cockpit/entries.mjs',
-  'pilotlog-cli/src/readApi.mjs',
   'test/moonbit-totals.test.mjs',
   'scripts/build-moonbit-totals.sh',
 ];

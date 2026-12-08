@@ -2,7 +2,7 @@
   "schema": "pilotlog-moonbit-receipt/1",
   "subject": "MoonBit rules kernel, slice 1: 90-day day/night takeoff and landing recency",
   "label": "Prototype computation, not an FAA determination.",
-  "recorded_at_utc": "2026-12-08T03:50:30.693Z",
+  "recorded_at_utc": "2026-12-08T04:10:39.256Z",
   "toolchain": {
     "moon": [
       "moon 0.1.20261126 (ccd306a 2026-11-26)",
@@ -203,14 +203,9 @@
       "bytes": 2549
     },
     {
-      "path": "pilotlog-cli/src/lib/readiness.mjs",
-      "sha256": "fdd2949a91bd88d4859035315e8759a85f157b136b38d99a3319b4e58bb941da",
-      "bytes": 29725
-    },
-    {
       "path": "test/moonbit-currency.test.mjs",
-      "sha256": "fc45d3daf5403e2fa6bb51c83cd448beb8b4202b6b011be2a807a1ce6e9aa0c0",
-      "bytes": 16161
+      "sha256": "24cc64ec4fbb99f48a651e26a04732b1fe5dc9f41dfc3a36ba52ff71ec950a3b",
+      "bytes": 16569
     },
     {
       "path": "scripts/build-moonbit-rules.sh",

@@ -248,6 +248,11 @@ test('no FAA-compliance claims; strict-CSP-safe artifact', () => {
   assert.ok(!/\beval\s*\(|new Function|WebAssembly/.test(art), 'plain JS, nothing evaluated at runtime');
 });
 
+test('production hooks stay flag-gated shadow calls (hot production files are not content-hashed in the receipt)', () => {
+  const src = fs.readFileSync('pilotlog-cli/src/lib/readiness.mjs', 'utf8');
+  assert.match(src, /if \(mbKernelEnabled\(\)\) \{\s*shadowCompareCurrency\(entries, asOf, \{ passenger: computePassengerCurrencyDomain, night: computeNightCurrencyDomain \}\)\.catch\(\(\) => \{\}\);/);
+});
+
 test('rules receipt is hash-bound to the committed sources and artifact', () => {
   const rec = JSON.parse(fs.readFileSync('docs/moonbit-rules-receipt.json', 'utf8'));
   assert.equal(rec.schema, 'pilotlog-moonbit-receipt/1');

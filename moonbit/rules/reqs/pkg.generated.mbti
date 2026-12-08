@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/rules/reqs"
+
+// Values
+pub fn checked_chunk(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn first_long_solo_xc(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], Int32, Int32, Int32) -> Int32
+
+pub fn first_night_xc(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], Int32) -> Int32
+
+pub fn lemma_inc_le_col(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_inc_le_col2(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_req_monotone(Int32, Int32, Int32, Int32, Int32) -> Unit
+
+pub fn prefix64(FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn prefix_dxc(FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn prefix_gate1(FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn prefix_gate2(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn prefix_instr(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn prefix_ndual(FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn prefix_sxc(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn req_deficit(Int32, Int32) -> Int32
+
+pub fn req_met(Int32, Int32) -> Bool
+
+pub fn req_pct(Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

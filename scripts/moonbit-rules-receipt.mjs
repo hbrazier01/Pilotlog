@@ -27,7 +27,6 @@ export const RULES_RECEIPT_SOURCES = [
   'moonbit/rules/jsapi/api_wbtest.mbt',
   'public/js/rules/currency.js',
   'pilotlog-cli/src/lib/rules/mbKernel.mjs',
-  'pilotlog-cli/src/lib/readiness.mjs',
   'test/moonbit-currency.test.mjs',
   'scripts/build-moonbit-rules.sh',
 ];
