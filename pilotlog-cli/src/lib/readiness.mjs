@@ -478,16 +478,16 @@ export function computeRequiredHoursDomain(entries, asOf) {
 }
 
 export function computeSoloReadinessDomain(entries, asOf) {
-  const total = entries.reduce((s, e) => s + Number(e.totalTime || 0), 0);
+  const totalTenths = sumTenths(entries, "totalTime");   // tenths
   const landings = entries.reduce((s, e) => s + Number(e.dayLandings || 0), 0);
 
-  if (total >= 15 && landings >= 10) {
+  if (totalTenths >= 150 && landings >= 10) {
     return { status: "current", problem: null, nextAction: null, flightPlan: null, effort: null, priority: null };
   }
-  const needsHours = total < 15;
+  const needsHours = totalTenths < 150;
   const needsLandings = landings < 10;
   const msg = [
-    needsHours ? `${(15 - total).toFixed(1)}h more flight time` : null,
+    needsHours ? `${tenthsText(150 - totalTenths)}h more flight time` : null,
     needsLandings ? `${10 - landings} more landings` : null
   ].filter(Boolean).join(', ');
   return {
@@ -545,16 +545,14 @@ export function computeIfrProgressDomain(entries, asOf) {
   const recent = entries.filter(e => { const d = new Date(e.date); return d >= cutoff6mo && d <= asOfDate; });
 
   const approaches = recent.reduce((s, e) => s + Number(e.approaches || 0), 0);
-  const simTime = entries.reduce((s, e) => s + Number(e.simulatedInstrument || 0), 0);
-  const actualTime = entries.reduce((s, e) => s + Number(e.actualInstrument || 0), 0);
-  const total = simTime + actualTime;
+  const totalTenths = sumTenths(entries, "simulatedInstrument") + sumTenths(entries, "actualInstrument");   // tenths
 
-  if (approaches >= 4 && total >= 15) {
+  if (approaches >= 4 && totalTenths >= 150) {
     return { status: "current", problem: null, nextAction: null, flightPlan: null, effort: null, priority: null };
   }
   const needs = [];
   if (approaches < 4) needs.push(`${4 - approaches} more approaches (last 6mo)`);
-  if (total < 15) needs.push(`${(15 - total).toFixed(1)}h instrument time`);
+  if (totalTenths < 150) needs.push(`${tenthsText(150 - totalTenths)}h instrument time`);
   return {
     status: "needs_attention",
     problem: `IFR training in progress. Need: ${needs.join(', ')}.`,
@@ -617,19 +615,19 @@ export function buildReadinessSummary(domains) {
  * Domains are filtered to only those visible for the pilot's phase.
  */
 export function computeReadiness(profile, entries, aircraft, maintenance, asOf) {
-  const totalTime = entries.reduce((s, e) => s + Number(e.totalTime || 0), 0);
+  const totalTenths = sumTenths(entries, "totalTime");   // tenths
 
   // Safe default: never infer an advanced phase from missing/incomplete data
   let phaseKey = profile?.pilotPhase || "student_ppl";
 
   // Guard: pilot with < 40 hours cannot be instrument-rated or commercial
-  if (totalTime < 40 && !["student_ppl"].includes(phaseKey)) {
+  if (totalTenths < 400 && !["student_ppl"].includes(phaseKey)) {
     phaseKey = "student_ppl";
   }
 
   const phaseConfig = PILOT_PHASES[phaseKey] || PILOT_PHASES["student_ppl"];
 
-  console.log({ pilotPhase: phaseKey, totalTime });
+  console.log({ pilotPhase: phaseKey, totalTime: totalTenths / 10 });
 
   const allDomains = {
     passengerCurrency:       computePassengerCurrencyDomain(entries, asOf),

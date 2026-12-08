@@ -335,13 +335,13 @@ domain or a gate and never raises a deficit.
 
 **Differential.** 3,000 cases on a half-hour grid: 0 mismatches against `readiness.mjs` (phase, domain list,
 statuses and priorities, the three student domain objects field by field, the summary sentence). On the tenths
-grid, the only mismatches are where the panel sums hours as floats (below).
+grid, the kernel and `readiness.mjs` now agree exactly too (since the follow-up to #55).
 
-**Found in the existing JS (not fixed here; same class as #53 / #55).** `computeSoloReadinessDomain` and the
-phase guard in `computeReadiness` sum `totalTime` as floats: 0.1 + 13.2 + 1.7 h (15.0 h) reads as 14.999...,
-so the pre-solo domain says "Need: 0.0h more flight time"; 2.3 + 29.9 + 7.8 h (40.0 h) reads as under 40, so a
-commercial / CFI profile is shown the student phase. `computeIfrProgressDomain` also sums instrument time as
-floats (a pass-through domain here). `computeRequiredHoursDomain` computes an unused `night` value with an
+**Found in the existing JS (same class as #53 / #55; fixed in the follow-up to #55).** `computeSoloReadinessDomain` and the
+phase guard in `computeReadiness` summed `totalTime` as floats: 0.1 + 13.2 + 1.7 h (15.0 h) read as 14.999...,
+so the pre-solo domain said "Need: 0.0h more flight time"; 2.3 + 29.9 + 7.8 h (40.0 h) read as under 40, so a
+commercial / CFI profile was shown the student phase. `computeIfrProgressDomain` also summed instrument time as
+floats (a pass-through domain here). All three now round each entry to whole tenths and sum integers. `computeRequiredHoursDomain` computes an unused `night` value with an
 operator-precedence slip (dead code, no effect on output).
 
 **Not done.** No response is switched to the kernel; the milestones feed is not built. IFR, pilot readiness
