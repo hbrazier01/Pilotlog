@@ -1,0 +1,102 @@
+///|
+/// Prototype computation, not an FAA determination. Logic specs for the ACS progress kernel
+/// (FAA-S-ACS-6C task table as data, held in JS). A task mark is 0 not started, 1 introduced,
+/// 2 proficient. The table is a partition of the first nt tasks into areas: starts[0] = 0,
+/// strictly increasing, starts[na] = nt. Capacity: 64 tasks, 16 areas.
+
+///|
+predicate marks_ok(a : FixedArray[Int]) {
+  a.length() == 64 && (∀ i : Int, i >= 0 && i < 64 → 0 <= a[i] && a[i] <= 2)
+}
+
+///|
+/// Area boundaries: na areas, area i is tasks starts[i] .. starts[i + 1] - 1, never empty.
+predicate starts_ok(s : FixedArray[Int], na : Int) {
+  s.length() == 17 &&
+  1 <= na &&
+  na <= 16 &&
+  s[0] == 0 &&
+  1 <= s[na] &&
+  s[na] <= 64 &&
+  (∀ i : Int, i >= 0 && i < na → s[i] < s[i + 1]) &&
+  (∀ i : Int, i >= 0 && i <= na → 0 <= s[i] && s[i] <= 64)
+}
+
+///|
+predicate is_ind(r : Int, m : Int, v : Int) {
+  (m == v && r == 1) || (m != v && r == 0)
+}
+
+///|
+/// p counts the tasks marked v: p[0] = 0, p[i + 1] = p[i] + (1 if a[i] == v else 0).
+predicate is_prefix_ind(a : FixedArray[Int], p : FixedArray[Int], v : Int) {
+  a.length() == 64 &&
+  p.length() == 65 &&
+  p[0] == 0 &&
+  (∀ i : Int, i >= 0 && i < 64 → is_ind(p[i + 1] - p[i], a[i], v))
+}
+
+///|
+/// flag is 1 exactly when every task of the area lo .. hi - 1 is proficient, else 0.
+predicate is_complete(a : FixedArray[Int], lo : Int, hi : Int, flag : Int) {
+  (flag == 1 && (∀ j : Int, lo <= j && j < hi → a[j] == 2)) ||
+  (flag == 0 && (∃ j : Int, lo <= j && j < hi && a[j] != 2))
+}
+
+///|
+/// Percent of c out of t, rounded to the nearest whole percent (halves up), 100 once c == t.
+predicate is_pct(res : Int, t : Int, c : Int) {
+  t > 0 &&
+  (
+    (c >= t && res == 100) ||
+    (c < t && 2 * t * res <= 200 * c + t && 200 * c + t < 2 * t * (res + 1))
+  )
+}
+
+///|
+/// Disclosure mask: out[i] is vals[i] where the student ticked it (sel[i] == 1), else 0.
+predicate is_mask(r : Int, v : Int, s : Int) {
+  (s == 1 && r == v) || (s == 0 && r == 0)
+}
+
+///|
+/// One area's figures in the result of checked_acs, column-major: proficient at 6 + i,
+/// introduced at 22 + i, tasks at 38 + i, complete (1 / 0) at 54 + i, percent proficient at 70 + i.
+predicate figs_ok(
+  c2 : Int,
+  c1 : Int,
+  sz : Int,
+  comp : Int,
+  pct : Int,
+  a : FixedArray[Int],
+  lo : Int,
+  hi : Int,
+) {
+  sz == hi - lo &&
+  0 <= c2 &&
+  0 <= c1 &&
+  c2 + c1 <= sz &&
+  is_complete(a, lo, hi, comp) &&
+  (comp == 1 → c2 == sz) &&
+  (c2 == sz → comp == 1) &&
+  is_pct(pct, sz, c2)
+}
+
+///|
+predicate slot_ok(
+  o : FixedArray[Int],
+  a : FixedArray[Int],
+  s : FixedArray[Int],
+  i : Int,
+) {
+  figs_ok(o[6 + i], o[22 + i], o[38 + i], o[54 + i], o[70 + i], a, s[i], s[i + 1])
+}
+
+///|
+predicate slot_zero(o : FixedArray[Int], i : Int) {
+  o[6 + i] == 0 &&
+  o[22 + i] == 0 &&
+  o[38 + i] == 0 &&
+  o[54 + i] == 0 &&
+  o[70 + i] == 0
+}
