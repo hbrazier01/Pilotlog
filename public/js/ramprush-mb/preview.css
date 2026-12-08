@@ -1,0 +1,5 @@
+/* Ramp Rush MoonBit preview — extra styles only (the game reuses /js/ramprush/ramprush.css). Strict CSP: external. */
+.rr-preview{display:flex;flex-wrap:wrap;gap:.35rem 1rem;align-items:center;margin:0 0 .75rem;padding:.55rem .9rem;border:1px dashed rgba(251,191,36,.7);border-radius:12px;background:rgba(59,42,5,.55);color:#fde68a;font:600 13px/1.4 ui-monospace,Menlo,monospace}
+.rr-preview b{color:#fbbf24;letter-spacing:.08em}
+.rr-preview a{color:#d7ff3a}
+.rr-preview .dim{color:rgba(253,230,138,.75)}

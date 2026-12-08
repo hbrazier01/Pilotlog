@@ -1,0 +1,2 @@
+// Pure-integer rules kernel. Zero imports so `moon prove` sees plain integer arithmetic (Z3, no axioms).
+proof_enabled = true

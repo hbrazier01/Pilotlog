@@ -1,0 +1,94 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/ramprush_mb/src/render"
+
+import {
+  "pilotlog/ramprush_mb/src/model",
+}
+
+// Values
+pub fn aircraft_pose(@model.State, @model.Aircraft) -> Pose
+
+pub fn[C : Canvas] draw(C, @model.State, Int32?, Array[Pos], Flash?) -> Unit
+
+pub fn equipment_targets(@model.State) -> Array[Pos]
+
+pub let h : Double
+
+pub fn hit_test(@model.State, Double, Double) -> Hit
+
+pub let homes : Array[Pos]
+
+pub let px_per_ft : Double
+
+pub fn queue_pos(Int32) -> Pos
+
+pub fn spot_rect(String) -> Rect?
+
+pub let w : Double
+
+// Errors
+
+// Types and methods
+pub(all) struct Flash {
+  spot : String
+  until : Double
+  bad : Bool
+}
+
+pub struct Hit {
+  kind : Int32
+  id : Int32
+  spot : String
+}
+
+pub(all) struct Pos {
+  mut x : Double
+  mut y : Double
+}
+
+pub struct Pose {
+  x : Double
+  y : Double
+  rot : Double
+  scale : Double
+}
+
+pub struct Rect {
+  x : Double
+  y : Double
+  w : Double
+  h : Double
+  cx : Double
+  cy : Double
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait Canvas {
+  fn save(Self) -> Unit
+  fn restore(Self) -> Unit
+  fn translate(Self, Double, Double) -> Unit
+  fn rotate(Self, Double) -> Unit
+  fn set_fill(Self, String) -> Unit
+  fn set_stroke(Self, String) -> Unit
+  fn set_line_width(Self, Double) -> Unit
+  fn set_dash(Self, Double, Double) -> Unit
+  fn set_font(Self, String) -> Unit
+  fn set_baseline(Self, String) -> Unit
+  fn set_align(Self, String) -> Unit
+  fn begin_path(Self) -> Unit
+  fn close_path(Self) -> Unit
+  fn move_to(Self, Double, Double) -> Unit
+  fn line_to(Self, Double, Double) -> Unit
+  fn rect(Self, Double, Double, Double, Double) -> Unit
+  fn fill_rect(Self, Double, Double, Double, Double) -> Unit
+  fn stroke_rect(Self, Double, Double, Double, Double) -> Unit
+  fn ellipse(Self, Double, Double, Double, Double, Double, Double, Double) -> Unit
+  fn arc_to(Self, Double, Double, Double, Double, Double) -> Unit
+  fn quadratic_curve_to(Self, Double, Double, Double, Double) -> Unit
+  fn fill(Self) -> Unit
+  fn stroke(Self) -> Unit
+  fn fill_text(Self, String, Double, Double) -> Unit
+  fn measure_text(Self, String) -> Double
+}

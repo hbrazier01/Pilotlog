@@ -1,0 +1,288 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/ramprush_mb/src/model"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn active_aircraft(State) -> Array[Aircraft]
+
+pub fn aircraft_by_id(State, Int32) -> Aircraft?
+
+pub fn autoplay_action(State) -> AutoAction?
+
+pub let avgas : String
+
+pub fn by_slot(Array[Aircraft]) -> Array[Aircraft]
+
+pub let callsigns : Array[String]
+
+pub fn chock(State, Int32) -> ActResult
+
+pub fn combo_multiplier(Int32) -> Double
+
+pub fn compatible_spots(State, Aircraft) -> Array[String]
+
+pub fn create_shift(UInt32, String, Double) -> State
+
+pub fn fuel(State, Int32, String) -> ActResult
+
+pub fn gpu(State, Int32) -> ActResult
+
+pub let jeta : String
+
+pub fn js_round(Double) -> Double
+
+pub fn marshal(State, Int32, String) -> ActResult
+
+pub fn neighbours(String) -> Array[Spot]
+
+pub fn next_random(State) -> Double
+
+pub fn next_step(Aircraft) -> String
+
+pub fn occupant(State, String) -> Aircraft?
+
+pub let pts_catch_bonus : Int32
+
+pub let pts_clearance : Int32
+
+pub let pts_gpu_incident : Int32
+
+pub let pts_misfuel : Int32
+
+pub let pts_missed_slot : Int32
+
+pub let pts_quick_turn_mult : Double
+
+pub let pts_time_bonus_per_sec : Double
+
+pub let pts_wrong_spot : Int32
+
+pub let queue_limit : Int32
+
+pub fn queued_aircraft(State) -> Array[Aircraft]
+
+pub fn rank_for(Int32, Int32, Bool) -> Int32
+
+pub let rank_keys : Array[String]
+
+pub let rank_labels : Array[String]
+
+pub fn readiness(Aircraft) -> Array[String]
+
+pub fn release(State, Int32) -> ActResult
+
+pub fn shift_seconds(String) -> Double
+
+pub fn spawn_aircraft(State, Int32, Int32, Int32) -> Aircraft
+
+pub fn spot_by_id(String) -> Spot?
+
+pub fn spot_check(State, Aircraft, String) -> ActResult
+
+pub let spots : Array[Spot]
+
+pub fn step(State, Double) -> Unit
+
+pub fn summary(State) -> Summary
+
+pub let time_chocks : Double
+
+pub let time_gpu_connect : Double
+
+pub let time_gpu_disconnect : Double
+
+pub let time_taxi_in : Double
+
+pub let time_taxi_out : Double
+
+pub let time_tow : Double
+
+pub fn type_index(String) -> Int32
+
+pub let types : Array[AircraftType]
+
+pub fn wave_at(Double, Double) -> Wave
+
+pub let waves : Array[Wave]
+
+// Errors
+
+// Types and methods
+pub(all) struct ActResult {
+  ok : Bool
+  code : String
+  msg : String
+  strike : Bool
+  caught : Bool
+}
+pub fn ActResult::json(Self) -> @json.Json
+
+pub struct Aircraft {
+  id : Int32
+  callsign : String
+  ty : Int32
+  span : Int32
+  len : Int32
+  fuel : String
+  ticket : String
+  needs_gpu : Bool
+  needs_tow : Bool
+  quick : Bool
+  arrived_at : Double
+  slot_at : Double
+  slot_secs : Int32
+  mut phase : Phase
+  mut spot : String?
+  mut busy_until : Double
+  mut chocked : Bool
+  mut fueled : Bool
+  mut fueling : Bool
+  mut gpu_on : Bool
+  mut gpu_done : Bool
+  mut towed : Bool
+  mut late : Bool
+  mut clean : Bool
+  mut gone : Bool
+  mut outcome : String?
+  mut points : Int32?
+}
+pub fn Aircraft::json(Self) -> @json.Json
+pub fn Aircraft::label(Self) -> String
+
+pub struct AircraftType {
+  key : String
+  label : String
+  span : Int32
+  len : Int32
+  fuel : String
+  gpu : Bool
+  tow : Bool
+  slot : Int32
+  quick_slot : Int32
+  fuel_secs : Int32
+  points : Int32
+  turbine : Bool
+}
+
+pub struct AutoAction {
+  kind : String
+  id : Int32
+  result : ActResult
+}
+
+pub struct Event {
+  t : Double
+  kind : String
+  msg : String
+  code : String?
+  id : Int32?
+  pts : Int32?
+}
+pub fn Event::json(Self) -> @json.Json
+
+#derive(Eq)
+pub(all) enum Phase {
+  Queued
+  TaxiIn
+  Parked
+  Tow
+  TaxiOut
+}
+pub fn Phase::name(Self) -> String
+
+pub struct Spot {
+  id : String
+  jet : Bool
+  max_span : Int32
+  index : Int32
+  pitch : Int32
+}
+
+pub struct State {
+  seed : UInt32
+  mut rng : UInt32
+  mut t : Double
+  duration : Double
+  mut next_id : Int32
+  mut next_spawn_at : Double
+  mut call_idx : Int32
+  aircraft : Array[Aircraft]
+  avgas_truck : Truck
+  jet_truck : Truck
+  mut gpu_with : Int32?
+  tug : Truck
+  mut score : Int32
+  mut combo : Int32
+  mut best_combo : Int32
+  mut strikes : Int32
+  mut done : Bool
+  mut end_reason : String?
+  mut major_incident : String?
+  stats : Stats
+  events : Array[Event]
+}
+pub fn State::json(Self) -> @json.Json
+pub fn State::truck(Self, String) -> Truck
+
+pub struct Stats {
+  mut arrived : Int32
+  mut on_time : Int32
+  mut late : Int32
+  mut missed_slots : Int32
+  mut diverted : Int32
+  mut misfuel_stops : Int32
+  mut clearance_stops : Int32
+  mut wrong_spot : Int32
+  mut catches : Int32
+  mut served : Int32
+  mut clean_turns : Int32
+}
+
+pub struct Summary {
+  score : Int32
+  rank : String
+  rank_key : String
+  end_reason : String?
+  seconds : Int32
+  on_time : Int32
+  late : Int32
+  missed_slots : Int32
+  diverted : Int32
+  served : Int32
+  clean_turns : Int32
+  arrived : Int32
+  left_on_ramp : Int32
+  strikes : Int32
+  misfuel_stops : Int32
+  clearance_stops : Int32
+  wrong_spot : Int32
+  catches : Int32
+  best_combo : Int32
+  major_incident : String?
+  safety_clean : Bool
+}
+pub fn Summary::json(Self) -> @json.Json
+
+pub struct Truck {
+  mut busy_with : Int32?
+  mut until : Double
+}
+
+pub struct Wave {
+  key : String
+  label : String
+  from : Double
+  to : Double
+  gap_lo : Double
+  gap_hi : Double
+  quick : Double
+  bad_ticket : Double
+  weights : Array[Int32]
+}
+
+// Type aliases
+
+// Traits

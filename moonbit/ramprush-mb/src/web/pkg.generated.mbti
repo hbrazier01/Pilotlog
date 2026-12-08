@@ -1,0 +1,64 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/ramprush_mb/src/web"
+
+import {
+  "pilotlog/ramprush_mb/src/render",
+}
+
+// Values
+pub fn act(String, Int32, String) -> String
+
+pub fn attach(JsCtx) -> Unit
+
+pub fn build_info() -> String
+
+pub fn cycle(Int32) -> Unit
+
+pub fn draw_now(JsCtx) -> Unit
+
+pub fn fast_forward(Double) -> Unit
+
+pub fn frame(Double, Double, Double) -> Int32
+
+pub fn hud() -> String
+
+pub fn key(String, Bool) -> Int32
+
+pub fn next_step(Int32) -> String
+
+pub fn occupied(String) -> Bool
+
+pub fn pointer(Double, Double) -> Unit
+
+pub fn select(Int32) -> Unit
+
+pub fn selected_id() -> Int32
+
+pub fn set_paused(Bool) -> Bool
+
+pub fn set_speed(Int32) -> Int32
+
+pub fn spawn(String, Int32, Int32) -> Int32
+
+pub fn spot_ok(Int32, String) -> Bool
+
+pub fn start(Bool, String, Double) -> Unit
+
+pub fn state_json() -> String
+
+pub fn summary_json() -> String
+
+pub fn take_toast() -> String
+
+pub fn view_json() -> String
+
+// Errors
+
+// Types and methods
+#external
+pub type JsCtx
+pub impl @render.Canvas for JsCtx
+
+// Type aliases
+
+// Traits
