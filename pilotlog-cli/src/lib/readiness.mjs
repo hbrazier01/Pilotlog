@@ -8,6 +8,8 @@
  * Entry point: computeReadiness(profile, entries, aircraft, maintenance, asOf)
  */
 
+import { mbKernelEnabled, shadowCompareCurrency } from "./rules/mbKernel.mjs";
+
 // ─── Pilot Phase Config ───────────────────────────────────────────────────────
 
 export const PILOT_PHASES = {
@@ -624,6 +626,12 @@ export function computeReadiness(profile, entries, aircraft, maintenance, asOf) 
     soloReadiness:           computeSoloReadinessDomain(entries, asOf),
     instructorRequiredItems: computeInstructorRequiredItemsDomain(profile, asOf),
   };
+
+  // MoonBit rules kernel shadow compare (PILOTLOG_ENABLE_MB_KERNEL=true; off by default).
+  // Never changes the result below; mismatches are logged outside production only.
+  if (mbKernelEnabled()) {
+    shadowCompareCurrency(entries, asOf, { passenger: computePassengerCurrencyDomain, night: computeNightCurrencyDomain }).catch(() => {});
+  }
 
   const domains = {};
   for (const key of phaseConfig.domains) {

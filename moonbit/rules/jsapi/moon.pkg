@@ -1,0 +1,9 @@
+import {
+  "pilotlog/rules/currency" @c,
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)
