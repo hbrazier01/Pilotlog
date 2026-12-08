@@ -9,6 +9,7 @@
  */
 
 import { mbKernelEnabled, shadowCompareCurrency } from "./rules/mbKernel.mjs";
+import { shadowCompareReadiness } from "./rules/mbReadiness.mjs";
 
 // ─── Pilot Phase Config ───────────────────────────────────────────────────────
 
@@ -648,6 +649,7 @@ export function computeReadiness(profile, entries, aircraft, maintenance, asOf) 
   // Never changes the result below; mismatches are logged outside production only.
   if (mbKernelEnabled()) {
     shadowCompareCurrency(entries, asOf, { passenger: computePassengerCurrencyDomain, night: computeNightCurrencyDomain }).catch(() => {});
+    shadowCompareReadiness(profile, entries, asOf, { phaseKey, allDomains, summarize: buildReadinessSummary, phases: PILOT_PHASES }).catch(() => {});
   }
 
   const domains = {};

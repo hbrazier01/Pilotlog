@@ -237,7 +237,7 @@ compare (`pilotlog-cli/src/lib/rules/mbRequirements.mjs`) no longer has a tolera
 case, for exact-half percents, or off-grid slack: it compares actual, met, deficit and percent of every
 requirement, metCount and allMet exactly. Regression tests: `test/requirements-tenths.test.mjs`.
 
-## Slice 4: ACS progress for the decentralized-school student record (this PR)
+## Slice 4: ACS progress for the decentralized-school student record (shipped, PR #52)
 
 How far a student is through the FAA-S-ACS-6C (Private Pilot, Airplane) task list, from the marks a
 student or instructor recorded (not started, introduced, proficient): counts, whole percent, progress per
@@ -299,16 +299,85 @@ const s = acsSummary(studentMarks);                         // s.counts, s.profi
 `/cfi/me` (pipeline) and the future co-owner partnership view read the same `fields.acs` of the shared student
 record; neither needs to recompute anything. Keep `acsFieldJs` as the shadow until the flag flips.
 
-## Status after four slices
+## Slice 5: checkride readiness, composing the kernels (this PR)
+
+The readiness panel (`pilotlog-cli/src/lib/readiness.mjs`, `/assistant/readiness`) recomputed from the earlier
+kernels: the currency kernel's passenger / night status (slice 1), the totals kernel's tenths and day landings
+(slice 2), the 61.109(a) kernel's requirements met (slice 3) and the ACS kernel's proficient tasks (slice 4)
+feed a fifth, proven composition kernel. It produces the phase guard, the three student training domains
+(training progress against 40 h, the dual / solo / cross-country categories, the pre-solo figures), every
+domain's status and priority, the summary's count and pick, and a checkride gate summary (minimums met, ACS
+tasks proficient, training domains current, ready when all three). It is arithmetic over what was logged and
+marked; it does not say anyone may solo, carry passengers or take a practical test.
+
+| | |
+|---|---|
+| Kernel | `moonbit/rules/ready` (proven), `moonbit/rules/jsapi_ready` (glue) |
+| Artifact | `public/js/rules/readiness-kernel.mbt.js` (15.4 KB raw, 2.4 KB gzipped) |
+| Phase table (data) | `PHASES` / `PHASE_TABLE` in `public/js/rules/readiness.js`, checked by tests against the production `PILOT_PHASES` |
+| JS API | `public/js/rules/readiness.js`: `readinessFigures({ entries, asOf, phase, external, acsMarks, testDate })`, `studentDomainObject(key, fig)`, `summaryText(fig, domains)` |
+| Oracle | `readiness.mjs` (`computeReadiness`, the domain functions, `buildReadinessSummary`); `evaluate61109a` and `buildAcsChecklist` for the gates' inputs. The gate summary has no production JS, so tests use an independent naive reference |
+| Flag | same `PILOTLOG_ENABLE_MB_KERNEL`; shadow compare in `pilotlog-cli/src/lib/rules/mbReadiness.mjs`, one call inside `computeReadiness`'s existing flag check |
+| Rebuild | `./scripts/build-moonbit-readiness.sh` |
+| Receipt | [moonbit-readiness-receipt.md](moonbit-readiness-receipt.md) |
+| Tests | `test/moonbit-readiness.test.mjs` |
+
+**Proven (any phase table of six rows with 1..5 domains, any inputs in range).** Phase guard; each student
+domain's status exactly by its thresholds, exact deficits and percent, the first short category; each
+domain's priority (currency: needs attention important, lapsed critical; training: important); pass-through
+domains unchanged; the summary pick is a candidate with the smallest priority code and the first such in phase
+order (what the panel's stable sort puts first), -1 exactly when nothing needs attention, and the count is the
+running count of candidates; the gates and ready exactly as defined. Logging more never lowers a training
+domain or a gate and never raises a deficit.
+
+**Tested, not proven.** The adapter (composition, field names, the rebuilt wording); the phase table against
+`PILOT_PHASES`; percent monotonicity (nonlinear for Z3).
+
+**Differential.** 3,000 cases on a half-hour grid: 0 mismatches against `readiness.mjs` (phase, domain list,
+statuses and priorities, the three student domain objects field by field, the summary sentence). On the tenths
+grid, the only mismatches are where the panel sums hours as floats (below).
+
+**Found in the existing JS (not fixed here; same class as #53 / #55).** `computeSoloReadinessDomain` and the
+phase guard in `computeReadiness` sum `totalTime` as floats: 0.1 + 13.2 + 1.7 h (15.0 h) reads as 14.999...,
+so the pre-solo domain says "Need: 0.0h more flight time"; 2.3 + 29.9 + 7.8 h (40.0 h) reads as under 40, so a
+commercial / CFI profile is shown the student phase. `computeIfrProgressDomain` also sums instrument time as
+floats (a pass-through domain here). `computeRequiredHoursDomain` computes an unused `night` value with an
+operator-precedence slip (dead code, no effect on output).
+
+**Not done.** No response is switched to the kernel; the milestones feed is not built. IFR, pilot readiness
+(flight review, medical), aircraft readiness and instructor items are passed through, not computed (slice 6 adds
+the calendar-month dates).
+
+### Toolchain finding: WhyML parenthesis drop (audit added)
+
+`moon prove` (moon 0.1.20261126) emits a MoonBit spec `A && (B || C)` as `A /\ B \/ C`, which Why3 reads as
+`(A /\ B) \/ C`; likewise an implication as the right operand of `&&` (`A && (B → C)` becomes `(A /\ B) -> C`).
+The proof then holds for a different, usually weaker, statement than the source reads. Slice 5 writes every
+disjunction as its own predicate, and `scripts/moonbit-mlw-audit.mjs` checks the emitted WhyML (0 findings,
+recorded in the receipt). Run over slices 1-4 it finds:
+
+| Slice | Where | Effect |
+|---|---|---|
+| 1 currency | `is_third_age` | the `p.length() == 92` conjunct binds only to the first case; harmless (the length is a precondition) |
+| 1 currency | `currency_status` precondition | the precondition is weaker than written; harmless (proving under a weaker assumption is a stronger result) |
+| 3 requirements | `is_pct` | `required > 0` binds only to the first case; harmless (`required > 0` is a precondition wherever it is used) |
+| 4 ACS | `is_pct` | as above; harmless |
+| 4 ACS | `figs_ok` (used by `slot_ok` in `area_slot` / `checked_acs`) | **the per-area statement is weaker than written**: as emitted it is an implication chain ending in the percent, so "counts within the area" and "complete exactly when proficient == tasks" are not proven per slot by `checked_acs`. `area_complete` and `ratio_pct` themselves are unaffected (top-level predicates), and the per-area figures are covered exhaustively by tests (all 2,048 area-complete subsets and the percent sweep). Fix: split `figs_ok` into predicates and re-prove; not done here, it changes a shipped slice |
+
+Totals (slice 2) has no finding. No runtime behavior is affected in any slice; the receipts for slices 1-4
+state some properties more strongly than the emitted proofs establish, as listed.
+
+## Status after five slices
 
 | Slice | Proven (`moon prove`, math-int prelude) | Tested, not proven | Not covered | Artifact |
 |---|---|---|---|---|
 | 1 Currency (61.57-style, 90 days) | 14 functions: window sums, third-landing search, current / days left / expiry, status, monotone | date conversion, window bucketing, logbooks of any length | category / class / type, night definition, simulator credit, time zones | 2.6 KB / 0.8 KB gz |
 | 2 Totals (tenths of an hour) | 8 functions: 64-entry chunk sums, entry rules carry into totals | rounding to tenths, chunk fold, order independence | which entries count, other totals code | 7.7 KB / 1.3 KB gz |
 | 3 Requirements (61.109(a)-style) | 16 functions: qualifying amounts, night XC and long solo XC searches (first-index), met / deficit / percent, met and deficit monotone | which flights count, 2-calendar-month prep window, chunk combining, percent monotone | route geometry, endorsements, other certificates; two oracle differences (float-sum `met`, exact-half percent) | 13.4 KB / 1.9 KB gz |
-| 4 ACS progress | 11 functions: counts, area completion, exact percent, monotone marks, disclosure mask | task table vs the published list, marks to 0 / 1 / 2, percent monotone, `pickShared` | task-level flown-to-standard judgment, ACS elements below the task, other certificates; milestones feed | 9.0 KB / 1.5 KB gz |
+| 4 ACS progress | 11 functions: counts, area completion, exact percent, monotone marks, disclosure mask (per-slot `figs_ok` weaker as emitted, see the toolchain finding) | task table vs the published list, marks to 0 / 1 / 2, percent monotone, `pickShared` | task-level flown-to-standard judgment, ACS elements below the task, other certificates; milestones feed | 9.0 KB / 1.5 KB gz |
+| 5 Checkride readiness | 24 functions: phase guard, training / required / pre-solo domains, priorities, summary pick and count, gates, monotone | adapter composition and wording, phase table vs `PILOT_PHASES`, percent monotone | IFR / pilot / aircraft / instructor domains (pass-through), the panel's exact-time currency window; no response switched | 15.4 KB / 2.4 KB gz |
 
-Common to all four: compiled JS only (no Wasm, no CSP change), off-by-default flag with a shadow compare that
+Common to all five: compiled JS only (no Wasm, no CSP change), off-by-default flag with a shadow compare that
 never changes a response, JS stays the oracle, hash-bound receipts that do not pin production files, a
 mutation check, and the label "prototype computation, not an FAA determination". Under the machine-integer
 prelude some goals time out in every slice (quantified loop invariants); each receipt lists them, and every
