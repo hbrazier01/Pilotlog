@@ -9,6 +9,8 @@
  */
 import { summarizeHours, localDate, isSimEntry } from '../handoff/summary.mjs';
 import { computeCheckride, mergeFlightDetails } from '../checkride/index.mjs';
+import { acsFieldJs } from './acsProgress.mjs';
+import { mbKernelEnabled, shadowCompareAcs } from '../rules/mbAcs.mjs';
 
 const DAY_MS = 86400000;
 const n = (v) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? x : 0; };
@@ -36,9 +38,11 @@ function milestoneText(r) {
 
 /**
  * buildRecordSummary({ entries, flightDetails, store, asOf, sample, timeZone })
- * → { sample, asOf, fields: { total, dual, solo, xc, night, currency90, milestones, lastFlight, provenance } }
+ * → { sample, asOf, fields: { total, dual, solo, xc, night, currency90, milestones, lastFlight, provenance, acs } }
+ * acsMarks: stored ACS marks ({ 'PA.V.A': { status } }, the checkride store's shape). The `acs` field holds aggregates only
+ * (counts, percent, per-area progress): never task ids, task marks or timestamps. MoonBit ACS kernel: shadow compare only.
  */
-export function buildRecordSummary({ entries = [], flightDetails = {}, store = null, asOf = new Date(), sample = false, timeZone = '' } = {}) {
+export function buildRecordSummary({ entries = [], flightDetails = {}, store = null, asOf = new Date(), sample = false, timeZone = '', acsMarks = null } = {}) {
   const merged = mergeFlightDetails(Array.isArray(entries) ? entries : [], flightDetails || {});
   const hours = summarizeHours(merged);
   const a = hours.aircraft;
@@ -70,5 +74,9 @@ export function buildRecordSummary({ entries = [], flightDetails = {}, store = n
         + hours.verification.cfi_signed + ' marked CFI-signed',
     },
   };
+  const acs = acsFieldJs(acsMarks);
+  // MoonBit ACS kernel shadow compare (PILOTLOG_ENABLE_MB_KERNEL=true; off by default). Never changes the field.
+  if (mbKernelEnabled()) shadowCompareAcs(acsMarks, acs).catch(() => {});
+  fields.acs = acs;
   return { sample: !!sample, asOf: localDate(new Date(asOf), timeZone), flightCount: hours.flightCount, fields };
 }

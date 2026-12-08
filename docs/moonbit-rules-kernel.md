@@ -23,7 +23,9 @@ kernels, one slice at a time.
    only tested, and what is not covered, with sha256 of every source and the shipped artifact. The
    receipt test in CI fails on drift. Receipts: [moonbit-wb-receipt.md](moonbit-wb-receipt.md),
    [moonbit-rules-receipt.md](moonbit-rules-receipt.md), [moonbit-totals-receipt.md](moonbit-totals-receipt.md),
-   [moonbit-requirements-receipt.md](moonbit-requirements-receipt.md).
+   [moonbit-requirements-receipt.md](moonbit-requirements-receipt.md), [moonbit-acs-receipt.md](moonbit-acs-receipt.md).
+   A receipt hashes the slice's own files (kernel, adapter, test, build script, fixtures), never a hot production
+   file another PR may edit; production hooks are checked structurally in the tests instead.
 4. **Integers and bounded windows.** The `moon prove` prelude has no floating point, and recursive spec
    functions can't yet carry `proof_decrease` plus contracts. So kernels use integer units (tenths of
    an hour, integer day numbers) and fixed-size windows whose sums are stated by their defining
@@ -150,7 +152,7 @@ const t = totalsSummary(studentEntries, { profile: 'api' });
 Use profile `cockpit` to match the cockpit's `entryTotals` (PIC falls back to solo). Keep the current JS
 totals as the shadow until the flag flips, with one differential test in the record-summary suite.
 
-## Slice 3: solo and cross-country requirements (this PR)
+## Slice 3: solo and cross-country requirements (shipped, PR #51)
 
 A 61.109(a)-style check for the private pilot airplane record: total, dual, solo, dual and solo
 cross-country, night training, night takeoffs and full stops, instrument, checkride prep, towered
@@ -214,18 +216,82 @@ const r = requirementsSummary(studentEntries, { asOf, testDate });
 
 Keep `evaluate61109a` as the shadow until the flag flips, with one differential test in the record-summary suite.
 
-## Slice 4: ACS progress for the decentralized-school student record
+## Slice 4: ACS progress for the decentralized-school student record (this PR)
 
-ACS task progress the student shares with an independent CFI (selective disclosure; Midnight proofs
-later).
+How far a student is through the FAA-S-ACS-6C (Private Pilot, Airplane) task list, from the marks a
+student or instructor recorded (not started, introduced, proficient): counts, whole percent, progress per
+Area of Operation, which areas are complete, and a disclosure mask so a student shares only what they
+tick. It counts recorded marks; it does not say a task was flown to standard (that is the instructor's
+judgment) or that anyone is ready for a practical test.
 
-- **Proof strategy.** ACS areas and tasks are a fixed table, so progress is a fixed-size array of
-  task states. Proven: percentages are integer ratios of completed to total, an area is complete iff
-  all of its tasks are, marking a task complete never lowers any progress figure, and the shared
-  summary is a pure function of the student's own marks (nothing is inferred).
-- **Limits.** The ACS table itself is data, checked by tests against the published task list, not
-  proven. Whether a task was actually flown to standard is the CFI's judgment; the record only
-  reflects marks. Any Midnight proof of the shared summary is a separate, later step.
+| | |
+|---|---|
+| Kernel | `moonbit/rules/acs` (proven), `moonbit/rules/jsapi_acs` (glue) |
+| Artifact | `public/js/rules/acs-kernel.mbt.js` (9.0 KB raw, 1.5 KB gzipped) |
+| Table (data) | `public/js/rules/acs-table.js`: the 45 ASEL tasks in 11 areas, titles verbatim; checked by tests against `test/fixtures/acs6c-task-list.tsv` (the published table of contents of the same PDF the other ACS fixtures pin; regenerate with `scripts/acs-task-list-excerpt.mjs`) |
+| JS API | `public/js/rules/acs.js`: `acsSummary(marks, { parts })`, `acsField(marks, parts)`; the field builder is `public/js/rules/acs-field.js` |
+| Oracle | `buildAcsChecklist` (`pilotlog-cli/src/lib/checkride/acs.mjs`, counts and overall percent) plus the JS reference in `pilotlog-cli/src/lib/cfi/acsProgress.mjs` (per-area figures; this is what produces the response) |
+| Flag | same `PILOTLOG_ENABLE_MB_KERNEL`; shadow compare in `pilotlog-cli/src/lib/rules/mbAcs.mjs`, called by `buildRecordSummary` after the JS field is built |
+| Rebuild | `./scripts/build-moonbit-acs.sh` |
+| Receipt | [moonbit-acs-receipt.md](moonbit-acs-receipt.md) |
+| Tests | `test/moonbit-acs.test.mjs` |
+
+**Proven (any table of up to 64 tasks in up to 16 non-empty areas).** The three status counts add up to
+the tasks; an area is complete exactly when every one of its tasks is proficient (both directions);
+proficient + introduced stays within each area; percent is the exact integer ratio (nearest, halves up);
+unused area slots are zero. Marking never lowers a figure: the proficient and started counts never fall,
+not-started never rises, a complete area stays complete. (Introduced-only can fall when a task is promoted
+to proficient, by design.) The disclosure mask: every unticked figure is 0, every ticked one passes through,
+and two figure vectors that agree on the ticked positions give identical results, so nothing unticked can
+influence what is shared.
+
+**Tested, not proven.** The task table (data) against the published list; turning stored marks into 0 / 1 / 2
+(unknown ids ignored, unknown status = not started, exactly like `buildAcsChecklist`); percent
+monotonicity (Z3 4.13.4 does not close that nonlinear step; checked exhaustively for every count in the
+table's area sizes); the `pickShared()` field selection of #45 (JS).
+
+**Table notes.** Area X (Multiengine Operations) has no ASEL task, so it is not an area. The checkride module
+shortens Area V's title; the kernel table keeps the published wording and a test pins that one difference.
+
+**Record integration (additive, sample-only on the demo pages).** `buildRecordSummary` gets an optional
+`acsMarks` and an `acs` field; `acs` is a new, unticked option in `SHARE_FIELDS`, so `pickShared()` can
+tick it. The field holds aggregates only (counts, percent, per-area progress, with the two parts 'overall' and
+'areas' individually shareable): never task ids, task titles, individual marks or timestamps. The marks come
+from the checkride store (`ctx.cr.acs`) for a real record. Production responses with the flag off:
+every existing response is byte-identical (the /cfi pages are 404 without `?demo=1`, and /api/cfi/record is
+gated behind `PILOTLOG_ENABLE_CFI_PREVIEW`); the only visible change is on the demo pages
+(`/cfi?demo=1`, `/cfi/<instructor>?demo=1`), which carry the sample student's `acs` figures in their JSON island
+and an unticked "ACS progress" checkbox. Those marks are fictional (`SAMPLE_ACS_MARKS`).
+
+**Not done (follow-up).** Feeding the slice 3 requirements check into the record's `milestones` field: it would
+change which code produces an existing response (today `computeCheckride` / `evaluate61109a`). The kernel is
+ready for it; the switch is a separate, reviewed PR with the same flag.
+
+### Wiring (CFI pipeline and the co-owner partnership view)
+
+```js
+import { acsSummary, acsField } from '/js/rules/acs.js';   // server: '../../public/js/rules/acs.js'
+const f = acsField(studentMarks, ['overall']);              // what an instructor sees if only "overall" is ticked
+const s = acsSummary(studentMarks);                         // s.counts, s.proficientPct, s.areas[i] = { area, title, tasks, proficient, introduced, notStarted, complete, pct }
+```
+
+`/cfi/me` (pipeline) and the future co-owner partnership view read the same `fields.acs` of the shared student
+record; neither needs to recompute anything. Keep `acsFieldJs` as the shadow until the flag flips.
+
+## Status after four slices
+
+| Slice | Proven (`moon prove`, math-int prelude) | Tested, not proven | Not covered | Artifact |
+|---|---|---|---|---|
+| 1 Currency (61.57-style, 90 days) | 14 functions: window sums, third-landing search, current / days left / expiry, status, monotone | date conversion, window bucketing, logbooks of any length | category / class / type, night definition, simulator credit, time zones | 2.6 KB / 0.8 KB gz |
+| 2 Totals (tenths of an hour) | 8 functions: 64-entry chunk sums, entry rules carry into totals | rounding to tenths, chunk fold, order independence | which entries count, other totals code | 7.7 KB / 1.3 KB gz |
+| 3 Requirements (61.109(a)-style) | 16 functions: qualifying amounts, night XC and long solo XC searches (first-index), met / deficit / percent, met and deficit monotone | which flights count, 2-calendar-month prep window, chunk combining, percent monotone | route geometry, endorsements, other certificates; two oracle differences (float-sum `met`, exact-half percent) | 13.4 KB / 1.9 KB gz |
+| 4 ACS progress | 11 functions: counts, area completion, exact percent, monotone marks, disclosure mask | task table vs the published list, marks to 0 / 1 / 2, percent monotone, `pickShared` | task-level flown-to-standard judgment, ACS elements below the task, other certificates; milestones feed | 9.0 KB / 1.5 KB gz |
+
+Common to all four: compiled JS only (no Wasm, no CSP change), off-by-default flag with a shadow compare that
+never changes a response, JS stays the oracle, hash-bound receipts that do not pin production files, a
+mutation check, and the label "prototype computation, not an FAA determination". Under the machine-integer
+prelude some goals time out in every slice (quantified loop invariants); each receipt lists them, and every
+value the kernels handle is far below the Int32 limits.
 
 ## Not on this track (yet)
 
