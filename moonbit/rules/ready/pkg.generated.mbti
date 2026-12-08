@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/rules/ready"
+
+// Values
+pub fn assemble(FixedArray[Int32], FixedArray[Int32], Int32, FixedArray[Int32], Int32, FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn cand_counts(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, Int32) -> FixedArray[Int32]
+
+pub fn checked_ready(FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn deficit(Int32, Int32) -> Int32
+
+pub fn dom_prio(FixedArray[Int32], Int32, Int32) -> Int32
+
+pub fn dom_status(FixedArray[Int32], Int32, Int32, Int32, Int32) -> Int32
+
+pub fn figs8(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn gates(Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> FixedArray[Int32]
+
+pub fn lemma_gates_monotone(FixedArray[Int32], FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+
+pub fn lemma_pick_transfer(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+
+pub fn lemma_row(FixedArray[Int32], Int32, Int32, Int32) -> Unit
+
+pub fn lemma_student_monotone(Int32, Int32, FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+
+pub fn pack(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn pct_of(Int32, Int32) -> Int32
+
+pub fn phase_of(Int32, Int32) -> FixedArray[Int32]
+
+pub fn pick_slot(FixedArray[Int32], Int32, Int32, FixedArray[Int32], Int32, Int32) -> Int32
+
+pub fn prio_currency(Int32) -> Int32
+
+pub fn prio_student(Int32) -> Int32
+
+pub fn required_hours(Int32, Int32, Int32) -> FixedArray[Int32]
+
+pub fn row_len(FixedArray[Int32], Int32) -> Int32
+
+pub fn solo_ready(Int32, Int32) -> FixedArray[Int32]
+
+pub fn status_prio(FixedArray[Int32], Int32, Int32, Int32) -> FixedArray[Int32]
+
+pub fn three(Int32, Int32, Int32) -> FixedArray[Int32]
+
+pub fn training(Int32) -> FixedArray[Int32]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

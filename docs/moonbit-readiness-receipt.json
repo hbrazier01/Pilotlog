@@ -1,0 +1,307 @@
+{
+  "schema": "pilotlog-moonbit-receipt/1",
+  "subject": "MoonBit rules kernel, slice 5: checkride readiness (composition of the currency, totals, 61.109(a) and ACS kernels)",
+  "label": "Prototype computation, not an FAA determination.",
+  "recorded_at_utc": "2026-12-08T06:02:12.584Z",
+  "toolchain": {
+    "moon": [
+      "moon 0.1.20261126 (ccd306a 2026-11-26)",
+      "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "moonrun 0.1.20261126 (ccd306a 2026-11-26)"
+    ],
+    "z3": "Z3 version 4.13.4 - 64 bit",
+    "node": "v24.22.1"
+  },
+  "commands": [
+    "scripts/build-moonbit-readiness.sh",
+    "moon test --target js|wasm-gc|native --deny-warn",
+    "moon prove ready (math-int prelude)",
+    "node scripts/moonbit-mlw-audit.mjs _build/verif/ready/*.mlw",
+    "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove ready",
+    "moon build --target js --release",
+    "npm test"
+  ],
+  "verdict": {
+    "math_int_prelude": {
+      "result": "success",
+      "valid": 103,
+      "invalid": 0,
+      "timeout": 0,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    },
+    "machine_int_prelude": {
+      "result": "proof_failure",
+      "valid": 379,
+      "invalid": 0,
+      "timeout": 30,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    }
+  },
+  "whyml_audit": {
+    "tool": "scripts/moonbit-mlw-audit.mjs",
+    "files": [
+      "pkg_8_pilotlog_5_rules_5_ready.mlw"
+    ],
+    "findings": 0,
+    "note": "moon 0.1.20261126 emits A && (B || C) as A /\\ B \\/ C (Why3 reads (A /\\ B) \\/ C); every disjunction in this slice's specs is its own predicate, and the emitted WhyML has no such pattern"
+  },
+  "proven": [
+    {
+      "function": "pct_of",
+      "property": "nearest whole percent of c out of t, halves up, 100 once c >= t, always 0..100 (2 * t * pct <= 200 * c + t < 2 * t * (pct + 1) below t)",
+      "math_int": "proved",
+      "machine_int": "not proven (1 goal timed out)"
+    },
+    {
+      "function": "deficit",
+      "property": "what is still missing of a minimum: 0 once reached, else minimum - logged; 0 <= deficit <= minimum",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "training",
+      "property": "training progress against 400 tenths (40 h): current exactly when total >= 400, else needs attention; exact percent; remaining = 400 - total below it, else 0",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "required_hours",
+      "property": "required categories (dual 200, solo 100, cross-country 30 tenths): current exactly when all three are reached; each deficit exact; the first short category is dual, then solo, then cross-country, -1 when none",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "solo_ready",
+      "property": "pre-solo figures: current exactly when total >= 150 tenths and day landings >= 10; hours and landings deficits exact",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "prio_currency",
+      "property": "a currency domain's priority: current none, needs attention important, not current critical",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "prio_student",
+      "property": "a student training domain's priority: current none, needs attention important",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "phase_of",
+      "property": "phase guard: a phase other than student falls back to student below 400 tenths; an unknown phase is shown with the student domains",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "row_len",
+      "property": "the number of domains in a phase row is 1..5 (from the table precondition)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "cand_counts",
+      "property": "running counts of the summary candidates (not current and with a priority) over a phase row: c[0] = 0, c[j+1] = c[j] + 1 exactly for candidates; the count is 0 exactly when nothing is a candidate",
+      "math_int": "proved",
+      "machine_int": "not proven (4 goals timed out)"
+    },
+    {
+      "function": "pick_slot",
+      "property": "the summary pick: a candidate with the smallest priority code, the FIRST such in phase order (what a stable sort by priority puts first), -1 exactly when there is none",
+      "math_int": "proved",
+      "machine_int": "not proven (13 goals timed out)"
+    },
+    {
+      "function": "lemma_pick_transfer",
+      "property": "the pick and the candidate flags carry over to any array holding the same statuses and priorities (and equal row / count / pick values)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "dom_status",
+      "property": "each domain's status: currency kernel for passenger / night, the student figures for the three training domains, the given status for the rest",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "dom_prio",
+      "property": "each domain's priority, by the currency rule, the student rule, or as given; always 0..3",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "status_prio",
+      "property": "all eleven statuses and priorities, per domain exactly as dom_status / dom_prio; priorities 0..3",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "gates",
+      "property": "checkride gate summary: minimums gate exactly when requirements met == counted > 0; ACS gate exactly when proficient == tasks > 0; training gate exactly when the three training domains are current; count = sum; ready exactly when all three",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "figs8",
+      "property": "packs the training / required / pre-solo figures",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "three",
+      "property": "packs three values",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "pack",
+      "property": "the 47-value result is exactly its parts at their offsets",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "assemble",
+      "property": "end of the composition: the pick, the count and the per-slot candidate steps hold on the packed result",
+      "math_int": "proved",
+      "machine_int": "not proven (3 goals timed out)"
+    },
+    {
+      "function": "lemma_row",
+      "property": "equal row indexes read the same row length",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "checked_ready",
+      "property": "end to end, for any phase table and any inputs in range: phase guard; every domain's status and priority as above; the three student domains exactly as their predicates; the summary pick (first smallest priority among candidates, -1 iff none) and the count (running candidate counts, 0 iff no pick); the gate summary",
+      "math_int": "proved",
+      "machine_int": "not proven (5 goals timed out)"
+    },
+    {
+      "function": "lemma_student_monotone",
+      "property": "logging more total / dual / solo / cross-country time and day landings never lowers a training domain's status and never raises a deficit",
+      "math_int": "proved",
+      "machine_int": "not proven (4 goals timed out)"
+    },
+    {
+      "function": "lemma_gates_monotone",
+      "property": "more requirements met, more ACS tasks proficient and training statuses that only go up never lower a gate, the gate count or ready",
+      "math_int": "proved",
+      "machine_int": "proved"
+    }
+  ],
+  "tested": [
+    "JS glue (moonbit/rules/jsapi_ready): range checks that guard every kernel precondition (34 inputs, phase 0..6, totals 0..100,000,000, statuses 0..2, priorities 0..3, met <= counted <= 1,000, proficient <= tasks <= 64, a 36-value phase table with 1..5 domains per row, codes 0..10) and result packing (MoonBit tests on js, wasm-gc, native + Node tests)",
+    "The adapter (public/js/rules/readiness.js): composes the currency (slice 1), totals (slice 2), 61.109(a) (slice 3) and ACS (slice 4) kernels; reads the panel's field names (totalTime, dualReceived, solo, crossCountry, dayLandings); maps status / priority names to codes; rebuilds the panel's domain objects and summary sentence from the integer figures. Tested, not proven",
+    "Phase table and domain order are data, equal to the production PILOT_PHASES and computeReadiness's allDomains (source order)",
+    "Differential vs. the production JS (pilotlog-cli/src/lib/readiness.mjs): phase, domain list, every kernel-covered status and priority, the three student domain objects field by field (all text) and the summary sentence: 3,000 seeded random cases on a half-hour grid (exact in binary): 0 mismatches; 6,000 on the tenths grid: every mismatch is a case where the panel's float sums (soloReadiness, the phase guard) disagree with the exact tenths (counted and printed by the test)",
+    "Gates vs. the production checkride JS: requirements met from the slice 3 kernel == evaluate61109a metCount, ACS proficient from the slice 4 kernel == buildAcsChecklist; the gate summary (no production JS composes it) vs. an independent naive reference (400 cases)",
+    "Summary pick and count vs. the panel's buildReadinessSummary on 40,000 random status / priority mixes in every phase, including the unknown phase",
+    "Monotonicity through the adapter (1,500 cases) and percent monotonicity exhaustively 0..400 tenths (not proven: nonlinear for Z3)",
+    "Flag + shadow compare: off unless exactly \"true\"; computeReadiness identical with it on or off; the hook is one call inside the existing flag check; mismatches logged only when NODE_ENV !== production",
+    "Receipt integrity and the WhyML audit script itself (synthetic cases)"
+  ],
+  "not_covered": [
+    "Regulatory meaning: a prototype computation, not an FAA determination. Nothing here says anyone may solo, carry passengers or take a practical test; the \"ready\" gate only says three recorded figures reached their numbers",
+    "Domains passed through, not computed: IFR currency / progress / proficiency, pilot readiness (flight review, medical), aircraft readiness, instructor-required items (their dates and calendar months wait for slice 6)",
+    "Currency inside this composition uses the slice 1 kernel's UTC calendar-day window; the panel uses the exact asOf time, so they can differ on the window-start day when asOf is not midnight (documented in slice 1)",
+    "Logbook values off the tenth grid are rounded per entry (as the panel's own tenths sums); negative or oversize values are refused by the totals kernel, where the panel would add them",
+    "The panel's text wording is rebuilt in the adapter from the figures; only the figures are proven",
+    "No response is switched to the kernel; the milestones feed is not built",
+    "Machine-integer (Int32 overflow) proofs: pct_of, cand_counts, pick_slot, assemble, checked_ready, lemma_student_monotone do not prove under the machine-int prelude (Z3 4.13.4 times out); they are math-int proven, and every value stays far below the Int32 limit (inputs <= 100,000,000; 200 * c + t is only computed below t <= 1,000)",
+    "The JS glue and adapter are not machine-proven; moonc's JS code generation and Why3/Z3 themselves are trusted (see the WhyML audit for one emitter issue this slice works around)"
+  ],
+  "sources": [
+    {
+      "path": "moonbit/rules/moon.mod",
+      "sha256": "95d9eef4caf842de6dfc97cc51fcfc34040686e6a4e9f797ee5aae83e656a1c4",
+      "bytes": 68
+    },
+    {
+      "path": "moonbit/rules/ready/moon.pkg",
+      "sha256": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+      "bytes": 21
+    },
+    {
+      "path": "moonbit/rules/ready/ready_spec.mbtp",
+      "sha256": "d4a314c9145c48508c4a636c3fa27a7d1d95e14f0aeca0cbabbbc8d59862e782",
+      "bytes": 8181
+    },
+    {
+      "path": "moonbit/rules/ready/ready.mbt",
+      "sha256": "546fde5e397276c4ea2fefbcb4c990c1bc177a321fe1fad1b22fed3c227e9cf5",
+      "bytes": 25790
+    },
+    {
+      "path": "moonbit/rules/ready/ready_wbtest.mbt",
+      "sha256": "418c489d1f03adafd1465bc4b4c320c1077bc5978ba92163404eee8defd3177a",
+      "bytes": 2733
+    },
+    {
+      "path": "moonbit/rules/jsapi_ready/moon.pkg",
+      "sha256": "b1df7f7f7cd5bd23e749481a70954fbd5c334ec94d68f22a1a7abff105e5ae58",
+      "bytes": 125
+    },
+    {
+      "path": "moonbit/rules/jsapi_ready/api.mbt",
+      "sha256": "1beb2d5ada20bc17424cfed99e4b3666769a5f7e734e65923ae842efd8e8e7c4",
+      "bytes": 1957
+    },
+    {
+      "path": "moonbit/rules/jsapi_ready/api_wbtest.mbt",
+      "sha256": "3ca4dd960beccaa96dd8e88d69f58ea9b2ca397ba7039ff342d0359f40ce408f",
+      "bytes": 1478
+    },
+    {
+      "path": "public/js/rules/readiness.js",
+      "sha256": "fda6f06e4fa9dd48d653f26d857b89d6dbd4165e2015efa8436d88db80f6e01c",
+      "bytes": 12849
+    },
+    {
+      "path": "pilotlog-cli/src/lib/rules/mbReadiness.mjs",
+      "sha256": "59d60f11cda4cacaf5ac44a062e716d795144dd2e118c20a3cb03870af581709",
+      "bytes": 3241
+    },
+    {
+      "path": "test/moonbit-readiness.test.mjs",
+      "sha256": "f760ac09c237448ab5cf21b785fbabf2a2beb88e1fc48d3c7ded006bba00b444",
+      "bytes": 25137
+    },
+    {
+      "path": "scripts/build-moonbit-readiness.sh",
+      "sha256": "d37bf0230ab9a53f8273feab1d525fc8f8c79be115b4c4b70bf0900d3fcf28e0",
+      "bytes": 1995
+    },
+    {
+      "path": "scripts/moonbit-mlw-audit.mjs",
+      "sha256": "50fa2ce828a308ec5d822f39d70c036a84a90e0ebfca1c6d1354e68e58dff10f",
+      "bytes": 2684
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "public/js/rules/readiness-kernel.mbt.js",
+      "sha256": "88b8fcc5f4704eee94eb906bd6fcb82cd22a04dfc9e5356f5cc90c03b97529df",
+      "bytes": 15771,
+      "gzip9_bytes": 2504,
+      "shipped": true
+    }
+  ],
+  "measured_not_shipped": [
+    {
+      "target": "wasm-gc",
+      "sha256": "86021df365deb096588939731a338d136890c68ea645e8dba589a50ee49de853",
+      "bytes": 3020,
+      "gzip9_bytes": 1422,
+      "shipped": false,
+      "note": "size comparison only; would need CSP wasm-unsafe-eval"
+    }
+  ]
+}

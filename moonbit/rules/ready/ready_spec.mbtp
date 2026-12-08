@@ -1,0 +1,268 @@
+///|
+/// Prototype computation, not an FAA determination. Logic specs for the checkride readiness
+/// composition kernel. It composes figures the other kernels produce (currency status, totals in
+/// tenths of an hour and counts, 61.109(a)-style requirements met, ACS tasks proficient) into the
+/// readiness panel's statuses and the checkride gate summary.
+/// Status codes: 0 not current, 1 needs attention, 2 current. Priority codes: 0 critical,
+/// 1 important, 2 optional, 3 none. Domains (fixed order): 0 passengerCurrency, 1 nightCurrency,
+/// 2 ifrCurrency, 3 ifrProgress, 4 ifrProficiency, 5 pilotReadiness, 6 aircraftReadiness,
+/// 7 trainingProgress, 8 requiredHours, 9 soloReadiness, 10 instructorRequiredItems.
+/// Note on writing these specs: moon prove's WhyML output drops the parentheses around a
+/// disjunction or implication that is the right operand of && (A && (B || C) is emitted as
+/// A /\ B \/ C, which Why3 reads as (A /\ B) \/ C). Every disjunction below is therefore a whole
+/// predicate of its own, and scripts/moonbit-mlw-audit.mjs checks the emitted WhyML for the
+/// pattern (the result is recorded in the receipt).
+
+///|
+/// Percent of c out of t, nearest whole percent (halves up), 100 once c >= t.
+predicate is_pct(res : Int, t : Int, c : Int) {
+  pct_cases(res, t, c) && t > 0 && 0 <= c
+}
+
+///|
+predicate pct_cases(res : Int, t : Int, c : Int) {
+  (c >= t && res == 100) ||
+  (c < t && 2 * t * res <= 200 * c + t && 200 * c + t < 2 * t * (res + 1))
+}
+
+///|
+/// d is what is still missing of minimum m when x is logged.
+predicate is_deficit(d : Int, x : Int, m : Int) {
+  (x >= m && d == 0) || (x < m && d == m - x)
+}
+
+///|
+/// Training progress against the 40-hour (400 tenths) minimum.
+predicate is_training(st : Int, pct : Int, rem : Int, total : Int) {
+  is_pct(pct, 400, total) &&
+  is_deficit(rem, total, 400) &&
+  training_status(st, total)
+}
+
+///|
+predicate training_status(st : Int, total : Int) {
+  (total >= 400 && st == 2) || (total < 400 && st == 1)
+}
+
+///|
+/// Required hour categories: dual 20 h, solo 10 h, cross-country 3 h (in tenths); first is the
+/// first category still short (0 dual, 1 solo, 2 cross-country, -1 none).
+predicate is_required(
+  st : Int,
+  dd : Int,
+  sd : Int,
+  xd : Int,
+  first : Int,
+  dual : Int,
+  solo : Int,
+  xc : Int,
+) {
+  is_deficit(dd, dual, 200) &&
+  is_deficit(sd, solo, 100) &&
+  is_deficit(xd, xc, 30) &&
+  required_status(st, dual, solo, xc) &&
+  required_first(first, dual, solo, xc)
+}
+
+///|
+predicate required_status(st : Int, dual : Int, solo : Int, xc : Int) {
+  (dual >= 200 && solo >= 100 && xc >= 30 && st == 2) ||
+  ((dual < 200 || solo < 100 || xc < 30) && st == 1)
+}
+
+///|
+predicate required_first(first : Int, dual : Int, solo : Int, xc : Int) {
+  (dual < 200 && first == 0) ||
+  (dual >= 200 && solo < 100 && first == 1) ||
+  (dual >= 200 && solo >= 100 && xc < 30 && first == 2) ||
+  (dual >= 200 && solo >= 100 && xc >= 30 && first == -1)
+}
+
+///|
+/// Pre-solo figures: 15 h (150 tenths) total and 10 day landings.
+predicate is_solo(st : Int, hd : Int, ld : Int, total : Int, landings : Int) {
+  is_deficit(hd, total, 150) &&
+  is_deficit(ld, landings, 10) &&
+  solo_status(st, total, landings)
+}
+
+///|
+predicate solo_status(st : Int, total : Int, landings : Int) {
+  (total >= 150 && landings >= 10 && st == 2) ||
+  ((total < 150 || landings < 10) && st == 1)
+}
+
+///|
+/// Priority of a currency domain: current none, needs attention important, not current critical.
+predicate is_prio_currency(p : Int, st : Int) {
+  (st == 2 && p == 3) || (st == 1 && p == 1) || (st == 0 && p == 0)
+}
+
+///|
+/// Priority of a student training domain: current none, otherwise important.
+predicate is_prio_student(p : Int, st : Int) {
+  (st == 2 && p == 3) || (st == 1 && p == 1)
+}
+
+///|
+/// Phase guard: any phase other than student (0) falls back to student below 40 hours;
+/// 6 is an unknown phase name, shown with the student domains (configuration 0).
+predicate is_phase(eff : Int, cfg : Int, p : Int, total : Int) {
+  0 <= p && p <= 6 && phase_eff(eff, p, total) && phase_cfg(cfg, eff)
+}
+
+///|
+predicate phase_eff(eff : Int, p : Int, total : Int) {
+  (p != 0 && total < 400 && eff == 0) || ((p == 0 || total >= 400) && eff == p)
+}
+
+///|
+predicate phase_cfg(cfg : Int, eff : Int) {
+  (eff == 6 && cfg == 0) || (eff < 6 && cfg == eff)
+}
+
+///|
+/// Phase table: 6 rows of 6 values [n, d0 .. d4], 1 <= n <= 5 domains, each 0 .. 10.
+predicate table_ok(t : FixedArray[Int]) {
+  t.length() == 36 &&
+  (∀ r : Int, r >= 0 && r < 6 → 1 <= t[6 * r] && t[6 * r] <= 5) &&
+  (∀ i : Int, i >= 0 && i < 36 → 0 <= t[i] && t[i] <= 10)
+}
+
+///|
+/// Slot j of the selected phase row (b = 6 * cfg) is a candidate for the summary: not current and
+/// with a priority (the panel's "d.status !== 'current' && d.priority"). Statuses of domain d are
+/// read at a[sb + d], priorities at a[pb + d].
+predicate cand(
+  a : FixedArray[Int],
+  sb : Int,
+  pb : Int,
+  t : FixedArray[Int],
+  b : Int,
+  j : Int,
+) {
+  a[sb + t[b + 1 + j]] != 2 && a[pb + t[b + 1 + j]] != 3
+}
+
+///|
+predicate noncand(
+  a : FixedArray[Int],
+  sb : Int,
+  pb : Int,
+  t : FixedArray[Int],
+  b : Int,
+  j : Int,
+) {
+  a[sb + t[b + 1 + j]] == 2 || a[pb + t[b + 1 + j]] == 3
+}
+
+///|
+predicate is_cand_ind(
+  r : Int,
+  a : FixedArray[Int],
+  sb : Int,
+  pb : Int,
+  t : FixedArray[Int],
+  b : Int,
+  j : Int,
+) {
+  (cand(a, sb, pb, t, b, j) && r == 1) || (noncand(a, sb, pb, t, b, j) && r == 0)
+}
+
+///|
+/// The summary's pick: slot k is a candidate with the smallest priority code, and the first such
+/// slot in phase order (a stable sort by priority); -1 exactly when nothing needs attention.
+predicate is_pick(
+  a : FixedArray[Int],
+  sb : Int,
+  pb : Int,
+  t : FixedArray[Int],
+  b : Int,
+  n : Int,
+  k : Int,
+) {
+  (k == -1 && (∀ j : Int, j >= 0 && j < n → noncand(a, sb, pb, t, b, j))) ||
+  (0 <= k && k < n && cand(a, sb, pb, t, b, k) && pick_min(a, sb, pb, t, b, n, k))
+}
+
+///|
+/// Slot k has the smallest priority code among the candidates, and no earlier candidate ties it.
+predicate pick_min(
+  a : FixedArray[Int],
+  sb : Int,
+  pb : Int,
+  t : FixedArray[Int],
+  b : Int,
+  n : Int,
+  k : Int,
+) {
+  (
+    ∀ j : Int,
+      j >= 0 && j < n && cand(a, sb, pb, t, b, j) →
+      a[pb + t[b + 1 + k]] <= a[pb + t[b + 1 + j]]
+  ) &&
+  (
+    ∀ j : Int,
+      j >= 0 && j < k && cand(a, sb, pb, t, b, j) →
+      a[pb + t[b + 1 + j]] > a[pb + t[b + 1 + k]]
+  )
+}
+
+///|
+/// Gate g is 1 exactly when a reaches b > 0 (nothing to reach counts as not met).
+predicate is_gate(g : Int, a : Int, b : Int) {
+  (b > 0 && a >= b && g == 1) || ((b <= 0 || a < b) && g == 0)
+}
+
+///|
+/// Checkride gate summary: minimums met, ACS tasks proficient, and the three student training
+/// domains current; count of gates met; ready exactly when all three are.
+predicate is_gates(
+  g0 : Int,
+  g1 : Int,
+  g2 : Int,
+  cnt : Int,
+  ready : Int,
+  met : Int,
+  tot : Int,
+  prof : Int,
+  tasks : Int,
+  s7 : Int,
+  s8 : Int,
+  s9 : Int,
+) {
+  is_gate(g0, met, tot) &&
+  is_gate(g1, prof, tasks) &&
+  gate_training(g2, s7, s8, s9) &&
+  cnt == g0 + g1 + g2 &&
+  gate_ready(ready, g0, g1, g2)
+}
+
+///|
+predicate gate_training(g2 : Int, s7 : Int, s8 : Int, s9 : Int) {
+  (s7 == 2 && s8 == 2 && s9 == 2 && g2 == 1) || ((s7 != 2 || s8 != 2 || s9 != 2) && g2 == 0)
+}
+
+///|
+predicate gate_ready(ready : Int, g0 : Int, g1 : Int, g2 : Int) {
+  (g0 == 1 && g1 == 1 && g2 == 1 && ready == 1) || ((g0 == 0 || g1 == 0 || g2 == 0) && ready == 0)
+}
+
+///|
+/// The 34 inputs: 0 phase (0 .. 6), 1 total, 2 dual, 3 solo, 4 cross-country (tenths), 5 day
+/// landings, 6 passenger and 7 night currency status, 8 + d status and 19 + d priority of the other
+/// domains, 30 requirements met, 31 requirements counted, 32 ACS tasks proficient, 33 ACS tasks.
+predicate inputs_ok(i : FixedArray[Int]) {
+  i.length() == 34 &&
+  0 <= i[0] &&
+  i[0] <= 6 &&
+  (∀ k : Int, k >= 1 && k <= 5 → 0 <= i[k] && i[k] <= 100000000) &&
+  (∀ k : Int, k >= 6 && k <= 18 → 0 <= i[k] && i[k] <= 2) &&
+  (∀ k : Int, k >= 19 && k <= 29 → 0 <= i[k] && i[k] <= 3) &&
+  0 <= i[30] &&
+  i[30] <= i[31] &&
+  i[31] <= 1000 &&
+  0 <= i[32] &&
+  i[32] <= i[33] &&
+  i[33] <= 64
+}
