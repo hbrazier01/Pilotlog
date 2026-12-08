@@ -267,7 +267,10 @@ test('no FAA-compliance claims; strict-CSP-safe artifact; production path untouc
   const art = fs.readFileSync('public/js/rules/totals-kernel.mbt.js', 'utf8');
   assert.ok(!/\beval\s*\(|new Function|WebAssembly/.test(art), 'plain JS, nothing evaluated at runtime');
   const entries = fs.readFileSync('pilotlog-cli/src/lib/cockpit/entries.mjs', 'utf8');
-  assert.match(entries, /if \(mbKernelEnabled\(\)\) shadowCompareTotals/);
+  assert.match(entries, /if \(mbKernelEnabled\(\)\) shadowCompareTotals\(entries, result, 'cockpit'\)/);
+  const api = fs.readFileSync('pilotlog-cli/src/readApi.mjs', 'utf8');
+  assert.match(api, /if \(mbKernelEnabled\(\)\) shadowCompareTotals\(entries, totals, "api"\)/);
+  assert.match(api, /function computeTotals\(entries\) \{\s*const totals = computeTotalsJs\(entries\);/);
 });
 
 test('totals receipt is hash-bound to the committed sources and artifact', () => {

@@ -2,7 +2,7 @@
   "schema": "pilotlog-moonbit-receipt/1",
   "subject": "MoonBit rules kernel, slice 2: logbook totals in tenths of an hour",
   "label": "Prototype computation, not an FAA determination.",
-  "recorded_at_utc": "2026-12-08T04:03:51.617Z",
+  "recorded_at_utc": "2026-12-08T04:10:53.184Z",
   "toolchain": {
     "moon": [
       "moon 0.1.20261126 (ccd306a 2026-11-26)",
@@ -167,19 +167,9 @@
       "bytes": 2775
     },
     {
-      "path": "pilotlog-cli/src/lib/cockpit/entries.mjs",
-      "sha256": "9a31af2c919da6692d0e6de097e0c833b3a8868f18dc0fa8d6c9c99b5e2bd7e6",
-      "bytes": 4462
-    },
-    {
-      "path": "pilotlog-cli/src/readApi.mjs",
-      "sha256": "a674d1c9c6a66d67e58469f1377010e84a60c56d5f1474bfe082eec17152daff",
-      "bytes": 398087
-    },
-    {
       "path": "test/moonbit-totals.test.mjs",
-      "sha256": "b54ab66b59bf5b04724f0d7be59b2e66e82c934d49297190338f08f298e91c0d",
-      "bytes": 18685
+      "sha256": "7362baa035e9890ce588d44f7bb2ca7fc1fda38f240661d3808d854aa94be107",
+      "bytes": 18989
     },
     {
       "path": "scripts/build-moonbit-totals.sh",
