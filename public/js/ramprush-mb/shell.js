@@ -8,6 +8,7 @@
  * the live /play/ramp-rush game. Exposes window.__rampRushMb for the headless tests and the FPS benchmark.
  */
 import * as mb from './ramprush_mb.js';
+import { migrateLiveBest, MB_PREFIX, scopeOf } from './migrate.js';
 
 const $ = (id) => document.getElementById(id);
 const errors = [];
@@ -16,7 +17,11 @@ window.addEventListener('unhandledrejection', (e) => errors.push('rejection: ' +
 document.addEventListener('securitypolicyviolation', (e) => errors.push('csp: ' + e.violatedDirective + ' ' + e.blockedURI));
 
 const data = (() => { try { return JSON.parse($('rampRushData').textContent || '{}'); } catch { return {}; } })();
-const STORE_KEY = 'pilotlog.ramprush-mb.v1.' + (/^[a-z0-9]{1,24}$/.test(data.scope || '') ? data.scope : 'local');
+const SCOPE = scopeOf(data);
+const STORE_KEY = MB_PREFIX + SCOPE;
+// One-time, read-only carry-over of the live game's saved best scores (never writes or deletes the live key).
+let migration = { migrated: false, reason: 'storage-unavailable' };
+try { migration = migrateLiveBest(localStorage, SCOPE); } catch { /* storage blocked */ }
 function loadStore() { try { const v = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); return v && typeof v === 'object' ? v : { best: null, recent: [] }; } catch { return { best: null, recent: [] }; } }
 function saveStore(s) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch { /* private mode */ } }
 
@@ -42,7 +47,7 @@ function drainToast() {
 function renderBest() {
   const s = loadStore();
   $('rrBestScore').textContent = s.best ? String(s.best.score) : '—';
-  $('rrBestMeta').textContent = s.best ? `${s.best.rank} · ${s.best.onTime} on time` : 'Work a shift to set one';
+  $('rrBestMeta').textContent = s.best ? `${s.best.rank} · ${s.best.onTime} on time${s.best.carried ? ' · carried over from the live game' : ''}` : 'Work a shift to set one';
 }
 
 function start({ demo: isDemo = false, length = null, seed = null } = {}) {
@@ -199,6 +204,7 @@ window.__rampRushMb = Object.freeze({
   fastForward(sec) { mb.rr_fast_forward(sec); after(null); },
   spawn(opts = {}) { const id = mb.rr_spawn(opts.type || '', opts.quick == null ? -1 : (opts.quick ? 1 : 0), opts.badTicket == null ? -1 : (opts.badTicket ? 1 : 0)); updatePanel(); return id; },
   store: () => loadStore(),
+  migration: () => ({ ...migration }),
   errors: () => errors.slice(),
   engine: 'moonbit',
 });

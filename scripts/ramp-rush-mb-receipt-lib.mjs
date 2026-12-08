@@ -8,6 +8,7 @@ export const MB_DIR = 'moonbit/ramprush-mb';
 export const ARTIFACTS = [
   'public/js/ramprush-mb/ramprush_mb.js',
   'public/js/ramprush-mb/shell.js',
+  'public/js/ramprush-mb/migrate.js',
   'public/js/ramprush-mb/preview.css',
   'pilotlog-cli/src/lib/ramprushmb/rampRushMbPage.mjs',
 ];
@@ -55,6 +56,6 @@ export function receiptBlock(root) {
   L.push('', '### Live JS version (for size comparison; unchanged by this preview)', '', '| sha256 | file | raw bytes | gzip -9 bytes |', '|---|---|---:|---:|');
   for (const r of live) L.push(`| \`${r.sha256}\` | \`${r.file}\` | ${r.raw} | ${r.gzip} |`);
   const a = sum(mbShip), b = sum(live);
-  L.push('', `Game JavaScript shipped: MoonBit preview ${a.raw} B raw / ${a.gzip} B gzip (ramprush_mb.js + shell.js) vs live ${b.raw} B raw / ${b.gzip} B gzip (4 modules, gzip summed per file). Both unminified, as served.`, '');
+  L.push('', `Game JavaScript shipped: MoonBit preview ${a.raw} B raw / ${a.gzip} B gzip (ramprush_mb.js minified by esbuild + shell.js + migrate.js, both as served; gzip summed per file) vs live ${b.raw} B raw / ${b.gzip} B gzip (4 modules, unminified, as served).`, '');
   return L.join('\n');
 }

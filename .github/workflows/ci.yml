@@ -49,3 +49,57 @@ jobs:
             const { migrate, getPool } = await import('./pilotlog-cli/src/db.mjs');
             await migrate(); await getPool().end();"
           DATABASE_URL="$PILOTLOG_TEST_DATABASE_URL" node pilotlog-cli/scripts/backfill-students.mjs --dry-run
+
+  moonbit-rebuild:
+    # Ramp Rush MoonBit preview: rebuild the committed artifact from moonbit/ramprush-mb with the pinned toolchain and
+    # fail if it differs. MoonBit's CDN only serves "latest", so the pin is an exact version ASSERTION in build.sh
+    # (a moved upstream fails loudly with TOOLCHAIN MISMATCH rather than building with something else). Runs only when
+    # MoonBit-related paths changed, so unrelated PRs cannot be broken by an upstream release.
+    name: MoonBit rebuild check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Did MoonBit-related files change?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          paths='^(moonbit/ramprush-mb/|public/js/ramprush-mb/ramprush_mb\.js$|docs/ramp-rush-mb-receipt\.md$|scripts/ramp-rush-mb-receipt|\.github/workflows/ci\.yml$)'
+          if [ "$EVENT" = "pull_request" ]; then base="$BASE_SHA"; else base="$BEFORE_SHA"; fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "No usable base commit; running the check."; echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed="$(git diff --name-only "$base" "$GITHUB_SHA" | grep -E "$paths" || true)"
+          if [ -n "$changed" ]; then echo "MoonBit-related changes:"; echo "$changed"; echo "run=true" >> "$GITHUB_OUTPUT"
+          else echo "No MoonBit-related changes; skipping."; echo "run=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v7
+        if: steps.scope.outputs.run == 'true'
+        with:
+          node-version: "20"
+      - name: Install MoonBit (official installer; version asserted by build.sh)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Install Z3 4.13.4 (pinned by sha256; needed by moon prove only)
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          curl -fsSL -o /tmp/z3.zip https://github.com/Z3Prover/z3/releases/download/z3-4.13.4/z3-4.13.4-x64-glibc-2.35.zip
+          echo "93f91f9c6f4a00a041c19fc7a74adc1f441c8244ce70d486e19abcd89c6a014b  /tmp/z3.zip" | sha256sum -c -
+          unzip -q /tmp/z3.zip -d /tmp/z3
+          echo "/tmp/z3/z3-4.13.4-x64-glibc-2.35/bin" >> "$GITHUB_PATH"
+      - name: Toolchain versions
+        if: steps.scope.outputs.run == 'true'
+        run: moon version --all; z3 --version
+      - name: Rebuild artifact from source and compare with the committed one
+        if: steps.scope.outputs.run == 'true'
+        run: ./moonbit/ramprush-mb/build.sh --check
+      - name: Re-run the kernel proofs
+        if: steps.scope.outputs.run == 'true'
+        working-directory: moonbit/ramprush-mb
+        run: moon prove src/kernel | tee /tmp/prove.txt && grep -q "11 goals proved" /tmp/prove.txt

@@ -131,3 +131,31 @@ test('Ramp Rush MoonBit preview browser smoke: shift, full turn, misfuel strike,
     assert.deepEqual(problems, []);
   } finally { await browser.close(); srv.close(); }
 });
+
+test('Ramp Rush MoonBit preview: best scores carry over from the live key once, read-only, and the live page still reads its own key', { skip: haveChrome ? false : 'Chrome not installed (PUPPETEER_SKIP_DOWNLOAD)', timeout: 90000 }, async () => {
+  const app = express(); app.use(express.json());
+  app.use('/js', express.static(path.resolve('public/js')));
+  registerCockpitRoutes(app, { dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'pl-rrmbm-')), readEntries: () => [], escapeHtml: esc });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
+  const LIVE_RAW = JSON.stringify({ best: { score: 1420, rank: 'Ramp Captain', onTime: 18, at: '2026-12-01', demo: false }, recent: [{ score: 1420, rank: 'Ramp Captain', onTime: 18, at: '2026-12-01', demo: false }] });
+  try {
+    const page = await browser.newPage();
+    const errs = []; page.on('pageerror', (e) => errs.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+    // seed the live game's key once, on the real origin, before any preview script runs
+    await page.goto(`${base}/js/ramprush-mb/preview.css`);
+    await page.evaluate((raw) => { localStorage.setItem('pilotlog.ramprush.v1.local', raw); }, LIVE_RAW);
+    await page.goto(`${base}/play/ramp-rush-mb`, { waitUntil: 'networkidle0' });
+    assert.deepEqual(await page.evaluate(() => window.__rampRushMb.migration()), { migrated: true, reason: 'migrated' });
+    assert.equal(await page.$eval('#rrBestScore', (e) => e.textContent), '1420');
+    assert.match(await page.$eval('#rrBestMeta', (e) => e.textContent), /Ramp Captain · 18 on time · carried over from the live game/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('pilotlog.ramprush.v1.local')), LIVE_RAW, 'live key untouched');
+    await page.reload({ waitUntil: 'networkidle0' });
+    assert.deepEqual(await page.evaluate(() => window.__rampRushMb.migration()), { migrated: false, reason: 'preview-key-exists' });
+    await page.goto(`${base}/play/ramp-rush`, { waitUntil: 'networkidle0' });
+    assert.equal(await page.$eval('#rrBestScore', (e) => e.textContent), '1420', 'live page still reads its own key');
+    assert.equal(await page.evaluate(() => localStorage.getItem('pilotlog.ramprush.v1.local')), LIVE_RAW, 'live key untouched after visiting both');
+    assert.deepEqual(errs, []);
+  } finally { await browser.close(); srv.close(); }
+});

@@ -64,9 +64,13 @@ test('compiled MoonBit module exposes the game API and stays CSP-safe (no eval /
   // The MoonBit core runtime seeds its hash-table hasher once at load (crypto.getRandomValues, Math.random
   // fallback). It only affects internal hashing, never game state (Map iteration is insertion-ordered), so it is
   // excluded from the purity scan; everything else must be free of host randomness, clocks and eval.
-  const src = fs.readFileSync('public/js/ramprush-mb/ramprush_mb.js', 'utf8')
-    .replace(/var _M0FPB12random__seed = \(\) => \{[\s\S]*?\n\};\n/, '');
-  assert.ok(!/random__seed\(\)[\s\S]*random__seed\(\)/.test(src), 'runtime hash seed is read once only');
+  // The committed artifact is minified (esbuild), so the runtime's seed function is found structurally, not by name.
+  const full = fs.readFileSync('public/js/ramprush-mb/ramprush_mb.js', 'utf8');
+  const m = full.match(/(?:var |,)([\w$]+)=\(\)=>\{const [\w$]+=globalThis\.crypto;[\s\S]*?Math\.random\(\)\*4294967296\)\|0\}/);
+  assert.ok(m, 'runtime hash-seed function present (shape changed? re-check purity by hand)');
+  const src = full.replace(m[0], '');
+  const seedName = m[1].replace(/\$/g, '\\$');
+  assert.ok((src.match(new RegExp('(?<![\\w$.])' + seedName + '\\(\\)', 'g')) || []).length <= 1, 'runtime hash seed is read once only');
   assert.ok(!/\beval\(|new Function|WebAssembly|Math\.random|Date\.now|\bfetch\(|document\.|window\.|localStorage|importScripts/.test(src));
   const shell = fs.readFileSync('public/js/ramprush-mb/shell.js', 'utf8');
   assert.ok(!/\beval\(|new Function|WebAssembly|innerHTML/.test(shell));

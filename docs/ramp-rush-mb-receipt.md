@@ -9,14 +9,25 @@ line-service training. Modelled on the receipts in Selûne v0.5.0 (SelûneCraft)
 
 | tool | version |
 |---|---|
-| moon | `moon 0.1.20261126 (ccd306a 2026-11-26)` |
-| moonc | `moonc v1.0.0-rc1+3c0520448 (2026-11-26)` |
+| moon | `moon 0.1.20261207 (454d7df 2026-12-07)` |
+| moonc | `moonc v1.0.0-rc2+ca74ebe6d (2026-12-04)` |
+| esbuild (minifier) | `0.24.2` (exact, via `npx esbuild@0.24.2`) |
 | Z3 (for `moon prove` only) | `4.13.4` |
-| target | `--target js --release` (ES module, `link.js.format = "esm"`) |
+| target | `--target js --release` (ES module, `link.js.format = "esm"`) → `esbuild --minify --format=esm --target=es2022 --legal-comments=none` |
 
-Build: `moonbit/ramprush-mb/build.sh` (runs `moon test --target js`, `moon build`, copies the artifact byte-for-byte,
-runs `moon prove` when Z3 is on PATH, regenerates the hash block below). **The compiled artifact is committed**, so
-CI and Railway never need MoonBit; `test/ramp-rush-mb.test.mjs` fails if a recorded hash no longer matches.
+Build: `moonbit/ramprush-mb/build.sh` runs `moon test --target js`, `moon build`, minifies with esbuild, writes the
+artifact, runs `moon prove` when Z3 is on PATH and regenerates the hash block below. The script **refuses to run on any
+other moon/moonc version** (exit 3; `MOONBIT_ALLOW_TOOLCHAIN_DRIFT=1` overrides for deliberate re-pinning).
+**The minified artifact is committed**, so Railway and the Node test job never need MoonBit; `test/ramp-rush-mb.test.mjs`
+fails if a recorded hash no longer matches.
+
+**Rebuild check in CI** (`MoonBit rebuild check` job in `.github/workflows/ci.yml`): installs the official MoonBit
+release, asserts the exact versions above, runs `build.sh --check` (rebuild → minify → `cmp` with the committed
+artifact) and fails if they differ. *How the pin works:* MoonBit's CDN only serves `latest` (older versions return 403),
+so the version cannot be requested, only **asserted**. If upstream moves on, the job fails loudly with a
+"TOOLCHAIN MISMATCH" message instead of silently building with something else; re-pin deliberately (edit the
+`PINNED_*` lines in `build.sh`, rebuild, commit). The job only runs when a MoonBit-related path changed, so unrelated PRs
+are not broken by an upstream release. The receipt hash test remains the always-on fallback.
 
 ## CSP
 
@@ -52,6 +63,10 @@ Last proof run: `moonbit/ramprush-mb/src/kernel/moon-prove.receipt.txt` (`Succee
   incident; wingtip clearance vs. won't-fit; slot timers (missed slot −60 + combo reset, late pay 25 %, divert after
   +15 s); on-time scoring incl. quick-turn 1.5× and combo multiplier; tug pushback; determinism; geometry and
   hit-testing; draw-call structure via a recording Canvas.
+- **Best-score carry-over** (`test/ramp-rush-mb-migrate.test.mjs`, 8 tests, part of `npm test`): copies `best` + `recent` from
+  the live key into an empty preview key, sanitises them, is idempotent, never overwrites an existing preview store,
+  ignores missing/malformed records, swallows storage errors, and a recording storage double proves the **live key is
+  never written, rewritten or removed** (the only mutation is one `setItem` on the preview key).
 - **Node tests against the compiled output** (`test/ramp-rush-mb.test.mjs`, 9 tests, part of `npm test`):
   - *Differential parity*: 22 full demo shifts (11 seeds × standard/short) and 5 mid-shift snapshots end in a state
     **deep-equal** to the live `model.js` + `autoplay.js` — every aircraft field, timer, equipment slot, score,
@@ -67,7 +82,8 @@ Last proof run: `moonbit/ramprush-mb/src/kernel/moon-prove.receipt.txt` (`Succee
 - **Headless browser smoke** (`test/ramp-rush-mb-browser.test.mjs`, skipped in CI like the live one because CI
   sets `PUPPETEER_SKIP_DOWNLOAD`; passed locally with Chrome 156): full turn by clicks + keyboard, misfuel strike,
   canvas click marshal, debrief + best score, demo shift, mobile layout, **touch taps on the canvas** (marshal +
-  select), zero console errors, CSP violations or off-origin requests.
+  select), zero console errors, CSP violations or off-origin requests; plus a real-page carry-over test (seed the live
+  key, load the preview, see the best score, reload, visit the live page: live key byte-identical throughout).
 
 ## Not covered
 
@@ -75,14 +91,16 @@ Last proof run: `moonbit/ramprush-mb/src/kernel/moon-prove.receipt.txt` (`Succee
   traffic mix, the autoplay policy, the DOM shell (`shell.js`), browser behaviour. These are tested (above) or not
   at all.
 - Raster output is not compared pixel-for-pixel; parity is at the canvas-API call level.
-- No real-device testing. Frame rates in the PR are Chrome device emulation with CDP CPU throttling.
-- The receipt binds sources ↔ hashes and artifact ↔ hash, but CI cannot rebuild the artifact from source (no
-  MoonBit in CI); a matching artifact hash proves "this is the committed build", the rebuild is a local step.
+- No real-device testing yet. Frame rates in the PR are Chrome device emulation with CDP CPU throttling. The
+  checklist for iOS Safari and Android Chrome is `docs/ramp-rush-mb-device-test-plan.md` (results still empty).
+- The receipt binds sources ↔ hashes ↔ artifacts; reproducibility from source is checked by the CI rebuild job, whose
+  strength is bounded by the version *assertion* (see above), not a download pin.
 - The MoonBit runtime seeds its internal hash-table hasher once at load (`crypto.getRandomValues`, `Math.random`
   fallback); it never reaches game state.
-- Known intended difference from live: when a player action ends the shift (third strike, GPU drive-off) the
-  preview shows the debrief immediately; the live build only raises it from the clock tick, which skips finished
-  shifts. Best shifts use a separate `localStorage` key (`pilotlog.ramprush-mb.v1.*`).
+- Debrief on a shift-ending action (third strike, GPU drive-off): the live game had a bug where the debrief only appeared
+  from the clock tick; it was fixed on main (PR #48) and the preview already showed it immediately, so the two now
+  behave the same (the MoonBit model sets the end flag in the action; the shell takes the debrief the same frame).
+  Best shifts use a separate `localStorage` key (`pilotlog.ramprush-mb.v1.*`), seeded once from the live key (above).
 
 ## Hashes
 
@@ -90,11 +108,11 @@ Last proof run: `moonbit/ramprush-mb/src/kernel/moon-prove.receipt.txt` (`Succee
 
 ### Source tree
 
-Source-tree digest (sha256 over the lines below): `e392cc0d2b4cf578daff7cf95aca0b922de44c8f16a3b8f65b67a932a5a0232e`
+Source-tree digest (sha256 over the lines below): `68029f9f27a6e6aae7e8cf81aeec40b89efcc6a74c9ea9e7bcd4bc4c8f7e7b9e`
 
 | sha256 | source |
 |---|---|
-| `90212bc7a376004ade87b98f2d5fd58dca8e83de93ccdb7f6197a3bbaae6a71d` | `moonbit/ramprush-mb/build.sh` |
+| `415bfb7b91d0debd4c6ade0ce2df33a468139db1244ed8f29266bdfa99fd6b70` | `moonbit/ramprush-mb/build.sh` |
 | `5c8e22449eaa22ad2c7581b08cd5db687780a9eacc54ea20db60878192a2391a` | `moonbit/ramprush-mb/moon.mod` |
 | `63a2acecc3f161aeab5136a18bad5b49266aeb5fdf6adfe4a2e88f344ffc262c` | `moonbit/ramprush-mb/src/kernel/kernel.mbt` |
 | `aada6d48fdc330e463f3a177f677f2664dd5430338a8e428c12561d885b593a5` | `moonbit/ramprush-mb/src/kernel/kernel_wbtest.mbt` |
@@ -115,8 +133,9 @@ Source-tree digest (sha256 over the lines below): `e392cc0d2b4cf578daff7cf95aca0
 
 | sha256 | artifact | raw bytes | gzip -9 bytes |
 |---|---|---:|---:|
-| `25a42094fcbc80f5990d85a676fa91b808389f83ba59de4edef41869359733c3` | `public/js/ramprush-mb/ramprush_mb.js` | 199698 | 30453 |
-| `248ec79b79dec51ab9c2b80c5a51ea9f4d40243646a107a054c3930af0017c86` | `public/js/ramprush-mb/shell.js` | 14352 | 5462 |
+| `c8f6e3d60e764b6bbfed94a2b5d9aa42823ec7931d07bac4b897965c6d670aad` | `public/js/ramprush-mb/ramprush_mb.js` | 56928 | 19461 |
+| `b88eef078ce7b585c3ada35fa7278c4c01d16b9131833821c052865b18343f62` | `public/js/ramprush-mb/shell.js` | 14741 | 5606 |
+| `b6a2d30c8d6ef56853802a5c2a98d565a96d4f42858fadfa6d4f5cdc35dc49f7` | `public/js/ramprush-mb/migrate.js` | 2354 | 1001 |
 | `511e2c3f9fd34daf0255e227cfb64495750d8dd547bbc5ceac9ff7c308b69348` | `public/js/ramprush-mb/preview.css` | 508 | 358 |
 | `c58db957d344ec8562e56ceac7794629c0d54a307ce5f55c8bb59130791ba886` | `pilotlog-cli/src/lib/ramprushmb/rampRushMbPage.mjs` | 7270 | 2987 |
 
@@ -127,7 +146,7 @@ Source-tree digest (sha256 over the lines below): `e392cc0d2b4cf578daff7cf95aca0
 | `440c251aa8bd0f063bd4c21bc98480205ab2f588772a9241ff25f842a85b8181` | `public/js/ramprush/model.js` | 21602 | 6950 |
 | `c4d51f1c42d9eb4196e842e656044b1b2760c80e627120054c3462e0bebed7fb` | `public/js/ramprush/autoplay.js` | 1864 | 868 |
 | `6f95e3d4ea4a22d6ae471cde62a46a821cd84a0af975429775060376d957bbd3` | `public/js/ramprush/render.js` | 13819 | 4513 |
-| `45d05bd0e7cbbd8095224b93cbe250480b4f6ef4b03e2289e6480d1304e494b5` | `public/js/ramprush/game.js` | 17674 | 6350 |
+| `85a7042e0de3e5692ba96005a78735bcdee26fdf6ace1cc84ca9b7fc031a80a1` | `public/js/ramprush/game.js` | 17833 | 6417 |
 
-Game JavaScript shipped: MoonBit preview 214050 B raw / 35915 B gzip (ramprush_mb.js + shell.js) vs live 54959 B raw / 18681 B gzip (4 modules, gzip summed per file). Both unminified, as served.
+Game JavaScript shipped: MoonBit preview 74023 B raw / 26068 B gzip (ramprush_mb.js minified by esbuild + shell.js + migrate.js, both as served; gzip summed per file) vs live 55118 B raw / 18748 B gzip (4 modules, unminified, as served).
 <!-- receipt:end -->
