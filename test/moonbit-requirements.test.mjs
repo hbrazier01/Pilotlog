@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import * as K from '../public/js/rules/requirements-kernel.mbt.js';
 import { requirementsSummary, entryRow, prepWindowStart as adapterWindow, PPL_ASEL_MINIMUMS as ADAPTER_MINIMUMS, CHUNK, KERNEL_VERSION, PROTOTYPE_LABEL } from '../public/js/rules/requirements.js';
 import { evaluate61109a, evaluate61109aJs, prepWindowStart, PPL_ASEL_MINIMUMS } from '../pilotlog-cli/src/lib/checkride/requirements.mjs';
-import { mbKernelEnabled, shadowCompareRequirements, exactPercentTie, floatShortfall, MB_KERNEL_FLAG } from '../pilotlog-cli/src/lib/rules/mbRequirements.mjs';
+import { mbKernelEnabled, shadowCompareRequirements, MB_KERNEL_FLAG } from '../pilotlog-cli/src/lib/rules/mbRequirements.mjs';
 import { REQS_RECEIPT_SOURCES, REQS_RECEIPT_ARTIFACTS, fileEntry } from '../scripts/moonbit-requirements-receipt.mjs';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; }; }
@@ -67,28 +67,20 @@ function randomOpts(r) {
   return { opts: o, asOfMs };
 }
 
-const TIES = { n: 0, float: 0 };
 function compare(entries, opts, label) {
   const js = evaluate61109aJs(entries, opts);
   const mb = requirementsSummary(entries, opts);
   assert.equal(mb.status, 'ok', label); assert.equal(mb.offGrid, 0, label);
   assert.equal(mb.asOf, js.asOf, label); assert.equal(mb.testDate, js.testDate, label);
-  let floatCases = 0;
   for (const [key, r] of Object.entries(js.requirements)) {
     const m = mb.requirements[key];
     assert.ok(m, `${label} ${key} present`);
-    if (floatShortfall(r, m)) { floatCases++; TIES.float++; } else assert.equal(m.met, r.met, `${label} ${key}.met: kernel=${m.met} js=${r.met}`);
-    for (const f of ['actual', 'deficit', 'unit']) assert.equal(m[f], r[f], `${label} ${key}.${f}: kernel=${m[f]} js=${r[f]}`);
-    if (m.pct !== r.pct) { // the one documented difference: exact-half percents, where JS float rounding can land one lower
-      const sc = r.unit === 'hours' ? 10 : 1;
-      assert.ok(m.pct - r.pct === 1 && exactPercentTie(Math.round(r.required * sc), Math.round(m.actual * sc)), `${label} ${key}.pct: kernel=${m.pct} js=${r.pct}`);
-      TIES.n++;
-    }
+    // exact: since the tenths fix in evaluate61109a there is no tolerated difference (float-sum met, exact-half percent)
+    for (const f of ['actual', 'met', 'deficit', 'pct', 'unit']) assert.equal(m[f], r[f], `${label} ${key}.${f}: kernel=${m[f]} js=${r[f]}`);
     assert.equal(m.required, r.required, `${label} ${key}.required`);
   }
   assert.deepEqual(Object.keys(mb.requirements), Object.keys(js.requirements));
-  assert.equal(mb.metCount, js.metCount + floatCases, label); assert.equal(mb.totalCount, js.totalCount, label); assert.equal(mb.allMet, mb.metCount === mb.totalCount, label);
-  if (!floatCases) assert.equal(mb.allMet, js.allMet, label);
+  assert.equal(mb.metCount, js.metCount, label); assert.equal(mb.totalCount, js.totalCount, label); assert.equal(mb.allMet, js.allMet, label);
   // the flights behind the two event requirements: same flight (same date) as the oracle's note names
   const nxc = js.requirements.nightXC.note || ''; const lsx = js.requirements.longSoloXC.note || '';
   if (mb.nightXCEntry !== null) assert.ok(nxc.startsWith(entries[mb.nightXCEntry].date + ':'), `${label} night XC flight: ${nxc}`); else assert.ok(!/^\d{4}-/.test(nxc), label);
@@ -110,7 +102,6 @@ test('differential: kernel == evaluate61109a on 6,000 seeded random logbooks (ev
     if (js.requirements.longSoloXC.met) seen.lsx++;
   }
   assert.ok(entries > 400000, `entries ${entries}`);
-  assert.ok(TIES.n > 0, 'the exact-half percent case was exercised');
   assert.ok(seen.met > 5000 && seen.unmet > 20000 && seen.nxc > 300 && seen.lsx > 300, JSON.stringify(seen));
 });
 
@@ -149,9 +140,8 @@ test('differential: logbooks tuned to land on, one below and one above each requ
     if (!log) continue;
     const { js, mb } = compare(log, opts, `tuned #${i} ${key} ${delta}`);
     tuned++; mb.requirements[key].met ? outcome.met++ : outcome.unmet++;
-    if (js.requirements[key].actual === js.requirements[key].required) assert.ok(js.requirements[key].met || floatShortfall(js.requirements[key], mb.requirements[key]));
+    if (js.requirements[key].actual === js.requirements[key].required) assert.equal(js.requirements[key].met, true, `tuned #${i} ${key}: displayed actual equals the minimum, so met`);
   }
-  assert.ok(TIES.float > 0, 'the float-sum case in the JS oracle was exercised');
   assert.ok(tuned > 2500 && outcome.met > 800 && outcome.unmet > 800, `tuned ${tuned} ${JSON.stringify(outcome)}`);
 });
 
@@ -236,19 +226,19 @@ test('monotonicity: adding a flight never lowers any actual, never un-meets a re
   }
 });
 
-test('float-sum finding: JS says met=false at exactly the minimum when tenths add up inexactly; the kernel sums whole tenths', () => {
+test('former float-sum finding: JS and the kernel both say met=true at exactly the minimum (1 + 0.2 + 1.4 + 0.4 = 2.9999999999999996 in floating point)', () => {
+  assert.equal([1, 0.2, 1.4, 0.4].reduce((a, b) => a + b, 0), 2.9999999999999996, 'the floating-point sum really is short');
   const log = [1, 0.2, 1.4, 0.4].map((h) => ({ date: '2026-09-0' + 1, totalTime: h, dual: h, checkridePrep: true }));
   const js = evaluate61109aJs(log, { asOf: ASOF }).requirements.checkridePrep; const mb = requirementsSummary(log, { asOf: ASOF }).requirements.checkridePrep;
-  assert.equal(js.actual, 3); assert.equal(js.met, false); assert.equal(js.deficit, 0); // JS: 2.9999999999999996 >= 3 is false
-  assert.equal(mb.actual, 3); assert.equal(mb.met, true); assert.equal(floatShortfall(js, mb), true);
-  assert.equal(floatShortfall({ ...js, met: true }, mb), false); assert.equal(floatShortfall({ ...js, actual: 2.9 }, mb), false);
+  assert.equal(js.actual, 3); assert.equal(js.met, true); assert.equal(js.deficit, 0); assert.equal(js.pct, 100);
+  assert.equal(mb.actual, 3); assert.equal(mb.met, true); assert.equal(mb.deficit, 0); assert.equal(mb.pct, 100);
 });
 
-test('exact-half percent ties: the kernel rounds half up; the JS float answer may be one lower, nothing else is excused', () => {
-  assert.equal(exactPercentTie(200, 199), true); assert.equal(exactPercentTie(200, 198), false); assert.equal(exactPercentTie(10, 10), false); assert.equal(exactPercentTie(0, 0), false);
+test('exact-half percents: JS and the kernel both round half up (19.9 of 20 h = 99.5 % -> 100)', () => {
+  assert.equal(Math.round(19.9 / 20 * 100), 99, 'plain floating-point Math.round lands one lower here');
   const js = evaluate61109aJs([{ date: '2026-09-01', totalTime: 19.9, dual: 19.9 }], { asOf: ASOF }).requirements.dualReceived;
   const mb = requirementsSummary([{ date: '2026-09-01', totalTime: 19.9, dual: 19.9 }], { asOf: ASOF }).requirements.dualReceived;
-  assert.equal(mb.pct, 100); assert.ok(js.pct === 99 || js.pct === 100); assert.equal(mb.met, false); assert.equal(mb.deficit, 0.1);
+  assert.equal(mb.pct, 100); assert.equal(js.pct, 100); assert.equal(mb.met, false); assert.equal(js.met, false); assert.equal(mb.deficit, 0.1); assert.equal(js.deficit, 0.1);
 });
 
 test('percent is monotone in the logged amount and rounds halves up (what the proof states for the percent)', () => {
@@ -269,7 +259,8 @@ test('adapter: off-grid values get documented slack, refused input is invalid, k
   assert.equal(entryRow({ nightLandings: 3 }).row[8], 3); assert.equal(entryRow({ nightLandings: 3, nightTakeoffs: 0 }).row[8], 0); assert.equal(entryRow({ nightLandings: 3, nightTakeoffs: null }).row[8], 3);
   const two = [{ date: '2026-09-01', totalTime: 1.25, dual: 1.25 }, { date: '2026-09-01', totalTime: 1.25, dual: 1.25 }];
   const mb = requirementsSummary(two, { asOf: ASOF }); const js = evaluate61109aJs(two, { asOf: ASOF });
-  assert.equal(js.requirements.totalTime.actual, 2.5); assert.equal(mb.requirements.totalTime.actual, 2.6); assert.equal(mb.offGrid, 2);
+  // both round each entry to tenths (1.25 h -> 13 tenths), so both say 2.6 (before the tenths fix JS rounded only the final sum: 2.5)
+  assert.equal(js.requirements.totalTime.actual, 2.6); assert.equal(mb.requirements.totalTime.actual, 2.6); assert.equal(mb.offGrid, 2);
   for (const bad of [{ totalTime: -1 }, { totalTime: 100001 }, { towerFullStops: -2 }, { xcDistanceNm: -5 }]) {
     const s = requirementsSummary([{ date: '2026-09-01', totalTime: 1, ...bad }], { asOf: ASOF }); assert.equal(s.status, 'invalid'); assert.equal(s.requirements, null); assert.equal(s.allMet, false);
   }
@@ -302,7 +293,7 @@ test('shadow compare: silent when kernel and JS agree, logs mismatches only outs
     assert.deepEqual(await shadowCompareRequirements(log, opts, evaluate61109aJs(log, opts), { env: { NODE_ENV: 'test' }, log: (...x) => logs.push(x) }), []);
   }
   const off = Array.from({ length: 40 }, () => ({ date: '2026-09-01', totalTime: 1.25, dual: 1.25 }));
-  assert.deepEqual(await shadowCompareRequirements(off, { asOf: ASOF }, evaluate61109aJs(off, { asOf: ASOF }), { log: (...x) => logs.push(x) }), [], 'off-grid slack');
+  assert.deepEqual(await shadowCompareRequirements(off, { asOf: ASOF }, evaluate61109aJs(off, { asOf: ASOF }), { log: (...x) => logs.push(x) }), [], 'off-grid: both round per entry');
   assert.equal(logs.length, 0);
   const log = [{ date: '2026-09-01', totalTime: 2, dual: 2 }]; const good = evaluate61109aJs(log, { asOf: ASOF });
   const wrong = JSON.parse(JSON.stringify(good)); wrong.requirements.totalTime.met = true; wrong.requirements.totalTime.pct = 50;
