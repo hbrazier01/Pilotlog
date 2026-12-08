@@ -48,17 +48,38 @@ predicate pointwise_le(p : FixedArray[Int], q : FixedArray[Int]) {
 ///|
 /// g is the age of the third most recent qualifying landing: the smallest age whose
 /// running sum reaches 3, or -1 when the window holds fewer than 3 landings.
+/// moon 0.1.20261126 emits a parenthesized right operand of && without its parentheses
+/// (A && (B || C) becomes A /\ B \/ C), so each disjunction / implication here is its own predicate.
 predicate is_third_age(p : FixedArray[Int], g : Int) {
-  p.length() == 92 &&
-  (
-    (g == -1 && p[91] < 3) ||
-    (
-      g >= 0 &&
-      g <= 90 &&
-      p[g + 1] >= 3 &&
-      (∀ j : Int, j >= 0 && j < g → p[j + 1] < 3)
-    )
-  )
+  p.length() == 92 && third_age_cases(p, g)
+}
+
+///|
+predicate third_age_none(p : FixedArray[Int], g : Int) {
+  g == -1 && p[91] < 3
+}
+
+///|
+predicate third_age_found(p : FixedArray[Int], g : Int) {
+  g >= 0 &&
+  g <= 90 &&
+  p[g + 1] >= 3 &&
+  (∀ j : Int, j >= 0 && j < g → p[j + 1] < 3)
+}
+
+///|
+predicate third_age_cases(p : FixedArray[Int], g : Int) {
+  third_age_none(p, g) || third_age_found(p, g)
+}
+
+///|
+predicate status_pre_a(count : Int, g : Int) {
+  g >= 0 || count < 3
+}
+
+///|
+predicate status_pre_b(count : Int, g : Int) {
+  g == -1 || count >= 3
 }
 
 ///|

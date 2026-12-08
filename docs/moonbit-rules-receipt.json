@@ -2,7 +2,7 @@
   "schema": "pilotlog-moonbit-receipt/1",
   "subject": "MoonBit rules kernel, slice 1: 90-day day/night takeoff and landing recency",
   "label": "Prototype computation, not an FAA determination.",
-  "recorded_at_utc": "2026-12-08T04:10:39.256Z",
+  "recorded_at_utc": "2026-12-08T06:18:58.143Z",
   "toolchain": {
     "moon": [
       "moon 0.1.20261126 (ccd306a 2026-11-26)",
@@ -16,6 +16,7 @@
     "scripts/build-moonbit-rules.sh",
     "moon test --target js|wasm-gc|native --deny-warn",
     "moon prove (math-int prelude)",
+    "node scripts/moonbit-mlw-audit.mjs moonbit/rules/currency/currency.proof.mlw",
     "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
     "moon build --target js --release",
     "npm test"
@@ -33,14 +34,21 @@
     },
     "machine_int_prelude": {
       "result": "proof_failure",
-      "valid": 25,
+      "valid": 53,
       "invalid": 0,
-      "timeout": 1,
+      "timeout": 2,
       "oom": 0,
       "step_limit": 0,
       "unknown": 0,
       "failure": 0
     }
+  },
+  "whyml_audit": {
+    "tool": "scripts/moonbit-mlw-audit.mjs",
+    "snapshot": "moonbit/rules/currency/currency.proof.mlw",
+    "findings": 0,
+    "compiler_bug": "moon 0.1.20261126 emits a parenthesized right operand of && without its parentheses (A && (B || C) becomes A /\\ B \\/ C, which Why3 reads as (A /\\ B) \\/ C; A && (B → C) becomes (A /\\ B) -> C)",
+    "note": "Before this PR the emitted WhyML had 2 findings: is_third_age (the p.length() == 92 conjunct bound only the first case) and the currency_status precondition (weaker than written). Both disjunctions are now their own predicates (third_age_cases, status_pre_a / status_pre_b) and re-proved"
   },
   "proven": [
     {
@@ -59,7 +67,7 @@
       "function": "third_recent_age",
       "property": "returns the age of the third most recent qualifying landing: the smallest age whose running sum reaches 3 (every younger age is below 3), or -1 exactly when the window holds fewer than 3",
       "math_int": "proved",
-      "machine_int": "proved"
+      "machine_int": "not proven (1 goal timed out)"
     },
     {
       "function": "is_current",
@@ -147,7 +155,7 @@
     "Full flight simulator / FTD credit, sole-manipulator-of-the-controls and the 61.57(b) exceptions; 61.57(c)/(d) instrument currency",
     "Time zones: dates are UTC calendar days; the pilot's local date at the moment of the check is not modeled",
     "Divergences from the JS oracle by design: future-dated entries are ignored by the kernel (the oracle counts them) and a landing exactly 90 calendar days ago counts all day (the oracle uses a rolling 90 x 24 h cutoff from the as-of timestamp)",
-    "Machine-integer (Int32 overflow) proofs of lemma_prefix_monotone: Z3 times out under the machine-int prelude on these goals; they are math-int proven, and every value the kernel handles is far below Int32 limits (<= 910,000 landings, day numbers <= 2,000,090)",
+    "Machine-integer (Int32 overflow) proofs of third_recent_age, lemma_prefix_monotone: Z3 times out under the machine-int prelude on these goals; they are math-int proven, and every value the kernel handles is far below Int32 limits (<= 910,000 landings, day numbers <= 2,000,090)",
     "The JS glue and adapter are not machine-proven; moonc's JS code generation and Why3/Z3 themselves are trusted",
     "Browser execution (the module is plain ES and runs in Node in CI; no page uses it yet)"
   ],
@@ -164,12 +172,12 @@
     },
     {
       "path": "moonbit/rules/currency/currency_spec.mbtp",
-      "sha256": "0cb7bfdef12e6a38628118f9b7ecd6f3b13e8251d9061fe1235db78a0ef28b13",
-      "bytes": 2331
+      "sha256": "dc985634d44f894d7cfd039c968580961cba8555f269524e46d911aae6832282",
+      "bytes": 2901
     },
     {
       "path": "moonbit/rules/currency/currency.mbt",
-      "sha256": "03defb74892ee0d51b353062e9ccfb20da28e081e954097ccafe480b1fe1c27d",
+      "sha256": "93bd8d7bc6e0c0505465dcc0cc826b665bd62a78c14e8382127adf887f96dfe7",
       "bytes": 7869
     },
     {
@@ -209,8 +217,18 @@
     },
     {
       "path": "scripts/build-moonbit-rules.sh",
-      "sha256": "0f896f21bb49c83d9b3e7faa5e46cdd977b031aaa7fc20031aafa0e0a93ea559",
-      "bytes": 1740
+      "sha256": "65910538758a11a691c556ba395d694a694967b7e9a41ecc996a8030942ceab8",
+      "bytes": 2073
+    },
+    {
+      "path": "moonbit/rules/currency/currency.proof.mlw",
+      "sha256": "38d9ac6a10b0375a7c76fe3d0b8e0bfa2764c8f035669b51aa99b220d58ea4c9",
+      "bytes": 34223
+    },
+    {
+      "path": "scripts/moonbit-mlw-audit.mjs",
+      "sha256": "50fa2ce828a308ec5d822f39d70c036a84a90e0ebfca1c6d1354e68e58dff10f",
+      "bytes": 2684
     }
   ],
   "artifacts": [

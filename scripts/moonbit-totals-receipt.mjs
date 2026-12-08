@@ -29,6 +29,8 @@ export const TOTALS_RECEIPT_SOURCES = [
   'pilotlog-cli/src/lib/rules/mbTotals.mjs',
   'test/moonbit-totals.test.mjs',
   'scripts/build-moonbit-totals.sh',
+  'moonbit/rules/totals/totals.proof.mlw',
+  'scripts/moonbit-mlw-audit.mjs',
 ];
 export const TOTALS_RECEIPT_ARTIFACTS = ['public/js/rules/totals-kernel.mbt.js'];
 
@@ -93,6 +95,8 @@ function main() {
   const math = proofStatus(arg('--math'));
   const machine = proofStatus(arg('--machine'));
   const wasmGc = arg('--wasm-gc');
+  const audit = JSON.parse(fs.readFileSync(arg('--audit'), 'utf8'));
+  const auditFindings = audit.reduce((n, a) => n + a.findings.length, 0);
   const proofs = Object.entries(FUNCS).map(([fn, property]) => ({
     function: fn, property,
     math_int: math.failed[fn] ? 'not proven: ' + math.failed[fn].join('; ') : 'proved',
@@ -114,11 +118,12 @@ function main() {
     label: 'Prototype computation, not an FAA determination.',
     recorded_at_utc: new Date().toISOString(),
     toolchain: toolVersions(),
-    commands: ['scripts/build-moonbit-totals.sh', 'moon test --target js|wasm-gc|native --deny-warn', 'moon prove (math-int prelude)', 'MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove', 'moon build --target js --release', 'npm test'],
+    commands: ['scripts/build-moonbit-totals.sh', 'moon test --target js|wasm-gc|native --deny-warn', 'moon prove (math-int prelude)', 'node scripts/moonbit-mlw-audit.mjs moonbit/rules/totals/totals.proof.mlw', 'MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove', 'moon build --target js --release', 'npm test'],
     verdict: {
       math_int_prelude: { result: math.result, ...math.summary },
       machine_int_prelude: { result: machine.result, ...machine.summary },
     },
+    whyml_audit: { tool: 'scripts/moonbit-mlw-audit.mjs', snapshot: 'moonbit/rules/totals/totals.proof.mlw', findings: auditFindings, compiler_bug: 'moon 0.1.20261126 emits a parenthesized right operand of && without its parentheses (A && (B || C) becomes A /\\ B \\/ C, which Why3 reads as (A /\\ B) \\/ C; A && (B → C) becomes (A /\\ B) -> C)', note: 'No finding before or after (no disjunction or implication as a right operand of &&)' },
     proven: proofs,
     tested: TESTED,
     not_covered: notCovered,
@@ -142,6 +147,10 @@ function main() {
     '',
     `- Math-integer prelude (default \`moon prove\`): **${math.result}**, ${math.summary.valid} valid, ${math.summary.timeout} timeout, ${math.summary.unknown} unknown, ${math.summary.invalid} invalid.`,
     `- Machine-integer prelude (Int32 overflow modeled): **${machine.result}**, ${machine.summary.valid} valid, ${machine.summary.timeout} timeout, ${machine.summary.unknown} unknown, ${machine.summary.invalid} invalid.`,
+    '',
+    '## WhyML precedence audit',
+    '',
+    `Compiler bug: ${receipt.whyml_audit.compiler_bug}. ${receipt.whyml_audit.note}. Findings in the emitted WhyML (committed as \`${receipt.whyml_audit.snapshot}\`, audited in CI): **${auditFindings}**.`,
     '',
     '## Machine-proven (moon prove → Why3 → Z3)',
     '',

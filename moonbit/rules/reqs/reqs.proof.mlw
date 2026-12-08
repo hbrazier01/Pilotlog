@@ -1,0 +1,2428 @@
+module Pkg_8_pilotlog_5_rules_4_reqs
+  use int.Int
+  use bool.Bool
+  use ref.Ref
+  use array.Array
+  use moonbit_builtin_prelude.FixedArray as Moonbit_builtin_prelude_FixedArray
+  use moonbit_builtin_prelude.Int as Moonbit_builtin_prelude_Int
+  
+  predicate fld_ok (a: array Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.eq
+        (a.Moonbit_builtin_prelude_FixedArray.length)
+        (Moonbit_builtin_prelude_Int.of_int 64))
+      /\
+      (forall i : Moonbit_builtin_prelude_Int.t.
+         ((Moonbit_builtin_prelude_Int.ge
+              i
+              (Moonbit_builtin_prelude_Int.of_int 0))
+            /\
+            (Moonbit_builtin_prelude_Int.lt
+                i
+                (Moonbit_builtin_prelude_Int.of_int 64)))
+           ->
+           (Moonbit_builtin_prelude_Int.le
+               (Moonbit_builtin_prelude_Int.of_int 0)
+               (Moonbit_builtin_prelude_FixedArray.get a i))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               (Moonbit_builtin_prelude_FixedArray.get a i)
+               (Moonbit_builtin_prelude_Int.of_int 1000000)))
+  
+  predicate is_prefix64 (a: array Moonbit_builtin_prelude_Int.t) (p: 
+    array
+      Moonbit_builtin_prelude_Int.t) =
+    (((Moonbit_builtin_prelude_Int.eq
+          (a.Moonbit_builtin_prelude_FixedArray.length)
+          (Moonbit_builtin_prelude_Int.of_int 64))
+        /\
+        (Moonbit_builtin_prelude_Int.eq
+            (p.Moonbit_builtin_prelude_FixedArray.length)
+            (Moonbit_builtin_prelude_Int.of_int 65)))
+       /\
+       (Moonbit_builtin_prelude_Int.eq
+           (Moonbit_builtin_prelude_FixedArray.get
+               p
+               (Moonbit_builtin_prelude_Int.of_int 0))
+           (Moonbit_builtin_prelude_Int.of_int 0)))
+      /\
+      (forall i : Moonbit_builtin_prelude_Int.t.
+         ((Moonbit_builtin_prelude_Int.ge
+              i
+              (Moonbit_builtin_prelude_Int.of_int 0))
+            /\
+            (Moonbit_builtin_prelude_Int.lt
+                i
+                (Moonbit_builtin_prelude_Int.of_int 64)))
+           ->
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.add
+                       i
+                       (Moonbit_builtin_prelude_Int.of_int 1)))
+               (Moonbit_builtin_prelude_Int.add
+                   (Moonbit_builtin_prelude_FixedArray.get p i)
+                   (Moonbit_builtin_prelude_FixedArray.get a i))))
+  
+  predicate is_dxc (r: Moonbit_builtin_prelude_Int.t) (d: Moonbit_builtin_prelude_Int.t) (x: 
+    Moonbit_builtin_prelude_Int.t) =
+    (((((Moonbit_builtin_prelude_Int.gt
+            d
+            (Moonbit_builtin_prelude_Int.of_int 0))
+          /\
+          (Moonbit_builtin_prelude_Int.gt
+              x
+              (Moonbit_builtin_prelude_Int.of_int 0)))
+         /\
+         (Moonbit_builtin_prelude_Int.le x d))
+        /\
+        (Moonbit_builtin_prelude_Int.eq r x))
+       \/
+       (((Moonbit_builtin_prelude_Int.gt
+             d
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.gt
+               x
+               (Moonbit_builtin_prelude_Int.of_int 0)))
+          /\
+          (Moonbit_builtin_prelude_Int.gt x d))
+       /\
+       (Moonbit_builtin_prelude_Int.eq r d))
+      \/
+      (not ((Moonbit_builtin_prelude_Int.gt
+                d
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.gt
+                  x
+                  (Moonbit_builtin_prelude_Int.of_int 0))))
+      /\
+      (Moonbit_builtin_prelude_Int.eq
+          r
+          (Moonbit_builtin_prelude_Int.of_int 0))
+  
+  predicate is_sxc (r: Moonbit_builtin_prelude_Int.t) (s: Moonbit_builtin_prelude_Int.t) (x: 
+    Moonbit_builtin_prelude_Int.t) (c: Moonbit_builtin_prelude_Int.t) =
+    (((((Moonbit_builtin_prelude_Int.gt
+            s
+            (Moonbit_builtin_prelude_Int.of_int 0))
+          /\
+          (Moonbit_builtin_prelude_Int.gt
+              x
+              (Moonbit_builtin_prelude_Int.of_int 0)))
+         /\
+         (Moonbit_builtin_prelude_Int.le x s))
+        /\
+        (Moonbit_builtin_prelude_Int.eq r x))
+       \/
+       (((Moonbit_builtin_prelude_Int.gt
+             s
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.gt
+               x
+               (Moonbit_builtin_prelude_Int.of_int 0)))
+          /\
+          (Moonbit_builtin_prelude_Int.gt x s))
+       /\
+       (Moonbit_builtin_prelude_Int.eq r s))
+      \/
+      (not ((Moonbit_builtin_prelude_Int.gt
+                s
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.gt
+                  x
+                  (Moonbit_builtin_prelude_Int.of_int 0))))
+      /\
+      (Moonbit_builtin_prelude_Int.eq r c)
+  
+  predicate is_ndual (r: Moonbit_builtin_prelude_Int.t) (n: Moonbit_builtin_prelude_Int.t) (d: 
+    Moonbit_builtin_prelude_Int.t) =
+    (((((Moonbit_builtin_prelude_Int.gt
+            n
+            (Moonbit_builtin_prelude_Int.of_int 0))
+          /\
+          (Moonbit_builtin_prelude_Int.gt
+              d
+              (Moonbit_builtin_prelude_Int.of_int 0)))
+         /\
+         (Moonbit_builtin_prelude_Int.le n d))
+        /\
+        (Moonbit_builtin_prelude_Int.eq r n))
+       \/
+       (((Moonbit_builtin_prelude_Int.gt
+             n
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.gt
+               d
+               (Moonbit_builtin_prelude_Int.of_int 0)))
+          /\
+          (Moonbit_builtin_prelude_Int.gt n d))
+       /\
+       (Moonbit_builtin_prelude_Int.eq r d))
+      \/
+      (not ((Moonbit_builtin_prelude_Int.gt
+                n
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.gt
+                  d
+                  (Moonbit_builtin_prelude_Int.of_int 0))))
+      /\
+      (Moonbit_builtin_prelude_Int.eq
+          r
+          (Moonbit_builtin_prelude_Int.of_int 0))
+  
+  predicate is_gate2 (r: Moonbit_builtin_prelude_Int.t) (c: Moonbit_builtin_prelude_Int.t) (g1: 
+    Moonbit_builtin_prelude_Int.t) (g2: Moonbit_builtin_prelude_Int.t) =
+    (((Moonbit_builtin_prelude_Int.gt
+          g1
+          (Moonbit_builtin_prelude_Int.of_int 0))
+        /\
+        (Moonbit_builtin_prelude_Int.gt
+            g2
+            (Moonbit_builtin_prelude_Int.of_int 0)))
+       /\
+       (Moonbit_builtin_prelude_Int.eq r c))
+      \/
+      (not ((Moonbit_builtin_prelude_Int.gt
+                g1
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.gt
+                  g2
+                  (Moonbit_builtin_prelude_Int.of_int 0))))
+      /\
+      (Moonbit_builtin_prelude_Int.eq
+          r
+          (Moonbit_builtin_prelude_Int.of_int 0))
+  
+  predicate is_gate1 (r: Moonbit_builtin_prelude_Int.t) (c: Moonbit_builtin_prelude_Int.t) (g: 
+    Moonbit_builtin_prelude_Int.t) =
+    ((Moonbit_builtin_prelude_Int.gt g (Moonbit_builtin_prelude_Int.of_int 0))
+       /\
+       (Moonbit_builtin_prelude_Int.eq r c))
+      \/
+      (not (Moonbit_builtin_prelude_Int.gt
+               g
+               (Moonbit_builtin_prelude_Int.of_int 0)))
+      /\
+      (Moonbit_builtin_prelude_Int.eq
+          r
+          (Moonbit_builtin_prelude_Int.of_int 0))
+  
+  predicate is_instr (r: Moonbit_builtin_prelude_Int.t) (ai: Moonbit_builtin_prelude_Int.t) (si: 
+    Moonbit_builtin_prelude_Int.t) (t: Moonbit_builtin_prelude_Int.t) =
+    ((((Moonbit_builtin_prelude_Int.gt
+           t
+           (Moonbit_builtin_prelude_Int.of_int 0))
+         /\
+         (Moonbit_builtin_prelude_Int.le
+             (Moonbit_builtin_prelude_Int.add ai si)
+             t))
+        /\
+        (Moonbit_builtin_prelude_Int.eq
+            r
+            (Moonbit_builtin_prelude_Int.add ai si)))
+       \/
+       ((Moonbit_builtin_prelude_Int.gt
+            t
+            (Moonbit_builtin_prelude_Int.of_int 0))
+          /\
+          (Moonbit_builtin_prelude_Int.gt
+              (Moonbit_builtin_prelude_Int.add ai si)
+              t))
+       /\
+       (Moonbit_builtin_prelude_Int.eq r t))
+      \/
+      (Moonbit_builtin_prelude_Int.eq
+          t
+          (Moonbit_builtin_prelude_Int.of_int 0))
+      /\
+      (Moonbit_builtin_prelude_Int.eq
+          r
+          (Moonbit_builtin_prelude_Int.add ai si))
+  
+  predicate is_nxc (n: Moonbit_builtin_prelude_Int.t) (d: Moonbit_builtin_prelude_Int.t) (x: 
+    Moonbit_builtin_prelude_Int.t) (dist: Moonbit_builtin_prelude_Int.t) (mind: 
+    Moonbit_builtin_prelude_Int.t) =
+    (((Moonbit_builtin_prelude_Int.gt
+          n
+          (Moonbit_builtin_prelude_Int.of_int 0))
+        /\
+        (Moonbit_builtin_prelude_Int.gt
+            d
+            (Moonbit_builtin_prelude_Int.of_int 0)))
+       /\
+       (Moonbit_builtin_prelude_Int.gt
+           x
+           (Moonbit_builtin_prelude_Int.of_int 0)))
+      /\
+      (Moonbit_builtin_prelude_Int.gt dist mind)
+  
+  predicate is_lsx (s: Moonbit_builtin_prelude_Int.t) (x: Moonbit_builtin_prelude_Int.t) (dist: 
+    Moonbit_builtin_prelude_Int.t) (pts: Moonbit_builtin_prelude_Int.t) (leg: 
+    Moonbit_builtin_prelude_Int.t) (mind: Moonbit_builtin_prelude_Int.t) (minp: 
+    Moonbit_builtin_prelude_Int.t) (minl: Moonbit_builtin_prelude_Int.t) =
+    ((((Moonbit_builtin_prelude_Int.gt
+           s
+           (Moonbit_builtin_prelude_Int.of_int 0))
+         /\
+         (Moonbit_builtin_prelude_Int.gt
+             x
+             (Moonbit_builtin_prelude_Int.of_int 0)))
+        /\
+        (Moonbit_builtin_prelude_Int.ge dist mind))
+       /\
+       (Moonbit_builtin_prelude_Int.ge pts minp))
+      /\
+      (Moonbit_builtin_prelude_Int.gt leg minl)
+  
+  predicate pct_full (res: Moonbit_builtin_prelude_Int.t) (required: 
+    Moonbit_builtin_prelude_Int.t) (actual: Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.ge actual required)
+      /\
+      (Moonbit_builtin_prelude_Int.eq
+          res
+          (Moonbit_builtin_prelude_Int.of_int 100))
+  
+  predicate pct_part (res: Moonbit_builtin_prelude_Int.t) (required: 
+    Moonbit_builtin_prelude_Int.t) (actual: Moonbit_builtin_prelude_Int.t) =
+    ((Moonbit_builtin_prelude_Int.lt actual required)
+       /\
+       (Moonbit_builtin_prelude_Int.le
+           (Moonbit_builtin_prelude_Int.mul
+               (Moonbit_builtin_prelude_Int.mul
+                   (Moonbit_builtin_prelude_Int.of_int 2)
+                   required)
+               res)
+           (Moonbit_builtin_prelude_Int.add
+               (Moonbit_builtin_prelude_Int.mul
+                   (Moonbit_builtin_prelude_Int.of_int 200)
+                   actual)
+               required)))
+      /\
+      (Moonbit_builtin_prelude_Int.lt
+          (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_Int.mul
+                  (Moonbit_builtin_prelude_Int.of_int 200)
+                  actual)
+              required)
+          (Moonbit_builtin_prelude_Int.mul
+              (Moonbit_builtin_prelude_Int.mul
+                  (Moonbit_builtin_prelude_Int.of_int 2)
+                  required)
+              (Moonbit_builtin_prelude_Int.add
+                  res
+                  (Moonbit_builtin_prelude_Int.of_int 1))))
+  
+  predicate pct_cases (res: Moonbit_builtin_prelude_Int.t) (required: 
+    Moonbit_builtin_prelude_Int.t) (actual: Moonbit_builtin_prelude_Int.t) =
+    (pct_full res required actual) \/ (pct_part res required actual)
+  
+  predicate is_pct (res: Moonbit_builtin_prelude_Int.t) (required: Moonbit_builtin_prelude_Int.t) (actual: 
+    Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.gt
+        required
+        (Moonbit_builtin_prelude_Int.of_int 0))
+      /\
+      (pct_cases res required actual)
+  
+  predicate is_deficit (res: Moonbit_builtin_prelude_Int.t) (required: 
+    Moonbit_builtin_prelude_Int.t) (actual: Moonbit_builtin_prelude_Int.t) =
+    ((Moonbit_builtin_prelude_Int.ge actual required)
+       /\
+       (Moonbit_builtin_prelude_Int.eq
+           res
+           (Moonbit_builtin_prelude_Int.of_int 0)))
+      \/
+      (Moonbit_builtin_prelude_Int.lt actual required)
+      /\
+      (Moonbit_builtin_prelude_Int.eq
+          res
+          (Moonbit_builtin_prelude_Int.sub required actual))
+  
+  let prefix64 (a : array Moonbit_builtin_prelude_Int.t) : (array
+                                                              Moonbit_builtin_prelude_Int.t)
+    requires { fld_ok a }
+    returns { res -> is_prefix64 a res }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.le
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_Int.of_int 0)
+                             (Moonbit_builtin_prelude_FixedArray.get res i))
+                         /\
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_FixedArray.get res i)
+                             (Moonbit_builtin_prelude_Int.mul
+                                 (Moonbit_builtin_prelude_Int.of_int 1000000)
+                                 i)) }
+  = let p =
+      Moonbit_builtin_prelude_FixedArray.make_checked
+        (Moonbit_builtin_prelude_Int.of_int 65)
+        (Moonbit_builtin_prelude_Int.of_int 0) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             (p.Moonbit_builtin_prelude_FixedArray.length)
+             (Moonbit_builtin_prelude_Int.of_int 65))
+           /\
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+               (Moonbit_builtin_prelude_Int.of_int 0)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.lt i k))
+             ->
+             (Moonbit_builtin_prelude_Int.eq
+                 (Moonbit_builtin_prelude_FixedArray.get
+                     p
+                     (Moonbit_builtin_prelude_Int.add
+                         i
+                         (Moonbit_builtin_prelude_Int.of_int 1)))
+                 (Moonbit_builtin_prelude_Int.add
+                     (Moonbit_builtin_prelude_FixedArray.get p i)
+                     (Moonbit_builtin_prelude_FixedArray.get a i))) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.le i k))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_Int.of_int 0)
+                 (Moonbit_builtin_prelude_FixedArray.get p i))
+             /\
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_Int.mul
+                     (Moonbit_builtin_prelude_Int.of_int 1000000)
+                     i)) }
+       (Moonbit_builtin_prelude_FixedArray.set_checked
+           p
+           (Moonbit_builtin_prelude_Int.add
+              k
+              (Moonbit_builtin_prelude_Int.of_int 1))
+           (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_FixedArray.get_checked p k)
+              (Moonbit_builtin_prelude_FixedArray.get_checked a k)));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    p
+  
+  let prefix_dxc (d : array Moonbit_builtin_prelude_Int.t) (x : array
+                                                                  Moonbit_builtin_prelude_Int.t) : 
+    (array Moonbit_builtin_prelude_Int.t)
+    requires { (fld_ok d) /\ (fld_ok x) }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         (res.Moonbit_builtin_prelude_FixedArray.length)
+                         (Moonbit_builtin_prelude_Int.of_int 65))
+                       /\
+                       (Moonbit_builtin_prelude_Int.eq
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                           (Moonbit_builtin_prelude_Int.of_int 0)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.lt
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (is_dxc
+                            (Moonbit_builtin_prelude_Int.sub
+                                (Moonbit_builtin_prelude_FixedArray.get
+                                    res
+                                    (Moonbit_builtin_prelude_Int.add
+                                        i
+                                        (Moonbit_builtin_prelude_Int.of_int 1)))
+                                (Moonbit_builtin_prelude_FixedArray.get res i))
+                            (Moonbit_builtin_prelude_FixedArray.get d i)
+                            (Moonbit_builtin_prelude_FixedArray.get x i)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.le
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_Int.of_int 0)
+                             (Moonbit_builtin_prelude_FixedArray.get res i))
+                         /\
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_FixedArray.get res i)
+                             (Moonbit_builtin_prelude_Int.mul
+                                 (Moonbit_builtin_prelude_Int.of_int 1000000)
+                                 i)) }
+  = let p =
+      Moonbit_builtin_prelude_FixedArray.make_checked
+        (Moonbit_builtin_prelude_Int.of_int 65)
+        (Moonbit_builtin_prelude_Int.of_int 0) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             (p.Moonbit_builtin_prelude_FixedArray.length)
+             (Moonbit_builtin_prelude_Int.of_int 65))
+           /\
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+               (Moonbit_builtin_prelude_Int.of_int 0)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.lt i k))
+             ->
+             (is_dxc
+                (Moonbit_builtin_prelude_Int.sub
+                    (Moonbit_builtin_prelude_FixedArray.get
+                        p
+                        (Moonbit_builtin_prelude_Int.add
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 1)))
+                    (Moonbit_builtin_prelude_FixedArray.get p i))
+                (Moonbit_builtin_prelude_FixedArray.get d i)
+                (Moonbit_builtin_prelude_FixedArray.get x i)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.le i k))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_Int.of_int 0)
+                 (Moonbit_builtin_prelude_FixedArray.get p i))
+             /\
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_Int.mul
+                     (Moonbit_builtin_prelude_Int.of_int 1000000)
+                     i)) }
+       (let r =
+          if (if (Moonbit_builtin_prelude_Int.gt
+                    (Moonbit_builtin_prelude_FixedArray.get_checked d k)
+                    (Moonbit_builtin_prelude_Int.of_int 0)) then
+                (Moonbit_builtin_prelude_Int.gt
+                   (Moonbit_builtin_prelude_FixedArray.get_checked x k)
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+              else false) then
+            (if (Moonbit_builtin_prelude_Int.le
+                   (Moonbit_builtin_prelude_FixedArray.get_checked x k)
+                   (Moonbit_builtin_prelude_FixedArray.get_checked d k)) then
+               (Moonbit_builtin_prelude_FixedArray.get_checked x k)
+             else (Moonbit_builtin_prelude_FixedArray.get_checked d k))
+          else (Moonbit_builtin_prelude_Int.of_int 0) in
+        Moonbit_builtin_prelude_FixedArray.set_checked
+           p
+           (Moonbit_builtin_prelude_Int.add
+              k
+              (Moonbit_builtin_prelude_Int.of_int 1))
+           (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_FixedArray.get_checked p k)
+              r));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    p
+  
+  let prefix_sxc (s : array Moonbit_builtin_prelude_Int.t) (x : array
+                                                                  Moonbit_builtin_prelude_Int.t) (c : 
+    array
+      Moonbit_builtin_prelude_Int.t) : (array Moonbit_builtin_prelude_Int.t)
+    requires { (fld_ok s) /\ (fld_ok x) /\ (fld_ok c) }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         (res.Moonbit_builtin_prelude_FixedArray.length)
+                         (Moonbit_builtin_prelude_Int.of_int 65))
+                       /\
+                       (Moonbit_builtin_prelude_Int.eq
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                           (Moonbit_builtin_prelude_Int.of_int 0)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.lt
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (is_sxc
+                            (Moonbit_builtin_prelude_Int.sub
+                                (Moonbit_builtin_prelude_FixedArray.get
+                                    res
+                                    (Moonbit_builtin_prelude_Int.add
+                                        i
+                                        (Moonbit_builtin_prelude_Int.of_int 1)))
+                                (Moonbit_builtin_prelude_FixedArray.get res i))
+                            (Moonbit_builtin_prelude_FixedArray.get s i)
+                            (Moonbit_builtin_prelude_FixedArray.get x i)
+                            (Moonbit_builtin_prelude_FixedArray.get c i)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.le
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_Int.of_int 0)
+                             (Moonbit_builtin_prelude_FixedArray.get res i))
+                         /\
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_FixedArray.get res i)
+                             (Moonbit_builtin_prelude_Int.mul
+                                 (Moonbit_builtin_prelude_Int.of_int 1000000)
+                                 i)) }
+  = let p =
+      Moonbit_builtin_prelude_FixedArray.make_checked
+        (Moonbit_builtin_prelude_Int.of_int 65)
+        (Moonbit_builtin_prelude_Int.of_int 0) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             (p.Moonbit_builtin_prelude_FixedArray.length)
+             (Moonbit_builtin_prelude_Int.of_int 65))
+           /\
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+               (Moonbit_builtin_prelude_Int.of_int 0)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.lt i k))
+             ->
+             (is_sxc
+                (Moonbit_builtin_prelude_Int.sub
+                    (Moonbit_builtin_prelude_FixedArray.get
+                        p
+                        (Moonbit_builtin_prelude_Int.add
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 1)))
+                    (Moonbit_builtin_prelude_FixedArray.get p i))
+                (Moonbit_builtin_prelude_FixedArray.get s i)
+                (Moonbit_builtin_prelude_FixedArray.get x i)
+                (Moonbit_builtin_prelude_FixedArray.get c i)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.le i k))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_Int.of_int 0)
+                 (Moonbit_builtin_prelude_FixedArray.get p i))
+             /\
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_Int.mul
+                     (Moonbit_builtin_prelude_Int.of_int 1000000)
+                     i)) }
+       (let r =
+          if (if (Moonbit_builtin_prelude_Int.gt
+                    (Moonbit_builtin_prelude_FixedArray.get_checked s k)
+                    (Moonbit_builtin_prelude_Int.of_int 0)) then
+                (Moonbit_builtin_prelude_Int.gt
+                   (Moonbit_builtin_prelude_FixedArray.get_checked x k)
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+              else false) then
+            (if (Moonbit_builtin_prelude_Int.le
+                   (Moonbit_builtin_prelude_FixedArray.get_checked x k)
+                   (Moonbit_builtin_prelude_FixedArray.get_checked s k)) then
+               (Moonbit_builtin_prelude_FixedArray.get_checked x k)
+             else (Moonbit_builtin_prelude_FixedArray.get_checked s k))
+          else (Moonbit_builtin_prelude_FixedArray.get_checked c k) in
+        Moonbit_builtin_prelude_FixedArray.set_checked
+           p
+           (Moonbit_builtin_prelude_Int.add
+              k
+              (Moonbit_builtin_prelude_Int.of_int 1))
+           (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_FixedArray.get_checked p k)
+              r));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    p
+  
+  let prefix_ndual (n : array Moonbit_builtin_prelude_Int.t) (d : array
+                                                                    Moonbit_builtin_prelude_Int.t) : 
+    (array Moonbit_builtin_prelude_Int.t)
+    requires { (fld_ok n) /\ (fld_ok d) }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         (res.Moonbit_builtin_prelude_FixedArray.length)
+                         (Moonbit_builtin_prelude_Int.of_int 65))
+                       /\
+                       (Moonbit_builtin_prelude_Int.eq
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                           (Moonbit_builtin_prelude_Int.of_int 0)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.lt
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (is_ndual
+                            (Moonbit_builtin_prelude_Int.sub
+                                (Moonbit_builtin_prelude_FixedArray.get
+                                    res
+                                    (Moonbit_builtin_prelude_Int.add
+                                        i
+                                        (Moonbit_builtin_prelude_Int.of_int 1)))
+                                (Moonbit_builtin_prelude_FixedArray.get res i))
+                            (Moonbit_builtin_prelude_FixedArray.get n i)
+                            (Moonbit_builtin_prelude_FixedArray.get d i)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.le
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_Int.of_int 0)
+                             (Moonbit_builtin_prelude_FixedArray.get res i))
+                         /\
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_FixedArray.get res i)
+                             (Moonbit_builtin_prelude_Int.mul
+                                 (Moonbit_builtin_prelude_Int.of_int 1000000)
+                                 i)) }
+  = let p =
+      Moonbit_builtin_prelude_FixedArray.make_checked
+        (Moonbit_builtin_prelude_Int.of_int 65)
+        (Moonbit_builtin_prelude_Int.of_int 0) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             (p.Moonbit_builtin_prelude_FixedArray.length)
+             (Moonbit_builtin_prelude_Int.of_int 65))
+           /\
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+               (Moonbit_builtin_prelude_Int.of_int 0)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.lt i k))
+             ->
+             (is_ndual
+                (Moonbit_builtin_prelude_Int.sub
+                    (Moonbit_builtin_prelude_FixedArray.get
+                        p
+                        (Moonbit_builtin_prelude_Int.add
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 1)))
+                    (Moonbit_builtin_prelude_FixedArray.get p i))
+                (Moonbit_builtin_prelude_FixedArray.get n i)
+                (Moonbit_builtin_prelude_FixedArray.get d i)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.le i k))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_Int.of_int 0)
+                 (Moonbit_builtin_prelude_FixedArray.get p i))
+             /\
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_Int.mul
+                     (Moonbit_builtin_prelude_Int.of_int 1000000)
+                     i)) }
+       (let r =
+          if (if (Moonbit_builtin_prelude_Int.gt
+                    (Moonbit_builtin_prelude_FixedArray.get_checked n k)
+                    (Moonbit_builtin_prelude_Int.of_int 0)) then
+                (Moonbit_builtin_prelude_Int.gt
+                   (Moonbit_builtin_prelude_FixedArray.get_checked d k)
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+              else false) then
+            (if (Moonbit_builtin_prelude_Int.le
+                   (Moonbit_builtin_prelude_FixedArray.get_checked n k)
+                   (Moonbit_builtin_prelude_FixedArray.get_checked d k)) then
+               (Moonbit_builtin_prelude_FixedArray.get_checked n k)
+             else (Moonbit_builtin_prelude_FixedArray.get_checked d k))
+          else (Moonbit_builtin_prelude_Int.of_int 0) in
+        Moonbit_builtin_prelude_FixedArray.set_checked
+           p
+           (Moonbit_builtin_prelude_Int.add
+              k
+              (Moonbit_builtin_prelude_Int.of_int 1))
+           (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_FixedArray.get_checked p k)
+              r));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    p
+  
+  let prefix_gate2 (c : array Moonbit_builtin_prelude_Int.t) (g1 : array
+                                                                    Moonbit_builtin_prelude_Int.t) (g2 : 
+    array
+      Moonbit_builtin_prelude_Int.t) : (array Moonbit_builtin_prelude_Int.t)
+    requires { (fld_ok c) /\ (fld_ok g1) /\ (fld_ok g2) }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         (res.Moonbit_builtin_prelude_FixedArray.length)
+                         (Moonbit_builtin_prelude_Int.of_int 65))
+                       /\
+                       (Moonbit_builtin_prelude_Int.eq
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                           (Moonbit_builtin_prelude_Int.of_int 0)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.lt
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (is_gate2
+                            (Moonbit_builtin_prelude_Int.sub
+                                (Moonbit_builtin_prelude_FixedArray.get
+                                    res
+                                    (Moonbit_builtin_prelude_Int.add
+                                        i
+                                        (Moonbit_builtin_prelude_Int.of_int 1)))
+                                (Moonbit_builtin_prelude_FixedArray.get res i))
+                            (Moonbit_builtin_prelude_FixedArray.get c i)
+                            (Moonbit_builtin_prelude_FixedArray.get g1 i)
+                            (Moonbit_builtin_prelude_FixedArray.get g2 i)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.le
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_Int.of_int 0)
+                             (Moonbit_builtin_prelude_FixedArray.get res i))
+                         /\
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_FixedArray.get res i)
+                             (Moonbit_builtin_prelude_Int.mul
+                                 (Moonbit_builtin_prelude_Int.of_int 1000000)
+                                 i)) }
+  = let p =
+      Moonbit_builtin_prelude_FixedArray.make_checked
+        (Moonbit_builtin_prelude_Int.of_int 65)
+        (Moonbit_builtin_prelude_Int.of_int 0) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             (p.Moonbit_builtin_prelude_FixedArray.length)
+             (Moonbit_builtin_prelude_Int.of_int 65))
+           /\
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+               (Moonbit_builtin_prelude_Int.of_int 0)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.lt i k))
+             ->
+             (is_gate2
+                (Moonbit_builtin_prelude_Int.sub
+                    (Moonbit_builtin_prelude_FixedArray.get
+                        p
+                        (Moonbit_builtin_prelude_Int.add
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 1)))
+                    (Moonbit_builtin_prelude_FixedArray.get p i))
+                (Moonbit_builtin_prelude_FixedArray.get c i)
+                (Moonbit_builtin_prelude_FixedArray.get g1 i)
+                (Moonbit_builtin_prelude_FixedArray.get g2 i)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.le i k))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_Int.of_int 0)
+                 (Moonbit_builtin_prelude_FixedArray.get p i))
+             /\
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_Int.mul
+                     (Moonbit_builtin_prelude_Int.of_int 1000000)
+                     i)) }
+       (let r =
+          if (if (Moonbit_builtin_prelude_Int.gt
+                    (Moonbit_builtin_prelude_FixedArray.get_checked g1 k)
+                    (Moonbit_builtin_prelude_Int.of_int 0)) then
+                (Moonbit_builtin_prelude_Int.gt
+                   (Moonbit_builtin_prelude_FixedArray.get_checked g2 k)
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+              else false) then
+            (Moonbit_builtin_prelude_FixedArray.get_checked c k)
+          else (Moonbit_builtin_prelude_Int.of_int 0) in
+        Moonbit_builtin_prelude_FixedArray.set_checked
+           p
+           (Moonbit_builtin_prelude_Int.add
+              k
+              (Moonbit_builtin_prelude_Int.of_int 1))
+           (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_FixedArray.get_checked p k)
+              r));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    p
+  
+  let prefix_gate1 (c : array Moonbit_builtin_prelude_Int.t) (g : array
+                                                                    Moonbit_builtin_prelude_Int.t) : 
+    (array Moonbit_builtin_prelude_Int.t)
+    requires { (fld_ok c) /\ (fld_ok g) }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         (res.Moonbit_builtin_prelude_FixedArray.length)
+                         (Moonbit_builtin_prelude_Int.of_int 65))
+                       /\
+                       (Moonbit_builtin_prelude_Int.eq
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                           (Moonbit_builtin_prelude_Int.of_int 0)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.lt
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (is_gate1
+                            (Moonbit_builtin_prelude_Int.sub
+                                (Moonbit_builtin_prelude_FixedArray.get
+                                    res
+                                    (Moonbit_builtin_prelude_Int.add
+                                        i
+                                        (Moonbit_builtin_prelude_Int.of_int 1)))
+                                (Moonbit_builtin_prelude_FixedArray.get res i))
+                            (Moonbit_builtin_prelude_FixedArray.get c i)
+                            (Moonbit_builtin_prelude_FixedArray.get g i)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.le
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_Int.of_int 0)
+                             (Moonbit_builtin_prelude_FixedArray.get res i))
+                         /\
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_FixedArray.get res i)
+                             (Moonbit_builtin_prelude_Int.mul
+                                 (Moonbit_builtin_prelude_Int.of_int 1000000)
+                                 i)) }
+  = let p =
+      Moonbit_builtin_prelude_FixedArray.make_checked
+        (Moonbit_builtin_prelude_Int.of_int 65)
+        (Moonbit_builtin_prelude_Int.of_int 0) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             (p.Moonbit_builtin_prelude_FixedArray.length)
+             (Moonbit_builtin_prelude_Int.of_int 65))
+           /\
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+               (Moonbit_builtin_prelude_Int.of_int 0)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.lt i k))
+             ->
+             (is_gate1
+                (Moonbit_builtin_prelude_Int.sub
+                    (Moonbit_builtin_prelude_FixedArray.get
+                        p
+                        (Moonbit_builtin_prelude_Int.add
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 1)))
+                    (Moonbit_builtin_prelude_FixedArray.get p i))
+                (Moonbit_builtin_prelude_FixedArray.get c i)
+                (Moonbit_builtin_prelude_FixedArray.get g i)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.le i k))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_Int.of_int 0)
+                 (Moonbit_builtin_prelude_FixedArray.get p i))
+             /\
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_Int.mul
+                     (Moonbit_builtin_prelude_Int.of_int 1000000)
+                     i)) }
+       (let r =
+          if (Moonbit_builtin_prelude_Int.gt
+                (Moonbit_builtin_prelude_FixedArray.get_checked g k)
+                (Moonbit_builtin_prelude_Int.of_int 0)) then
+            (Moonbit_builtin_prelude_FixedArray.get_checked c k)
+          else (Moonbit_builtin_prelude_Int.of_int 0) in
+        Moonbit_builtin_prelude_FixedArray.set_checked
+           p
+           (Moonbit_builtin_prelude_Int.add
+              k
+              (Moonbit_builtin_prelude_Int.of_int 1))
+           (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_FixedArray.get_checked p k)
+              r));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    p
+  
+  let prefix_instr (ai : array Moonbit_builtin_prelude_Int.t) (si : array
+                                                                    Moonbit_builtin_prelude_Int.t) (t : 
+    array
+      Moonbit_builtin_prelude_Int.t) : (array Moonbit_builtin_prelude_Int.t)
+    requires { (fld_ok ai) /\ (fld_ok si) /\ (fld_ok t) }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         (res.Moonbit_builtin_prelude_FixedArray.length)
+                         (Moonbit_builtin_prelude_Int.of_int 65))
+                       /\
+                       (Moonbit_builtin_prelude_Int.eq
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                           (Moonbit_builtin_prelude_Int.of_int 0)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.lt
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (is_instr
+                            (Moonbit_builtin_prelude_Int.sub
+                                (Moonbit_builtin_prelude_FixedArray.get
+                                    res
+                                    (Moonbit_builtin_prelude_Int.add
+                                        i
+                                        (Moonbit_builtin_prelude_Int.of_int 1)))
+                                (Moonbit_builtin_prelude_FixedArray.get res i))
+                            (Moonbit_builtin_prelude_FixedArray.get ai i)
+                            (Moonbit_builtin_prelude_FixedArray.get si i)
+                            (Moonbit_builtin_prelude_FixedArray.get t i)) }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.le
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 64)))
+                         ->
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_Int.of_int 0)
+                             (Moonbit_builtin_prelude_FixedArray.get res i))
+                         /\
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_FixedArray.get res i)
+                             (Moonbit_builtin_prelude_Int.mul
+                                 (Moonbit_builtin_prelude_Int.of_int 2000000)
+                                 i)) }
+  = let p =
+      Moonbit_builtin_prelude_FixedArray.make_checked
+        (Moonbit_builtin_prelude_Int.of_int 65)
+        (Moonbit_builtin_prelude_Int.of_int 0) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             (p.Moonbit_builtin_prelude_FixedArray.length)
+             (Moonbit_builtin_prelude_Int.of_int 65))
+           /\
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+               (Moonbit_builtin_prelude_Int.of_int 0)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.lt i k))
+             ->
+             (is_instr
+                (Moonbit_builtin_prelude_Int.sub
+                    (Moonbit_builtin_prelude_FixedArray.get
+                        p
+                        (Moonbit_builtin_prelude_Int.add
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 1)))
+                    (Moonbit_builtin_prelude_FixedArray.get p i))
+                (Moonbit_builtin_prelude_FixedArray.get ai i)
+                (Moonbit_builtin_prelude_FixedArray.get si i)
+                (Moonbit_builtin_prelude_FixedArray.get t i)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.le i k))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_Int.of_int 0)
+                 (Moonbit_builtin_prelude_FixedArray.get p i))
+             /\
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_Int.mul
+                     (Moonbit_builtin_prelude_Int.of_int 2000000)
+                     i)) }
+       (let s2 =
+          Moonbit_builtin_prelude_Int.add
+            (Moonbit_builtin_prelude_FixedArray.get_checked ai k)
+            (Moonbit_builtin_prelude_FixedArray.get_checked si k) in
+        let r =
+          if (if (Moonbit_builtin_prelude_Int.gt
+                    (Moonbit_builtin_prelude_FixedArray.get_checked t k)
+                    (Moonbit_builtin_prelude_Int.of_int 0)) then
+                (Moonbit_builtin_prelude_Int.gt
+                   s2
+                   (Moonbit_builtin_prelude_FixedArray.get_checked t k))
+              else false) then
+            (Moonbit_builtin_prelude_FixedArray.get_checked t k)
+          else s2 in
+        Moonbit_builtin_prelude_FixedArray.set_checked
+           p
+           (Moonbit_builtin_prelude_Int.add
+              k
+              (Moonbit_builtin_prelude_Int.of_int 1))
+           (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_FixedArray.get_checked p k)
+              r));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    p
+  
+  let lemma_inc_le_col (pa : array Moonbit_builtin_prelude_Int.t) (c : 
+    array
+      Moonbit_builtin_prelude_Int.t) (pc : array
+                                             Moonbit_builtin_prelude_Int.t) : 
+    ()
+    requires { (Moonbit_builtin_prelude_Int.eq
+                   (pa.Moonbit_builtin_prelude_FixedArray.length)
+                   (Moonbit_builtin_prelude_Int.of_int 65))
+                 /\
+                 (Moonbit_builtin_prelude_Int.eq
+                     (Moonbit_builtin_prelude_FixedArray.get
+                         pa
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                     (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (fld_ok c)
+                 /\
+                 (is_prefix64 c pc)
+                 /\
+                 (forall i : Moonbit_builtin_prelude_Int.t.
+                    ((Moonbit_builtin_prelude_Int.ge
+                         i
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       /\
+                       (Moonbit_builtin_prelude_Int.lt
+                           i
+                           (Moonbit_builtin_prelude_Int.of_int 64)))
+                      ->
+                      (Moonbit_builtin_prelude_Int.le
+                          (Moonbit_builtin_prelude_Int.sub
+                              (Moonbit_builtin_prelude_FixedArray.get
+                                  pa
+                                  (Moonbit_builtin_prelude_Int.add
+                                      i
+                                      (Moonbit_builtin_prelude_Int.of_int 1)))
+                              (Moonbit_builtin_prelude_FixedArray.get pa i))
+                          (Moonbit_builtin_prelude_FixedArray.get c i)))
+    }
+    ensures { Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get
+                     pa
+                     (Moonbit_builtin_prelude_Int.of_int 64))
+                 (Moonbit_builtin_prelude_FixedArray.get
+                     pc
+                     (Moonbit_builtin_prelude_Int.of_int 64)) }
+  = let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+    while Moonbit_builtin_prelude_Int.lt
+            k
+            (Moonbit_builtin_prelude_Int.of_int 64) do
+      variant {
+        (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+           - (k.Moonbit_builtin_prelude_Int.model)) }
+      invariant {
+        (Moonbit_builtin_prelude_Int.ge
+            k
+            (Moonbit_builtin_prelude_Int.of_int 0))
+          /\
+          (Moonbit_builtin_prelude_Int.le
+              k
+              (Moonbit_builtin_prelude_Int.of_int 64)) }
+      invariant {
+        Moonbit_builtin_prelude_Int.le
+           (Moonbit_builtin_prelude_FixedArray.get pa k)
+           (Moonbit_builtin_prelude_FixedArray.get pc k) }
+      assert {
+        Moonbit_builtin_prelude_Int.eq
+           (Moonbit_builtin_prelude_FixedArray.get
+               pc
+               (Moonbit_builtin_prelude_Int.add
+                   k
+                   (Moonbit_builtin_prelude_Int.of_int 1)))
+           (Moonbit_builtin_prelude_Int.add
+               (Moonbit_builtin_prelude_FixedArray.get pc k)
+               (Moonbit_builtin_prelude_FixedArray.get c k)) };
+      (k <-
+         (Moonbit_builtin_prelude_Int.add
+            k
+            (Moonbit_builtin_prelude_Int.of_int 1)))
+    done;
+    ()
+  
+  let lemma_inc_le_col2 (pa : array Moonbit_builtin_prelude_Int.t) (c1 : 
+    array
+      Moonbit_builtin_prelude_Int.t) (c2 : array
+                                             Moonbit_builtin_prelude_Int.t) (p1 : 
+    array
+      Moonbit_builtin_prelude_Int.t) (p2 : array
+                                             Moonbit_builtin_prelude_Int.t) : 
+    ()
+    requires { (Moonbit_builtin_prelude_Int.eq
+                   (pa.Moonbit_builtin_prelude_FixedArray.length)
+                   (Moonbit_builtin_prelude_Int.of_int 65))
+                 /\
+                 (Moonbit_builtin_prelude_Int.eq
+                     (Moonbit_builtin_prelude_FixedArray.get
+                         pa
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                     (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (fld_ok c1)
+                 /\
+                 (fld_ok c2)
+                 /\
+                 (is_prefix64 c1 p1)
+                 /\
+                 (is_prefix64 c2 p2)
+                 /\
+                 (forall i : Moonbit_builtin_prelude_Int.t.
+                    ((Moonbit_builtin_prelude_Int.ge
+                         i
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       /\
+                       (Moonbit_builtin_prelude_Int.lt
+                           i
+                           (Moonbit_builtin_prelude_Int.of_int 64)))
+                      ->
+                      (Moonbit_builtin_prelude_Int.le
+                          (Moonbit_builtin_prelude_Int.sub
+                              (Moonbit_builtin_prelude_FixedArray.get
+                                  pa
+                                  (Moonbit_builtin_prelude_Int.add
+                                      i
+                                      (Moonbit_builtin_prelude_Int.of_int 1)))
+                              (Moonbit_builtin_prelude_FixedArray.get pa i))
+                          (Moonbit_builtin_prelude_Int.add
+                              (Moonbit_builtin_prelude_FixedArray.get c1 i)
+                              (Moonbit_builtin_prelude_FixedArray.get c2 i))))
+    }
+    ensures { Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get
+                     pa
+                     (Moonbit_builtin_prelude_Int.of_int 64))
+                 (Moonbit_builtin_prelude_Int.add
+                     (Moonbit_builtin_prelude_FixedArray.get
+                         p1
+                         (Moonbit_builtin_prelude_Int.of_int 64))
+                     (Moonbit_builtin_prelude_FixedArray.get
+                         p2
+                         (Moonbit_builtin_prelude_Int.of_int 64))) }
+  = let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+    while Moonbit_builtin_prelude_Int.lt
+            k
+            (Moonbit_builtin_prelude_Int.of_int 64) do
+      variant {
+        (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+           - (k.Moonbit_builtin_prelude_Int.model)) }
+      invariant {
+        (Moonbit_builtin_prelude_Int.ge
+            k
+            (Moonbit_builtin_prelude_Int.of_int 0))
+          /\
+          (Moonbit_builtin_prelude_Int.le
+              k
+              (Moonbit_builtin_prelude_Int.of_int 64)) }
+      invariant {
+        Moonbit_builtin_prelude_Int.le
+           (Moonbit_builtin_prelude_FixedArray.get pa k)
+           (Moonbit_builtin_prelude_Int.add
+               (Moonbit_builtin_prelude_FixedArray.get p1 k)
+               (Moonbit_builtin_prelude_FixedArray.get p2 k)) }
+      (assert {
+         Moonbit_builtin_prelude_Int.eq
+            (Moonbit_builtin_prelude_FixedArray.get
+                p1
+                (Moonbit_builtin_prelude_Int.add
+                    k
+                    (Moonbit_builtin_prelude_Int.of_int 1)))
+            (Moonbit_builtin_prelude_Int.add
+                (Moonbit_builtin_prelude_FixedArray.get p1 k)
+                (Moonbit_builtin_prelude_FixedArray.get c1 k)) };
+       assert {
+         Moonbit_builtin_prelude_Int.eq
+            (Moonbit_builtin_prelude_FixedArray.get
+                p2
+                (Moonbit_builtin_prelude_Int.add
+                    k
+                    (Moonbit_builtin_prelude_Int.of_int 1)))
+            (Moonbit_builtin_prelude_Int.add
+                (Moonbit_builtin_prelude_FixedArray.get p2 k)
+                (Moonbit_builtin_prelude_FixedArray.get c2 k)) });
+      (k <-
+         (Moonbit_builtin_prelude_Int.add
+            k
+            (Moonbit_builtin_prelude_Int.of_int 1)))
+    done;
+    ()
+  
+  let checked_chunk (t : array Moonbit_builtin_prelude_Int.t) (d : array
+                                                                    Moonbit_builtin_prelude_Int.t) (s : 
+    array
+      Moonbit_builtin_prelude_Int.t) (x : array Moonbit_builtin_prelude_Int.t) (c : 
+    array
+      Moonbit_builtin_prelude_Int.t) (n : array Moonbit_builtin_prelude_Int.t) (ai : 
+    array
+      Moonbit_builtin_prelude_Int.t) (si : array
+                                             Moonbit_builtin_prelude_Int.t) (nto : 
+    array
+      Moonbit_builtin_prelude_Int.t) (nfs : array
+                                              Moonbit_builtin_prelude_Int.t) (twr : 
+    array
+      Moonbit_builtin_prelude_Int.t) (prep : array
+                                               Moonbit_builtin_prelude_Int.t) : 
+    (array Moonbit_builtin_prelude_Int.t)
+    requires { (fld_ok t)
+                 /\
+                 (fld_ok d)
+                 /\
+                 (fld_ok s)
+                 /\
+                 (fld_ok x)
+                 /\
+                 (fld_ok c)
+                 /\
+                 (fld_ok n)
+                 /\
+                 (fld_ok ai)
+                 /\
+                 (fld_ok si)
+                 /\
+                 (fld_ok nto)
+                 /\
+                 (fld_ok nfs)
+                 /\
+                 (fld_ok twr)
+                 /\
+                 (fld_ok prep)
+                 /\
+                 (forall i : Moonbit_builtin_prelude_Int.t.
+                    ((Moonbit_builtin_prelude_Int.ge
+                         i
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       /\
+                       (Moonbit_builtin_prelude_Int.lt
+                           i
+                           (Moonbit_builtin_prelude_Int.of_int 64)))
+                      ->
+                      (Moonbit_builtin_prelude_Int.le
+                          (Moonbit_builtin_prelude_FixedArray.get prep i)
+                          (Moonbit_builtin_prelude_FixedArray.get d i)))
+    }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         (res.Moonbit_builtin_prelude_FixedArray.length)
+                         (Moonbit_builtin_prelude_Int.of_int 19))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 12))
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 1)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 12))
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 3)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 13))
+                           (Moonbit_builtin_prelude_Int.add
+                               (Moonbit_builtin_prelude_FixedArray.get
+                                   res
+                                   (Moonbit_builtin_prelude_Int.of_int 2))
+                               (Moonbit_builtin_prelude_FixedArray.get
+                                   res
+                                   (Moonbit_builtin_prelude_Int.of_int 4))))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 14))
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 1)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 14))
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 5)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 15))
+                           (Moonbit_builtin_prelude_Int.add
+                               (Moonbit_builtin_prelude_FixedArray.get
+                                   res
+                                   (Moonbit_builtin_prelude_Int.of_int 6))
+                               (Moonbit_builtin_prelude_FixedArray.get
+                                   res
+                                   (Moonbit_builtin_prelude_Int.of_int 7))))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 16))
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 8)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 17))
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 9)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 18))
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 10)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 11))
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 1)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 12)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 13)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 14)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 15)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 16)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 17)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           (Moonbit_builtin_prelude_FixedArray.get
+                               res
+                               (Moonbit_builtin_prelude_Int.of_int 18))) }
+  = let pt = t.prefix64 in
+    let pd = d.prefix64 in
+    let ps = s.prefix64 in
+    let px = x.prefix64 in
+    let pc = c.prefix64 in
+    let pn = n.prefix64 in
+    let pai = ai.prefix64 in
+    let psi = si.prefix64 in
+    let pnto = nto.prefix64 in
+    let pnfs = nfs.prefix64 in
+    let ptwr = twr.prefix64 in
+    let pprep = prep.prefix64 in
+    let qdxc = prefix_dxc d x in
+    let qsxc = prefix_sxc s x c in
+    let qnd = prefix_ndual n d in
+    let qnto = prefix_gate2 nto n d in
+    let qnfs = prefix_gate2 nfs n d in
+    let qtwr = prefix_gate1 twr s in
+    let qins = prefix_instr ai si t in
+    ((((((((((lemma_inc_le_col qdxc d pd); (lemma_inc_le_col qdxc x px));
+            (lemma_inc_le_col2 qsxc s c ps pc));
+           (lemma_inc_le_col qnd d pd));
+          (lemma_inc_le_col qnd n pn));
+         (lemma_inc_le_col2 qins ai si pai psi));
+        (lemma_inc_le_col qnto nto pnto));
+       (lemma_inc_le_col qnfs nfs pnfs));
+      (lemma_inc_le_col qtwr twr ptwr));
+     (lemma_inc_le_col pprep d pd));
+    (let __moonc_array_1 =
+       Array.make
+         19
+         (Moonbit_builtin_prelude_FixedArray.get_checked
+            pt
+            (Moonbit_builtin_prelude_Int.of_int 64)) in
+     ((((((((((((((((((Array.( []<- )
+                          __moonc_array_1
+                          1
+                          (Moonbit_builtin_prelude_FixedArray.get_checked
+                             pd
+                             (Moonbit_builtin_prelude_Int.of_int 64)));
+                      (Array.( []<- )
+                          __moonc_array_1
+                          2
+                          (Moonbit_builtin_prelude_FixedArray.get_checked
+                             ps
+                             (Moonbit_builtin_prelude_Int.of_int 64))));
+                     (Array.( []<- )
+                         __moonc_array_1
+                         3
+                         (Moonbit_builtin_prelude_FixedArray.get_checked
+                            px
+                            (Moonbit_builtin_prelude_Int.of_int 64))));
+                    (Array.( []<- )
+                        __moonc_array_1
+                        4
+                        (Moonbit_builtin_prelude_FixedArray.get_checked
+                           pc
+                           (Moonbit_builtin_prelude_Int.of_int 64))));
+                   (Array.( []<- )
+                       __moonc_array_1
+                       5
+                       (Moonbit_builtin_prelude_FixedArray.get_checked
+                          pn
+                          (Moonbit_builtin_prelude_Int.of_int 64))));
+                  (Array.( []<- )
+                      __moonc_array_1
+                      6
+                      (Moonbit_builtin_prelude_FixedArray.get_checked
+                         pai
+                         (Moonbit_builtin_prelude_Int.of_int 64))));
+                 (Array.( []<- )
+                     __moonc_array_1
+                     7
+                     (Moonbit_builtin_prelude_FixedArray.get_checked
+                        psi
+                        (Moonbit_builtin_prelude_Int.of_int 64))));
+                (Array.( []<- )
+                    __moonc_array_1
+                    8
+                    (Moonbit_builtin_prelude_FixedArray.get_checked
+                       pnto
+                       (Moonbit_builtin_prelude_Int.of_int 64))));
+               (Array.( []<- )
+                   __moonc_array_1
+                   9
+                   (Moonbit_builtin_prelude_FixedArray.get_checked
+                      pnfs
+                      (Moonbit_builtin_prelude_Int.of_int 64))));
+              (Array.( []<- )
+                  __moonc_array_1
+                  10
+                  (Moonbit_builtin_prelude_FixedArray.get_checked
+                     ptwr
+                     (Moonbit_builtin_prelude_Int.of_int 64))));
+             (Array.( []<- )
+                 __moonc_array_1
+                 11
+                 (Moonbit_builtin_prelude_FixedArray.get_checked
+                    pprep
+                    (Moonbit_builtin_prelude_Int.of_int 64))));
+            (Array.( []<- )
+                __moonc_array_1
+                12
+                (Moonbit_builtin_prelude_FixedArray.get_checked
+                   qdxc
+                   (Moonbit_builtin_prelude_Int.of_int 64))));
+           (Array.( []<- )
+               __moonc_array_1
+               13
+               (Moonbit_builtin_prelude_FixedArray.get_checked
+                  qsxc
+                  (Moonbit_builtin_prelude_Int.of_int 64))));
+          (Array.( []<- )
+              __moonc_array_1
+              14
+              (Moonbit_builtin_prelude_FixedArray.get_checked
+                 qnd
+                 (Moonbit_builtin_prelude_Int.of_int 64))));
+         (Array.( []<- )
+             __moonc_array_1
+             15
+             (Moonbit_builtin_prelude_FixedArray.get_checked
+                qins
+                (Moonbit_builtin_prelude_Int.of_int 64))));
+        (Array.( []<- )
+            __moonc_array_1
+            16
+            (Moonbit_builtin_prelude_FixedArray.get_checked
+               qnto
+               (Moonbit_builtin_prelude_Int.of_int 64))));
+       (Array.( []<- )
+           __moonc_array_1
+           17
+           (Moonbit_builtin_prelude_FixedArray.get_checked
+              qnfs
+              (Moonbit_builtin_prelude_Int.of_int 64))));
+      (Array.( []<- )
+          __moonc_array_1
+          18
+          (Moonbit_builtin_prelude_FixedArray.get_checked
+             qtwr
+             (Moonbit_builtin_prelude_Int.of_int 64))));
+     __moonc_array_1)
+  
+  let first_night_xc (n : array Moonbit_builtin_prelude_Int.t) (d : array
+                                                                    Moonbit_builtin_prelude_Int.t) (x : 
+    array
+      Moonbit_builtin_prelude_Int.t) (dist : array
+                                               Moonbit_builtin_prelude_Int.t) (mind : 
+    Moonbit_builtin_prelude_Int.t) : Moonbit_builtin_prelude_Int.t
+    requires { (fld_ok n)
+                 /\
+                 (fld_ok d)
+                 /\
+                 (fld_ok x)
+                 /\
+                 (fld_ok dist)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     (Moonbit_builtin_prelude_Int.of_int 0)
+                     mind)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     mind
+                     (Moonbit_builtin_prelude_Int.of_int 1000000))
+    }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         res
+                         (Moonbit_builtin_prelude_Int.of_int (- 1)))
+                       \/
+                       (Moonbit_builtin_prelude_Int.ge
+                           res
+                           (Moonbit_builtin_prelude_Int.of_int 0))
+                       /\
+                       (Moonbit_builtin_prelude_Int.lt
+                           res
+                           (Moonbit_builtin_prelude_Int.of_int 64)) }
+    
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         res
+                         (Moonbit_builtin_prelude_Int.of_int (- 1)))
+                       ->
+                       (forall i : Moonbit_builtin_prelude_Int.t.
+                          ((Moonbit_builtin_prelude_Int.ge
+                               i
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                             /\
+                             (Moonbit_builtin_prelude_Int.lt
+                                 i
+                                 (Moonbit_builtin_prelude_Int.of_int 64)))
+                            ->
+                            (not (is_nxc
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        n
+                                        i)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        d
+                                        i)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        x
+                                        i)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        dist
+                                        i)
+                                    mind))) }
+    
+    returns { res -> (Moonbit_builtin_prelude_Int.ge
+                         res
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       ->
+                       (is_nxc
+                          (Moonbit_builtin_prelude_FixedArray.get n res)
+                          (Moonbit_builtin_prelude_FixedArray.get d res)
+                          (Moonbit_builtin_prelude_FixedArray.get x res)
+                          (Moonbit_builtin_prelude_FixedArray.get dist res)
+                          mind) }
+    
+    returns { res -> (Moonbit_builtin_prelude_Int.ge
+                         res
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       ->
+                       (forall j : Moonbit_builtin_prelude_Int.t.
+                          ((Moonbit_builtin_prelude_Int.ge
+                               j
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                             /\
+                             (Moonbit_builtin_prelude_Int.lt j res))
+                            ->
+                            (not (is_nxc
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        n
+                                        j)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        d
+                                        j)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        x
+                                        j)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        dist
+                                        j)
+                                    mind))) }
+  = let ref hit = Moonbit_builtin_prelude_Int.of_int (- 1) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             hit
+             (Moonbit_builtin_prelude_Int.of_int (- 1)))
+           \/
+           (Moonbit_builtin_prelude_Int.ge
+               hit
+               (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.lt hit k) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             hit
+             (Moonbit_builtin_prelude_Int.of_int (- 1)))
+           ->
+           (forall j : Moonbit_builtin_prelude_Int.t.
+              ((Moonbit_builtin_prelude_Int.ge
+                   j
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.lt j k))
+                ->
+                (not (is_nxc
+                        (Moonbit_builtin_prelude_FixedArray.get n j)
+                        (Moonbit_builtin_prelude_FixedArray.get d j)
+                        (Moonbit_builtin_prelude_FixedArray.get x j)
+                        (Moonbit_builtin_prelude_FixedArray.get dist j)
+                        mind))) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             hit
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           ->
+           (is_nxc
+              (Moonbit_builtin_prelude_FixedArray.get n hit)
+              (Moonbit_builtin_prelude_FixedArray.get d hit)
+              (Moonbit_builtin_prelude_FixedArray.get x hit)
+              (Moonbit_builtin_prelude_FixedArray.get dist hit)
+              mind) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             hit
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           ->
+           (forall j : Moonbit_builtin_prelude_Int.t.
+              ((Moonbit_builtin_prelude_Int.ge
+                   j
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.lt j hit))
+                ->
+                (not (is_nxc
+                        (Moonbit_builtin_prelude_FixedArray.get n j)
+                        (Moonbit_builtin_prelude_FixedArray.get d j)
+                        (Moonbit_builtin_prelude_FixedArray.get x j)
+                        (Moonbit_builtin_prelude_FixedArray.get dist j)
+                        mind))) }
+       (if (if (Moonbit_builtin_prelude_Int.eq
+                  hit
+                  (Moonbit_builtin_prelude_Int.of_int (- 1))) then
+              (if (Moonbit_builtin_prelude_Int.gt
+                     (Moonbit_builtin_prelude_FixedArray.get_checked n k)
+                     (Moonbit_builtin_prelude_Int.of_int 0)) then
+                 (if (Moonbit_builtin_prelude_Int.gt
+                        (Moonbit_builtin_prelude_FixedArray.get_checked d k)
+                        (Moonbit_builtin_prelude_Int.of_int 0)) then
+                    (if (Moonbit_builtin_prelude_Int.gt
+                           (Moonbit_builtin_prelude_FixedArray.get_checked
+                              x
+                              k)
+                           (Moonbit_builtin_prelude_Int.of_int 0)) then
+                       (Moonbit_builtin_prelude_Int.gt
+                          (Moonbit_builtin_prelude_FixedArray.get_checked
+                             dist
+                             k)
+                          mind)
+                     else false)
+                  else false)
+               else false)
+            else false) then
+          (hit <- k)
+        else ());
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    hit
+  
+  let first_long_solo_xc (s : array Moonbit_builtin_prelude_Int.t) (x : 
+    array
+      Moonbit_builtin_prelude_Int.t) (dist : array
+                                               Moonbit_builtin_prelude_Int.t) (pts : 
+    array
+      Moonbit_builtin_prelude_Int.t) (leg : array
+                                              Moonbit_builtin_prelude_Int.t) (mind : 
+    Moonbit_builtin_prelude_Int.t) (minp : Moonbit_builtin_prelude_Int.t) (minl : 
+    Moonbit_builtin_prelude_Int.t) : Moonbit_builtin_prelude_Int.t
+    requires { (fld_ok s)
+                 /\
+                 (fld_ok x)
+                 /\
+                 (fld_ok dist)
+                 /\
+                 (fld_ok pts)
+                 /\
+                 (fld_ok leg)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     (Moonbit_builtin_prelude_Int.of_int 0)
+                     mind)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     mind
+                     (Moonbit_builtin_prelude_Int.of_int 1000000))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     (Moonbit_builtin_prelude_Int.of_int 0)
+                     minp)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     minp
+                     (Moonbit_builtin_prelude_Int.of_int 1000000))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     (Moonbit_builtin_prelude_Int.of_int 0)
+                     minl)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     minl
+                     (Moonbit_builtin_prelude_Int.of_int 1000000))
+    }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         res
+                         (Moonbit_builtin_prelude_Int.of_int (- 1)))
+                       \/
+                       (Moonbit_builtin_prelude_Int.ge
+                           res
+                           (Moonbit_builtin_prelude_Int.of_int 0))
+                       /\
+                       (Moonbit_builtin_prelude_Int.lt
+                           res
+                           (Moonbit_builtin_prelude_Int.of_int 64)) }
+    
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         res
+                         (Moonbit_builtin_prelude_Int.of_int (- 1)))
+                       ->
+                       (forall i : Moonbit_builtin_prelude_Int.t.
+                          ((Moonbit_builtin_prelude_Int.ge
+                               i
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                             /\
+                             (Moonbit_builtin_prelude_Int.lt
+                                 i
+                                 (Moonbit_builtin_prelude_Int.of_int 64)))
+                            ->
+                            (not (is_lsx
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        s
+                                        i)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        x
+                                        i)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        dist
+                                        i)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        pts
+                                        i)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        leg
+                                        i)
+                                    mind
+                                    minp
+                                    minl))) }
+    
+    returns { res -> (Moonbit_builtin_prelude_Int.ge
+                         res
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       ->
+                       (is_lsx
+                          (Moonbit_builtin_prelude_FixedArray.get s res)
+                          (Moonbit_builtin_prelude_FixedArray.get x res)
+                          (Moonbit_builtin_prelude_FixedArray.get dist res)
+                          (Moonbit_builtin_prelude_FixedArray.get pts res)
+                          (Moonbit_builtin_prelude_FixedArray.get leg res)
+                          mind
+                          minp
+                          minl) }
+    
+    returns { res -> (Moonbit_builtin_prelude_Int.ge
+                         res
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       ->
+                       (forall j : Moonbit_builtin_prelude_Int.t.
+                          ((Moonbit_builtin_prelude_Int.ge
+                               j
+                               (Moonbit_builtin_prelude_Int.of_int 0))
+                             /\
+                             (Moonbit_builtin_prelude_Int.lt j res))
+                            ->
+                            (not (is_lsx
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        s
+                                        j)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        x
+                                        j)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        dist
+                                        j)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        pts
+                                        j)
+                                    (Moonbit_builtin_prelude_FixedArray.get
+                                        leg
+                                        j)
+                                    mind
+                                    minp
+                                    minl))) }
+  = let ref hit = Moonbit_builtin_prelude_Int.of_int (- 1) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 64) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 64).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 64)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             hit
+             (Moonbit_builtin_prelude_Int.of_int (- 1)))
+           \/
+           (Moonbit_builtin_prelude_Int.ge
+               hit
+               (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.lt hit k) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             hit
+             (Moonbit_builtin_prelude_Int.of_int (- 1)))
+           ->
+           (forall j : Moonbit_builtin_prelude_Int.t.
+              ((Moonbit_builtin_prelude_Int.ge
+                   j
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.lt j k))
+                ->
+                (not (is_lsx
+                        (Moonbit_builtin_prelude_FixedArray.get s j)
+                        (Moonbit_builtin_prelude_FixedArray.get x j)
+                        (Moonbit_builtin_prelude_FixedArray.get dist j)
+                        (Moonbit_builtin_prelude_FixedArray.get pts j)
+                        (Moonbit_builtin_prelude_FixedArray.get leg j)
+                        mind
+                        minp
+                        minl))) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             hit
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           ->
+           (is_lsx
+              (Moonbit_builtin_prelude_FixedArray.get s hit)
+              (Moonbit_builtin_prelude_FixedArray.get x hit)
+              (Moonbit_builtin_prelude_FixedArray.get dist hit)
+              (Moonbit_builtin_prelude_FixedArray.get pts hit)
+              (Moonbit_builtin_prelude_FixedArray.get leg hit)
+              mind
+              minp
+              minl) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             hit
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           ->
+           (forall j : Moonbit_builtin_prelude_Int.t.
+              ((Moonbit_builtin_prelude_Int.ge
+                   j
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.lt j hit))
+                ->
+                (not (is_lsx
+                        (Moonbit_builtin_prelude_FixedArray.get s j)
+                        (Moonbit_builtin_prelude_FixedArray.get x j)
+                        (Moonbit_builtin_prelude_FixedArray.get dist j)
+                        (Moonbit_builtin_prelude_FixedArray.get pts j)
+                        (Moonbit_builtin_prelude_FixedArray.get leg j)
+                        mind
+                        minp
+                        minl))) }
+       (if (if (Moonbit_builtin_prelude_Int.eq
+                  hit
+                  (Moonbit_builtin_prelude_Int.of_int (- 1))) then
+              (if (Moonbit_builtin_prelude_Int.gt
+                     (Moonbit_builtin_prelude_FixedArray.get_checked s k)
+                     (Moonbit_builtin_prelude_Int.of_int 0)) then
+                 (if (Moonbit_builtin_prelude_Int.gt
+                        (Moonbit_builtin_prelude_FixedArray.get_checked x k)
+                        (Moonbit_builtin_prelude_Int.of_int 0)) then
+                    (if (Moonbit_builtin_prelude_Int.ge
+                           (Moonbit_builtin_prelude_FixedArray.get_checked
+                              dist
+                              k)
+                           mind) then
+                       (if (Moonbit_builtin_prelude_Int.ge
+                              (Moonbit_builtin_prelude_FixedArray.get_checked
+                                 pts
+                                 k)
+                              minp) then
+                          (Moonbit_builtin_prelude_Int.gt
+                             (Moonbit_builtin_prelude_FixedArray.get_checked
+                                leg
+                                k)
+                             minl)
+                        else false)
+                     else false)
+                  else false)
+               else false)
+            else false) then
+          (hit <- k)
+        else ());
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    hit
+  
+  let req_met (required : Moonbit_builtin_prelude_Int.t) (actual : Moonbit_builtin_prelude_Int.t) : 
+    bool
+    requires { (Moonbit_builtin_prelude_Int.le
+                   (Moonbit_builtin_prelude_Int.of_int 0)
+                   required)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     required
+                     (Moonbit_builtin_prelude_Int.of_int 1000000))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     (Moonbit_builtin_prelude_Int.of_int 0)
+                     actual)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     actual
+                     (Moonbit_builtin_prelude_Int.of_int 10000000))
+    }
+    returns { res -> (res = (Moonbit_builtin_prelude_Int.ge actual required)) }
+  = Moonbit_builtin_prelude_Int.ge actual required
+  
+  let req_deficit (required : Moonbit_builtin_prelude_Int.t) (actual : 
+    Moonbit_builtin_prelude_Int.t) : Moonbit_builtin_prelude_Int.t
+    requires { (Moonbit_builtin_prelude_Int.le
+                   (Moonbit_builtin_prelude_Int.of_int 0)
+                   required)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     required
+                     (Moonbit_builtin_prelude_Int.of_int 1000000))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     (Moonbit_builtin_prelude_Int.of_int 0)
+                     actual)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     actual
+                     (Moonbit_builtin_prelude_Int.of_int 10000000))
+    }
+    returns { res -> (Moonbit_builtin_prelude_Int.le
+                         (Moonbit_builtin_prelude_Int.of_int 0)
+                         res)
+                       /\
+                       (Moonbit_builtin_prelude_Int.le res required) }
+    
+    returns { res -> ((Moonbit_builtin_prelude_Int.eq
+                          res
+                          (Moonbit_builtin_prelude_Int.of_int 0))
+                        = (Moonbit_builtin_prelude_Int.ge actual required)) }
+    
+    returns { res -> Moonbit_builtin_prelude_Int.ge
+                        (Moonbit_builtin_prelude_Int.add res actual)
+                        required }
+    
+    returns { res -> is_deficit res required actual }
+  = if (Moonbit_builtin_prelude_Int.ge actual required) then
+      (Moonbit_builtin_prelude_Int.of_int 0)
+    else (Moonbit_builtin_prelude_Int.sub required actual)
+  
+  let req_pct (required : Moonbit_builtin_prelude_Int.t) (actual : Moonbit_builtin_prelude_Int.t) : 
+    Moonbit_builtin_prelude_Int.t
+    requires { (Moonbit_builtin_prelude_Int.lt
+                   (Moonbit_builtin_prelude_Int.of_int 0)
+                   required)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     required
+                     (Moonbit_builtin_prelude_Int.of_int 1000000))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     (Moonbit_builtin_prelude_Int.of_int 0)
+                     actual)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     actual
+                     (Moonbit_builtin_prelude_Int.of_int 10000000))
+    }
+    returns { res -> is_pct res required actual }
+    
+    returns { res -> (Moonbit_builtin_prelude_Int.le
+                         (Moonbit_builtin_prelude_Int.of_int 0)
+                         res)
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           res
+                           (Moonbit_builtin_prelude_Int.of_int 100)) }
+  = if (Moonbit_builtin_prelude_Int.ge actual required) then
+      (Moonbit_builtin_prelude_Int.of_int 100)
+    else
+      (Moonbit_builtin_prelude_Int.div
+         (Moonbit_builtin_prelude_Int.add
+            (Moonbit_builtin_prelude_Int.mul
+               (Moonbit_builtin_prelude_Int.of_int 200)
+               actual)
+            required)
+         (Moonbit_builtin_prelude_Int.mul
+            (Moonbit_builtin_prelude_Int.of_int 2)
+            required))
+  
+  let lemma_req_monotone (required : Moonbit_builtin_prelude_Int.t) (a1 : 
+    Moonbit_builtin_prelude_Int.t) (a2 : Moonbit_builtin_prelude_Int.t) (d1 : 
+    Moonbit_builtin_prelude_Int.t) (d2 : Moonbit_builtin_prelude_Int.t) : 
+    ()
+    requires { (Moonbit_builtin_prelude_Int.lt
+                   (Moonbit_builtin_prelude_Int.of_int 0)
+                   required)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     required
+                     (Moonbit_builtin_prelude_Int.of_int 1000000))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     (Moonbit_builtin_prelude_Int.of_int 0)
+                     a1)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le a1 a2)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     a2
+                     (Moonbit_builtin_prelude_Int.of_int 10000000))
+                 /\
+                 (is_deficit d1 required a1)
+                 /\
+                 (is_deficit d2 required a2)
+    }
+    ensures { (Moonbit_builtin_prelude_Int.ge a1 required)
+                ->
+                (Moonbit_builtin_prelude_Int.ge a2 required) }
+    
+    ensures { Moonbit_builtin_prelude_Int.le d2 d1 }
+  = ()
+end

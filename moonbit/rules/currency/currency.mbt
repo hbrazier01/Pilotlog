@@ -128,8 +128,8 @@ pub fn currency_status(
   proof_require: 0 <= count &&
   g >= -1 &&
   g <= 90 &&
-  (g >= 0 || count < 3) &&
-  (g == -1 || count >= 3),
+  status_pre_a(count, g) &&
+  status_pre_b(count, g),
   proof_ensure: res => is_status(count, g, res),
   proof_ensure: res => (res >= 1) == (count >= 3),
 } {

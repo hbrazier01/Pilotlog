@@ -348,24 +348,36 @@ operator-precedence slip (dead code, no effect on output).
 (flight review, medical), aircraft readiness and instructor items are passed through, not computed (slice 6 adds
 the calendar-month dates).
 
-### Toolchain finding: WhyML parenthesis drop (audit added)
+### Toolchain finding: WhyML parenthesis drop (re-proved, audit in CI)
 
-`moon prove` (moon 0.1.20261126) emits a MoonBit spec `A && (B || C)` as `A /\ B \/ C`, which Why3 reads as
-`(A /\ B) \/ C`; likewise an implication as the right operand of `&&` (`A && (B → C)` becomes `(A /\ B) -> C`).
-The proof then holds for a different, usually weaker, statement than the source reads. Slice 5 writes every
-disjunction as its own predicate, and `scripts/moonbit-mlw-audit.mjs` checks the emitted WhyML (0 findings,
-recorded in the receipt). Run over slices 1-4 it finds:
+`moon prove` (moon 0.1.20261126) emits a parenthesized compound RIGHT operand of `&&` without its parentheses:
+`A && (B || C)` becomes `A /\ B \/ C`, which Why3 reads as `(A /\ B) \/ C`, and `A && (B → C)` becomes
+`(A /\ B) -> C`. A compound left operand keeps its parentheses. The proof then covers a different, usually
+weaker, statement than the source. A standalone repro shows unsound acceptance: `res > 0 && (res == 1 || res == -5)`
+"proves" for `res = -5`. Writing the parentheses in the source does not help, because they were already there; the
+emitter drops them. So the fix is structural: each disjunction or implication that sits as a right operand is now its
+own predicate (a call is atomic in WhyML).
 
-| Slice | Where | Effect |
-|---|---|---|
-| 1 currency | `is_third_age` | the `p.length() == 92` conjunct binds only to the first case; harmless (the length is a precondition) |
-| 1 currency | `currency_status` precondition | the precondition is weaker than written; harmless (proving under a weaker assumption is a stronger result) |
-| 3 requirements | `is_pct` | `required > 0` binds only to the first case; harmless (`required > 0` is a precondition wherever it is used) |
-| 4 ACS | `is_pct` | as above; harmless |
-| 4 ACS | `figs_ok` (used by `slot_ok` in `area_slot` / `checked_acs`) | **the per-area statement is weaker than written**: as emitted it is an implication chain ending in the percent, so "counts within the area" and "complete exactly when proficient == tasks" are not proven per slot by `checked_acs`. `area_complete` and `ratio_pct` themselves are unaffected (top-level predicates), and the per-area figures are covered exhaustively by tests (all 2,048 area-complete subsets and the percent sweep). Fix: split `figs_ok` into predicates and re-prove; not done here, it changes a shipped slice |
+What the audit (`scripts/moonbit-mlw-audit.mjs`) found before the spec-only re-prove, and what changed:
 
-Totals (slice 2) has no finding. No runtime behavior is affected in any slice; the receipts for slices 1-4
-state some properties more strongly than the emitted proofs establish, as listed.
+| Slice | Where | Before (as emitted) | Now |
+|---|---|---|---|
+| 1 currency | `is_third_age` | `p.length() == 92` bound only to the first case (harmless: the length is a precondition) | `third_age_cases` = `third_age_none \|\| third_age_found`; re-proved |
+| 1 currency | `currency_status` precondition | weaker than written (harmless: a weaker assumption gives a stronger result) | `status_pre_a` / `status_pre_b`; re-proved |
+| 3 requirements | `is_pct` | `required > 0` bound only to the first case (harmless: a precondition wherever used) | `pct_cases` = `pct_full \|\| pct_part`; re-proved |
+| 4 ACS | `is_pct` | as above (harmless) | as above; re-proved |
+| 4 ACS | `figs_ok` (`slot_ok` in `area_slot` / `checked_acs`) | **weaker than written**: an implication chain ending in the percent, so per-slot "counts within the area" and "complete exactly when proficient == tasks" were not proven by `checked_acs` | `comp_means_all` / `all_means_comp`; `checked_acs` needed three `proof_assert` steps (ghost only); re-proved, the per-slot statement now holds as written |
+
+Totals (slice 2), readiness (slice 5) and the W&B spike (`moonbit/wbda`) had no finding. No runtime code changed:
+all five compiled kernels (`public/js/rules/*-kernel.mbt.js`) are byte-identical after the re-prove.
+
+Guard against regressions: every proof-enabled package commits the WhyML that `moon prove` produced
+(`<pkg>.proof.mlw`, written by its build script, hashed by its receipt). `test/moonbit-whyml-audit.test.mjs`
+and a CI step run the audit over them and fail on any finding, and the build scripts fail on a finding too. The
+`moonbit/wbda` snapshot is committed and audited but not hashed by the W&B receipt, because `build-moonbit-wb.sh`
+is unchanged. Machine-int goal counts moved with the split predicates. In slice 1, `third_recent_age` now times
+out under the machine-int prelude as well as `lemma_prefix_monotone`; both are math-int proven. The receipts list
+the current figures.
 
 ## Status after five slices
 
@@ -374,7 +386,7 @@ state some properties more strongly than the emitted proofs establish, as listed
 | 1 Currency (61.57-style, 90 days) | 14 functions: window sums, third-landing search, current / days left / expiry, status, monotone | date conversion, window bucketing, logbooks of any length | category / class / type, night definition, simulator credit, time zones | 2.6 KB / 0.8 KB gz |
 | 2 Totals (tenths of an hour) | 8 functions: 64-entry chunk sums, entry rules carry into totals | rounding to tenths, chunk fold, order independence | which entries count, other totals code | 7.7 KB / 1.3 KB gz |
 | 3 Requirements (61.109(a)-style) | 16 functions: qualifying amounts, night XC and long solo XC searches (first-index), met / deficit / percent, met and deficit monotone | which flights count, 2-calendar-month prep window, chunk combining, percent monotone | route geometry, endorsements, other certificates; two oracle differences (float-sum `met`, exact-half percent) | 13.4 KB / 1.9 KB gz |
-| 4 ACS progress | 11 functions: counts, area completion, exact percent, monotone marks, disclosure mask (per-slot `figs_ok` weaker as emitted, see the toolchain finding) | task table vs the published list, marks to 0 / 1 / 2, percent monotone, `pickShared` | task-level flown-to-standard judgment, ACS elements below the task, other certificates; milestones feed | 9.0 KB / 1.5 KB gz |
+| 4 ACS progress | 11 functions: counts, area completion, exact percent, monotone marks, disclosure mask (per-slot `figs_ok` re-proved as written, see the toolchain finding) | task table vs the published list, marks to 0 / 1 / 2, percent monotone, `pickShared` | task-level flown-to-standard judgment, ACS elements below the task, other certificates; milestones feed | 9.0 KB / 1.5 KB gz |
 | 5 Checkride readiness | 24 functions: phase guard, training / required / pre-solo domains, priorities, summary pick and count, gates, monotone | adapter composition and wording, phase table vs `PILOT_PHASES`, percent monotone | IFR / pilot / aircraft / instructor domains (pass-through), the panel's exact-time currency window; no response switched | 15.4 KB / 2.4 KB gz |
 
 Common to all five: compiled JS only (no Wasm, no CSP change), off-by-default flag with a shadow compare that

@@ -2,7 +2,7 @@
   "schema": "pilotlog-moonbit-receipt/1",
   "subject": "MoonBit rules kernel, slice 2: logbook totals in tenths of an hour",
   "label": "Prototype computation, not an FAA determination.",
-  "recorded_at_utc": "2026-12-08T04:10:53.184Z",
+  "recorded_at_utc": "2026-12-08T06:19:57.073Z",
   "toolchain": {
     "moon": [
       "moon 0.1.20261126 (ccd306a 2026-11-26)",
@@ -16,6 +16,7 @@
     "scripts/build-moonbit-totals.sh",
     "moon test --target js|wasm-gc|native --deny-warn",
     "moon prove (math-int prelude)",
+    "node scripts/moonbit-mlw-audit.mjs moonbit/rules/totals/totals.proof.mlw",
     "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
     "moon build --target js --release",
     "npm test"
@@ -41,6 +42,13 @@
       "unknown": 0,
       "failure": 0
     }
+  },
+  "whyml_audit": {
+    "tool": "scripts/moonbit-mlw-audit.mjs",
+    "snapshot": "moonbit/rules/totals/totals.proof.mlw",
+    "findings": 0,
+    "compiler_bug": "moon 0.1.20261126 emits a parenthesized right operand of && without its parentheses (A && (B || C) becomes A /\\ B \\/ C, which Why3 reads as (A /\\ B) \\/ C; A && (B → C) becomes (A /\\ B) -> C)",
+    "note": "No finding before or after (no disjunction or implication as a right operand of &&)"
   },
   "proven": [
     {
@@ -173,8 +181,18 @@
     },
     {
       "path": "scripts/build-moonbit-totals.sh",
-      "sha256": "3376deb37ff34cf7a7dd9c98a686d235db2e5c8d42fd92296c0ce266d37fe898",
-      "bytes": 1743
+      "sha256": "1af3a2e6280633b1e95021ecfee5a5d77aed361d12b00483f260612264ddd50f",
+      "bytes": 2066
+    },
+    {
+      "path": "moonbit/rules/totals/totals.proof.mlw",
+      "sha256": "d9d0927135310143d8c33a09482690df7034f49f30d6d2f1f1f000dd8092153f",
+      "bytes": 49769
+    },
+    {
+      "path": "scripts/moonbit-mlw-audit.mjs",
+      "sha256": "50fa2ce828a308ec5d822f39d70c036a84a90e0ebfca1c6d1354e68e58dff10f",
+      "bytes": 2684
     }
   ],
   "artifacts": [

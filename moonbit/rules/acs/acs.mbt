@@ -213,12 +213,33 @@ pub fn checked_acs(
   out[4] = ratio_pct(p2[nt], nt)
   for a = 0; a < na; a = a + 1 {
     let s = area_slot(marks, p0, p1, p2, starts[a], starts[a + 1])
+    proof_assert ∀ i : Int32, i > a && i < 16 → slot_zero(out, i)
+    proof_assert figs_ok(
+      s[0],
+      s[1],
+      s[2],
+      s[3],
+      s[4],
+      marks,
+      starts[a],
+      starts[a + 1],
+    )
     out[6 + a] = s[0]
     out[22 + a] = s[1]
     out[38 + a] = s[2]
     out[54 + a] = s[3]
     out[70 + a] = s[4]
+    proof_assert out[6 + a] == s[0] &&
+      out[22 + a] == s[1] &&
+      out[38 + a] == s[2] &&
+      out[54 + a] == s[3] &&
+      out[70 + a] == s[4]
     proof_assert slot_ok(out, marks, starts, a)
+    proof_assert ∀ i : Int32, i > a && i < 16 → out[6 + i] == 0
+    proof_assert ∀ i : Int32, i > a && i < 16 → out[22 + i] == 0
+    proof_assert ∀ i : Int32, i > a && i < 16 → out[38 + i] == 0
+    proof_assert ∀ i : Int32, i > a && i < 16 → out[54 + i] == 0
+    proof_assert ∀ i : Int32, i > a && i < 16 → out[70 + i] == 0
     proof_assert ∀ i : Int32, i > a && i < 16 → slot_zero(out, i)
   } where {
     proof_invariant: a >= 0 && a <= na,

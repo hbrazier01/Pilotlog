@@ -1,0 +1,871 @@
+module Pkg_8_pilotlog_5_rules_8_currency
+  use int.Int
+  use bool.Bool
+  use ref.Ref
+  use array.Array
+  use moonbit_builtin_prelude.FixedArray as Moonbit_builtin_prelude_FixedArray
+  use moonbit_builtin_prelude.Int as Moonbit_builtin_prelude_Int
+  
+  predicate count_ok (c: Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.le (Moonbit_builtin_prelude_Int.of_int 0) c)
+      /\
+      (Moonbit_builtin_prelude_Int.le
+          c
+          (Moonbit_builtin_prelude_Int.of_int 10000))
+  
+  predicate day_ok (d: Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.le (Moonbit_builtin_prelude_Int.of_int 0) d)
+      /\
+      (Moonbit_builtin_prelude_Int.le
+          d
+          (Moonbit_builtin_prelude_Int.of_int 2000000))
+  
+  predicate buckets_ok (a: array Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.eq
+        (a.Moonbit_builtin_prelude_FixedArray.length)
+        (Moonbit_builtin_prelude_Int.of_int 91))
+      /\
+      (forall i : Moonbit_builtin_prelude_Int.t.
+         ((Moonbit_builtin_prelude_Int.ge
+              i
+              (Moonbit_builtin_prelude_Int.of_int 0))
+            /\
+            (Moonbit_builtin_prelude_Int.lt
+                i
+                (Moonbit_builtin_prelude_Int.of_int 91)))
+           ->
+           (count_ok (Moonbit_builtin_prelude_FixedArray.get a i)))
+  
+  predicate is_prefix (a: array Moonbit_builtin_prelude_Int.t) (p: array
+                                                                    Moonbit_builtin_prelude_Int.t) =
+    (((Moonbit_builtin_prelude_Int.eq
+          (a.Moonbit_builtin_prelude_FixedArray.length)
+          (Moonbit_builtin_prelude_Int.of_int 91))
+        /\
+        (Moonbit_builtin_prelude_Int.eq
+            (p.Moonbit_builtin_prelude_FixedArray.length)
+            (Moonbit_builtin_prelude_Int.of_int 92)))
+       /\
+       (Moonbit_builtin_prelude_Int.eq
+           (Moonbit_builtin_prelude_FixedArray.get
+               p
+               (Moonbit_builtin_prelude_Int.of_int 0))
+           (Moonbit_builtin_prelude_Int.of_int 0)))
+      /\
+      (forall i : Moonbit_builtin_prelude_Int.t.
+         ((Moonbit_builtin_prelude_Int.ge
+              i
+              (Moonbit_builtin_prelude_Int.of_int 0))
+            /\
+            (Moonbit_builtin_prelude_Int.lt
+                i
+                (Moonbit_builtin_prelude_Int.of_int 91)))
+           ->
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.add
+                       i
+                       (Moonbit_builtin_prelude_Int.of_int 1)))
+               (Moonbit_builtin_prelude_Int.add
+                   (Moonbit_builtin_prelude_FixedArray.get p i)
+                   (Moonbit_builtin_prelude_FixedArray.get a i))))
+  
+  predicate nondecr (p: array Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.eq
+        (p.Moonbit_builtin_prelude_FixedArray.length)
+        (Moonbit_builtin_prelude_Int.of_int 92))
+      /\
+      (forall i : Moonbit_builtin_prelude_Int.t.
+         forall j : Moonbit_builtin_prelude_Int.t.
+           (((Moonbit_builtin_prelude_Int.ge
+                 i
+                 (Moonbit_builtin_prelude_Int.of_int 0))
+               /\
+               (Moonbit_builtin_prelude_Int.le i j))
+              /\
+              (Moonbit_builtin_prelude_Int.le
+                  j
+                  (Moonbit_builtin_prelude_Int.of_int 91)))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_FixedArray.get p j)))
+  
+  predicate pointwise_le (p: array Moonbit_builtin_prelude_Int.t) (q: 
+    array
+      Moonbit_builtin_prelude_Int.t) =
+    ((Moonbit_builtin_prelude_Int.eq
+         (p.Moonbit_builtin_prelude_FixedArray.length)
+         (Moonbit_builtin_prelude_Int.of_int 92))
+       /\
+       (Moonbit_builtin_prelude_Int.eq
+           (q.Moonbit_builtin_prelude_FixedArray.length)
+           (Moonbit_builtin_prelude_Int.of_int 92)))
+      /\
+      (forall i : Moonbit_builtin_prelude_Int.t.
+         ((Moonbit_builtin_prelude_Int.ge
+              i
+              (Moonbit_builtin_prelude_Int.of_int 0))
+            /\
+            (Moonbit_builtin_prelude_Int.le
+                i
+                (Moonbit_builtin_prelude_Int.of_int 91)))
+           ->
+           (Moonbit_builtin_prelude_Int.le
+               (Moonbit_builtin_prelude_FixedArray.get p i)
+               (Moonbit_builtin_prelude_FixedArray.get q i)))
+  
+  predicate third_age_none (p: array Moonbit_builtin_prelude_Int.t) (g: 
+    Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.eq
+        g
+        ((Moonbit_builtin_prelude_Int.of_int 1).Moonbit_builtin_prelude_Int.neg))
+      /\
+      (Moonbit_builtin_prelude_Int.lt
+          (Moonbit_builtin_prelude_FixedArray.get
+              p
+              (Moonbit_builtin_prelude_Int.of_int 91))
+          (Moonbit_builtin_prelude_Int.of_int 3))
+  
+  predicate third_age_found (p: array Moonbit_builtin_prelude_Int.t) (g: 
+    Moonbit_builtin_prelude_Int.t) =
+    (((Moonbit_builtin_prelude_Int.ge
+          g
+          (Moonbit_builtin_prelude_Int.of_int 0))
+        /\
+        (Moonbit_builtin_prelude_Int.le
+            g
+            (Moonbit_builtin_prelude_Int.of_int 90)))
+       /\
+       (Moonbit_builtin_prelude_Int.ge
+           (Moonbit_builtin_prelude_FixedArray.get
+               p
+               (Moonbit_builtin_prelude_Int.add
+                   g
+                   (Moonbit_builtin_prelude_Int.of_int 1)))
+           (Moonbit_builtin_prelude_Int.of_int 3)))
+      /\
+      (forall j : Moonbit_builtin_prelude_Int.t.
+         ((Moonbit_builtin_prelude_Int.ge
+              j
+              (Moonbit_builtin_prelude_Int.of_int 0))
+            /\
+            (Moonbit_builtin_prelude_Int.lt j g))
+           ->
+           (Moonbit_builtin_prelude_Int.lt
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.add
+                       j
+                       (Moonbit_builtin_prelude_Int.of_int 1)))
+               (Moonbit_builtin_prelude_Int.of_int 3)))
+  
+  predicate third_age_cases (p: array Moonbit_builtin_prelude_Int.t) (g: 
+    Moonbit_builtin_prelude_Int.t) =
+    (third_age_none p g) \/ (third_age_found p g)
+  
+  predicate is_third_age (p: array Moonbit_builtin_prelude_Int.t) (g: 
+    Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.eq
+        (p.Moonbit_builtin_prelude_FixedArray.length)
+        (Moonbit_builtin_prelude_Int.of_int 92))
+      /\
+      (third_age_cases p g)
+  
+  predicate status_pre_a (count: Moonbit_builtin_prelude_Int.t) (g: Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.ge g (Moonbit_builtin_prelude_Int.of_int 0))
+      \/
+      (Moonbit_builtin_prelude_Int.lt
+          count
+          (Moonbit_builtin_prelude_Int.of_int 3))
+  
+  predicate status_pre_b (count: Moonbit_builtin_prelude_Int.t) (g: Moonbit_builtin_prelude_Int.t) =
+    (Moonbit_builtin_prelude_Int.eq
+        g
+        ((Moonbit_builtin_prelude_Int.of_int 1).Moonbit_builtin_prelude_Int.neg))
+      \/
+      (Moonbit_builtin_prelude_Int.ge
+          count
+          (Moonbit_builtin_prelude_Int.of_int 3))
+  
+  predicate is_status (count: Moonbit_builtin_prelude_Int.t) (g: Moonbit_builtin_prelude_Int.t) (s: 
+    Moonbit_builtin_prelude_Int.t) =
+    ((((Moonbit_builtin_prelude_Int.ge
+           count
+           (Moonbit_builtin_prelude_Int.of_int 3))
+         /\
+         (Moonbit_builtin_prelude_Int.lt
+             g
+             (Moonbit_builtin_prelude_Int.of_int 76)))
+        /\
+        (Moonbit_builtin_prelude_Int.eq
+            s
+            (Moonbit_builtin_prelude_Int.of_int 2)))
+       \/
+       ((Moonbit_builtin_prelude_Int.ge
+            count
+            (Moonbit_builtin_prelude_Int.of_int 3))
+          /\
+          (Moonbit_builtin_prelude_Int.ge
+              g
+              (Moonbit_builtin_prelude_Int.of_int 76)))
+       /\
+       (Moonbit_builtin_prelude_Int.eq
+           s
+           (Moonbit_builtin_prelude_Int.of_int 1)))
+      \/
+      (Moonbit_builtin_prelude_Int.lt
+          count
+          (Moonbit_builtin_prelude_Int.of_int 3))
+      /\
+      (Moonbit_builtin_prelude_Int.eq
+          s
+          (Moonbit_builtin_prelude_Int.of_int 0))
+  
+  let prefix_sums (a : array Moonbit_builtin_prelude_Int.t) : (array
+                                                                 Moonbit_builtin_prelude_Int.t)
+    requires { buckets_ok a }
+    returns { res -> is_prefix a res }
+    
+    returns { res -> forall i : Moonbit_builtin_prelude_Int.t.
+                       ((Moonbit_builtin_prelude_Int.ge
+                            i
+                            (Moonbit_builtin_prelude_Int.of_int 0))
+                          /\
+                          (Moonbit_builtin_prelude_Int.le
+                              i
+                              (Moonbit_builtin_prelude_Int.of_int 91)))
+                         ->
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_Int.of_int 0)
+                             (Moonbit_builtin_prelude_FixedArray.get res i))
+                         /\
+                         (Moonbit_builtin_prelude_Int.le
+                             (Moonbit_builtin_prelude_FixedArray.get res i)
+                             (Moonbit_builtin_prelude_Int.mul
+                                 (Moonbit_builtin_prelude_Int.of_int 10000)
+                                 i)) }
+    
+    returns { res -> nondecr res }
+  = let p =
+      Moonbit_builtin_prelude_FixedArray.make_checked
+        (Moonbit_builtin_prelude_Int.of_int 92)
+        (Moonbit_builtin_prelude_Int.of_int 0) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 91) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 91).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 91)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             (p.Moonbit_builtin_prelude_FixedArray.length)
+             (Moonbit_builtin_prelude_Int.of_int 92))
+           /\
+           (Moonbit_builtin_prelude_Int.eq
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+               (Moonbit_builtin_prelude_Int.of_int 0)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.lt i k))
+             ->
+             (Moonbit_builtin_prelude_Int.eq
+                 (Moonbit_builtin_prelude_FixedArray.get
+                     p
+                     (Moonbit_builtin_prelude_Int.add
+                         i
+                         (Moonbit_builtin_prelude_Int.of_int 1)))
+                 (Moonbit_builtin_prelude_Int.add
+                     (Moonbit_builtin_prelude_FixedArray.get p i)
+                     (Moonbit_builtin_prelude_FixedArray.get a i))) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           ((Moonbit_builtin_prelude_Int.ge
+                i
+                (Moonbit_builtin_prelude_Int.of_int 0))
+              /\
+              (Moonbit_builtin_prelude_Int.le i k))
+             ->
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_Int.of_int 0)
+                 (Moonbit_builtin_prelude_FixedArray.get p i))
+             /\
+             (Moonbit_builtin_prelude_Int.le
+                 (Moonbit_builtin_prelude_FixedArray.get p i)
+                 (Moonbit_builtin_prelude_Int.mul
+                     (Moonbit_builtin_prelude_Int.of_int 10000)
+                     i)) }
+       invariant {
+         forall i : Moonbit_builtin_prelude_Int.t.
+           forall j : Moonbit_builtin_prelude_Int.t.
+             ((Moonbit_builtin_prelude_Int.ge
+                  i
+                  (Moonbit_builtin_prelude_Int.of_int 0))
+                /\
+                (Moonbit_builtin_prelude_Int.le i j)
+                /\
+                (Moonbit_builtin_prelude_Int.le j k))
+               ->
+               (Moonbit_builtin_prelude_Int.le
+                   (Moonbit_builtin_prelude_FixedArray.get p i)
+                   (Moonbit_builtin_prelude_FixedArray.get p j)) }
+       (Moonbit_builtin_prelude_FixedArray.set_checked
+           p
+           (Moonbit_builtin_prelude_Int.add
+              k
+              (Moonbit_builtin_prelude_Int.of_int 1))
+           (Moonbit_builtin_prelude_Int.add
+              (Moonbit_builtin_prelude_FixedArray.get_checked p k)
+              (Moonbit_builtin_prelude_FixedArray.get_checked a k)));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    p
+  
+  let landings_in_window (a : array Moonbit_builtin_prelude_Int.t) (p : 
+    array
+      Moonbit_builtin_prelude_Int.t) : Moonbit_builtin_prelude_Int.t
+    requires { (buckets_ok a) /\ (is_prefix a p) }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         res
+                         (Moonbit_builtin_prelude_FixedArray.get
+                             p
+                             (Moonbit_builtin_prelude_Int.of_int 91)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           res)
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           res
+                           (Moonbit_builtin_prelude_Int.of_int 910000)) }
+  = let ref acc = Moonbit_builtin_prelude_Int.of_int 0 in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 91) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 91).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 91)) }
+       invariant {
+         Moonbit_builtin_prelude_Int.eq
+            acc
+            (Moonbit_builtin_prelude_FixedArray.get p k) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.le
+             (Moonbit_builtin_prelude_Int.of_int 0)
+             acc)
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               acc
+               (Moonbit_builtin_prelude_Int.mul
+                   (Moonbit_builtin_prelude_Int.of_int 10000)
+                   k)) }
+       (acc <-
+          (Moonbit_builtin_prelude_Int.add
+             acc
+             (Moonbit_builtin_prelude_FixedArray.get_checked a k)));
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    acc
+  
+  let third_recent_age (p : array Moonbit_builtin_prelude_Int.t) : Moonbit_builtin_prelude_Int.t
+    requires { (Moonbit_builtin_prelude_Int.eq
+                   (p.Moonbit_builtin_prelude_FixedArray.length)
+                   (Moonbit_builtin_prelude_Int.of_int 92))
+                 /\
+                 (nondecr p)
+    }
+    returns { res -> is_third_age p res }
+  = let ref g = Moonbit_builtin_prelude_Int.of_int (- 1) in
+    (let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+     while Moonbit_builtin_prelude_Int.lt
+             k
+             (Moonbit_builtin_prelude_Int.of_int 91) do
+       variant {
+         (((Moonbit_builtin_prelude_Int.of_int 91).Moonbit_builtin_prelude_Int.model)
+            - (k.Moonbit_builtin_prelude_Int.model)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             k
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.le
+               k
+               (Moonbit_builtin_prelude_Int.of_int 91)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             g
+             (Moonbit_builtin_prelude_Int.of_int (- 1)))
+           \/
+           (Moonbit_builtin_prelude_Int.ge
+               g
+               (Moonbit_builtin_prelude_Int.of_int 0))
+           /\
+           (Moonbit_builtin_prelude_Int.lt g k) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.eq
+             g
+             (Moonbit_builtin_prelude_Int.of_int (- 1)))
+           ->
+           (forall j : Moonbit_builtin_prelude_Int.t.
+              ((Moonbit_builtin_prelude_Int.ge
+                   j
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.lt j k))
+                ->
+                (Moonbit_builtin_prelude_Int.lt
+                    (Moonbit_builtin_prelude_FixedArray.get
+                        p
+                        (Moonbit_builtin_prelude_Int.add
+                            j
+                            (Moonbit_builtin_prelude_Int.of_int 1)))
+                    (Moonbit_builtin_prelude_Int.of_int 3))) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             g
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           ->
+           (Moonbit_builtin_prelude_Int.ge
+               (Moonbit_builtin_prelude_FixedArray.get
+                   p
+                   (Moonbit_builtin_prelude_Int.add
+                       g
+                       (Moonbit_builtin_prelude_Int.of_int 1)))
+               (Moonbit_builtin_prelude_Int.of_int 3)) }
+       invariant {
+         (Moonbit_builtin_prelude_Int.ge
+             g
+             (Moonbit_builtin_prelude_Int.of_int 0))
+           ->
+           (forall j : Moonbit_builtin_prelude_Int.t.
+              ((Moonbit_builtin_prelude_Int.ge
+                   j
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.lt j g))
+                ->
+                (Moonbit_builtin_prelude_Int.lt
+                    (Moonbit_builtin_prelude_FixedArray.get
+                        p
+                        (Moonbit_builtin_prelude_Int.add
+                            j
+                            (Moonbit_builtin_prelude_Int.of_int 1)))
+                    (Moonbit_builtin_prelude_Int.of_int 3))) }
+       (if (if (Moonbit_builtin_prelude_Int.eq
+                  g
+                  (Moonbit_builtin_prelude_Int.of_int (- 1))) then
+              (Moonbit_builtin_prelude_Int.ge
+                 (Moonbit_builtin_prelude_FixedArray.get_checked
+                    p
+                    (Moonbit_builtin_prelude_Int.add
+                       k
+                       (Moonbit_builtin_prelude_Int.of_int 1)))
+                 (Moonbit_builtin_prelude_Int.of_int 3))
+            else false) then
+          (g <- k)
+        else ());
+       (k <-
+          (Moonbit_builtin_prelude_Int.add
+             k
+             (Moonbit_builtin_prelude_Int.of_int 1)))
+     done;
+     ());
+    g
+  
+  let is_current (count : Moonbit_builtin_prelude_Int.t) : bool
+    requires { Moonbit_builtin_prelude_Int.le
+                  (Moonbit_builtin_prelude_Int.of_int 0)
+                  count
+    }
+    returns { res -> (res
+                        = (Moonbit_builtin_prelude_Int.ge
+                              count
+                              (Moonbit_builtin_prelude_Int.of_int 3))) }
+  = Moonbit_builtin_prelude_Int.ge
+      count
+      (Moonbit_builtin_prelude_Int.of_int 3)
+  
+  let days_left (g : Moonbit_builtin_prelude_Int.t) : Moonbit_builtin_prelude_Int.t
+    requires { (Moonbit_builtin_prelude_Int.ge
+                   g
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     g
+                     (Moonbit_builtin_prelude_Int.of_int 90))
+    }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         res
+                         (Moonbit_builtin_prelude_Int.sub
+                             (Moonbit_builtin_prelude_Int.of_int 90)
+                             g))
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           (Moonbit_builtin_prelude_Int.of_int 0)
+                           res)
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           res
+                           (Moonbit_builtin_prelude_Int.of_int 90)) }
+  = Moonbit_builtin_prelude_Int.sub (Moonbit_builtin_prelude_Int.of_int 90) g
+  
+  let expiry_day (today : Moonbit_builtin_prelude_Int.t) (g : Moonbit_builtin_prelude_Int.t) : 
+    Moonbit_builtin_prelude_Int.t
+    requires { (day_ok today)
+                 /\
+                 (Moonbit_builtin_prelude_Int.ge
+                     g
+                     (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     g
+                     (Moonbit_builtin_prelude_Int.of_int 90))
+    }
+    returns { res -> (Moonbit_builtin_prelude_Int.eq
+                         res
+                         (Moonbit_builtin_prelude_Int.add
+                             (Moonbit_builtin_prelude_Int.sub today g)
+                             (Moonbit_builtin_prelude_Int.of_int 90)))
+                       /\
+                       (Moonbit_builtin_prelude_Int.ge res today)
+                       /\
+                       (Moonbit_builtin_prelude_Int.le
+                           res
+                           (Moonbit_builtin_prelude_Int.add
+                               today
+                               (Moonbit_builtin_prelude_Int.of_int 90))) }
+  = Moonbit_builtin_prelude_Int.add
+      (Moonbit_builtin_prelude_Int.sub today g)
+      (Moonbit_builtin_prelude_Int.of_int 90)
+  
+  let currency_status (count : Moonbit_builtin_prelude_Int.t) (g : Moonbit_builtin_prelude_Int.t) : 
+    Moonbit_builtin_prelude_Int.t
+    requires { (Moonbit_builtin_prelude_Int.le
+                   (Moonbit_builtin_prelude_Int.of_int 0)
+                   count)
+                 /\
+                 (Moonbit_builtin_prelude_Int.ge
+                     g
+                     (Moonbit_builtin_prelude_Int.of_int (- 1)))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     g
+                     (Moonbit_builtin_prelude_Int.of_int 90))
+                 /\
+                 (status_pre_a count g)
+                 /\
+                 (status_pre_b count g)
+    }
+    returns { res -> is_status count g res }
+    
+    returns { res -> ((Moonbit_builtin_prelude_Int.ge
+                          res
+                          (Moonbit_builtin_prelude_Int.of_int 1))
+                        = (Moonbit_builtin_prelude_Int.ge
+                              count
+                              (Moonbit_builtin_prelude_Int.of_int 3))) }
+  = if (Moonbit_builtin_prelude_Int.lt
+          count
+          (Moonbit_builtin_prelude_Int.of_int 3)) then
+      (Moonbit_builtin_prelude_Int.of_int 0)
+    else
+      (if (Moonbit_builtin_prelude_Int.lt
+             g
+             (Moonbit_builtin_prelude_Int.of_int 76)) then
+         (Moonbit_builtin_prelude_Int.of_int 2)
+       else (Moonbit_builtin_prelude_Int.of_int 1))
+  
+  let lemma_status_threshold (g : Moonbit_builtin_prelude_Int.t) : ()
+    requires { (Moonbit_builtin_prelude_Int.ge
+                   g
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     g
+                     (Moonbit_builtin_prelude_Int.of_int 90))
+    }
+    ensures { ((Moonbit_builtin_prelude_Int.lt
+                   g
+                   (Moonbit_builtin_prelude_Int.of_int 76))
+                 = (Moonbit_builtin_prelude_Int.gt
+                       (Moonbit_builtin_prelude_Int.sub
+                           (Moonbit_builtin_prelude_Int.of_int 90)
+                           g)
+                       (Moonbit_builtin_prelude_Int.of_int 14))) }
+  = ()
+  
+  let lemma_age_iff_current (p : array Moonbit_builtin_prelude_Int.t) (g : 
+    Moonbit_builtin_prelude_Int.t) : ()
+    requires { (nondecr p) /\ (is_third_age p g) }
+    ensures { ((Moonbit_builtin_prelude_Int.ge
+                   g
+                   (Moonbit_builtin_prelude_Int.of_int 0))
+                 = (Moonbit_builtin_prelude_Int.ge
+                       (Moonbit_builtin_prelude_FixedArray.get
+                           p
+                           (Moonbit_builtin_prelude_Int.of_int 91))
+                       (Moonbit_builtin_prelude_Int.of_int 3))) }
+  = ()
+  
+  let lemma_expiry_window (today : Moonbit_builtin_prelude_Int.t) (g : 
+    Moonbit_builtin_prelude_Int.t) (t : Moonbit_builtin_prelude_Int.t) : 
+    ()
+    requires { (day_ok today)
+                 /\
+                 (Moonbit_builtin_prelude_Int.ge
+                     g
+                     (Moonbit_builtin_prelude_Int.of_int 0))
+                 /\
+                 (Moonbit_builtin_prelude_Int.le
+                     g
+                     (Moonbit_builtin_prelude_Int.of_int 90))
+                 /\
+                 (Moonbit_builtin_prelude_Int.ge t today)
+    }
+    requires { Moonbit_builtin_prelude_Int.le
+                  t
+                  (Moonbit_builtin_prelude_Int.add
+                      today
+                      (Moonbit_builtin_prelude_Int.of_int 1000))
+    }
+    ensures { (Moonbit_builtin_prelude_Int.le
+                  t
+                  (Moonbit_builtin_prelude_Int.add
+                      (Moonbit_builtin_prelude_Int.sub today g)
+                      (Moonbit_builtin_prelude_Int.of_int 90)))
+                ->
+                (Moonbit_builtin_prelude_Int.le
+                    (Moonbit_builtin_prelude_Int.sub
+                        t
+                        (Moonbit_builtin_prelude_Int.sub today g))
+                    (Moonbit_builtin_prelude_Int.of_int 90)) }
+    
+    ensures { (Moonbit_builtin_prelude_Int.gt
+                  t
+                  (Moonbit_builtin_prelude_Int.add
+                      (Moonbit_builtin_prelude_Int.sub today g)
+                      (Moonbit_builtin_prelude_Int.of_int 90)))
+                ->
+                (Moonbit_builtin_prelude_Int.gt
+                    (Moonbit_builtin_prelude_Int.sub
+                        t
+                        (Moonbit_builtin_prelude_Int.sub today g))
+                    (Moonbit_builtin_prelude_Int.of_int 90)) }
+  = ()
+  
+  let lemma_prefix_monotone (a : array Moonbit_builtin_prelude_Int.t) (b : 
+    array
+      Moonbit_builtin_prelude_Int.t) (pa : array
+                                             Moonbit_builtin_prelude_Int.t) (pb : 
+    array
+      Moonbit_builtin_prelude_Int.t) : ()
+    requires { (buckets_ok a)
+                 /\
+                 (buckets_ok b)
+                 /\
+                 (is_prefix a pa)
+                 /\
+                 (is_prefix b pb)
+                 /\
+                 (forall i : Moonbit_builtin_prelude_Int.t.
+                    ((Moonbit_builtin_prelude_Int.ge
+                         i
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       /\
+                       (Moonbit_builtin_prelude_Int.lt
+                           i
+                           (Moonbit_builtin_prelude_Int.of_int 91)))
+                      ->
+                      (Moonbit_builtin_prelude_Int.le
+                          (Moonbit_builtin_prelude_FixedArray.get a i)
+                          (Moonbit_builtin_prelude_FixedArray.get b i)))
+    }
+    ensures { pointwise_le pa pb }
+  = let ref k = Moonbit_builtin_prelude_Int.of_int 0 in
+    while Moonbit_builtin_prelude_Int.lt
+            k
+            (Moonbit_builtin_prelude_Int.of_int 91) do
+      variant {
+        (((Moonbit_builtin_prelude_Int.of_int 91).Moonbit_builtin_prelude_Int.model)
+           - (k.Moonbit_builtin_prelude_Int.model)) }
+      invariant {
+        (Moonbit_builtin_prelude_Int.ge
+            k
+            (Moonbit_builtin_prelude_Int.of_int 0))
+          /\
+          (Moonbit_builtin_prelude_Int.le
+              k
+              (Moonbit_builtin_prelude_Int.of_int 91)) }
+      invariant {
+        forall i : Moonbit_builtin_prelude_Int.t.
+          ((Moonbit_builtin_prelude_Int.ge
+               i
+               (Moonbit_builtin_prelude_Int.of_int 0))
+             /\
+             (Moonbit_builtin_prelude_Int.le i k))
+            ->
+            (Moonbit_builtin_prelude_Int.le
+                (Moonbit_builtin_prelude_FixedArray.get pa i)
+                (Moonbit_builtin_prelude_FixedArray.get pb i)) }
+      ((assert {
+          Moonbit_builtin_prelude_Int.eq
+             (Moonbit_builtin_prelude_FixedArray.get
+                 pa
+                 (Moonbit_builtin_prelude_Int.add
+                     k
+                     (Moonbit_builtin_prelude_Int.of_int 1)))
+             (Moonbit_builtin_prelude_Int.add
+                 (Moonbit_builtin_prelude_FixedArray.get pa k)
+                 (Moonbit_builtin_prelude_FixedArray.get a k)) };
+        assert {
+          Moonbit_builtin_prelude_Int.eq
+             (Moonbit_builtin_prelude_FixedArray.get
+                 pb
+                 (Moonbit_builtin_prelude_Int.add
+                     k
+                     (Moonbit_builtin_prelude_Int.of_int 1)))
+             (Moonbit_builtin_prelude_Int.add
+                 (Moonbit_builtin_prelude_FixedArray.get pb k)
+                 (Moonbit_builtin_prelude_FixedArray.get b k)) });
+       assert {
+         Moonbit_builtin_prelude_Int.le
+            (Moonbit_builtin_prelude_FixedArray.get
+                pa
+                (Moonbit_builtin_prelude_Int.add
+                    k
+                    (Moonbit_builtin_prelude_Int.of_int 1)))
+            (Moonbit_builtin_prelude_FixedArray.get
+                pb
+                (Moonbit_builtin_prelude_Int.add
+                    k
+                    (Moonbit_builtin_prelude_Int.of_int 1))) });
+      (k <-
+         (Moonbit_builtin_prelude_Int.add
+            k
+            (Moonbit_builtin_prelude_Int.of_int 1)))
+    done;
+    ()
+  
+  let lemma_third_age_monotone (pa : array Moonbit_builtin_prelude_Int.t) (pb : 
+    array
+      Moonbit_builtin_prelude_Int.t) (ga : Moonbit_builtin_prelude_Int.t) (gb : 
+    Moonbit_builtin_prelude_Int.t) : ()
+    requires { (pointwise_le pa pb)
+                 /\
+                 (nondecr pa)
+                 /\
+                 (nondecr pb)
+                 /\
+                 (is_third_age pa ga)
+                 /\
+                 (is_third_age pb gb)
+    }
+    ensures { (Moonbit_builtin_prelude_Int.ge
+                  ga
+                  (Moonbit_builtin_prelude_Int.of_int 0))
+                ->
+                (Moonbit_builtin_prelude_Int.ge
+                    gb
+                    (Moonbit_builtin_prelude_Int.of_int 0))
+                /\
+                (Moonbit_builtin_prelude_Int.le gb ga) }
+  = ()
+  
+  let lemma_status_monotone (ca : Moonbit_builtin_prelude_Int.t) (cb : 
+    Moonbit_builtin_prelude_Int.t) (ga : Moonbit_builtin_prelude_Int.t) (gb : 
+    Moonbit_builtin_prelude_Int.t) (sa : Moonbit_builtin_prelude_Int.t) (sb : 
+    Moonbit_builtin_prelude_Int.t) : ()
+    requires { (Moonbit_builtin_prelude_Int.le
+                   (Moonbit_builtin_prelude_Int.of_int 0)
+                   ca)
+                 /\
+                 (Moonbit_builtin_prelude_Int.le ca cb)
+                 /\
+                 ((Moonbit_builtin_prelude_Int.ge
+                      ca
+                      (Moonbit_builtin_prelude_Int.of_int 3))
+                    ->
+                    (Moonbit_builtin_prelude_Int.ge
+                        gb
+                        (Moonbit_builtin_prelude_Int.of_int 0))
+                    /\
+                    (Moonbit_builtin_prelude_Int.le gb ga))
+                 /\
+                 (is_status ca ga sa)
+                 /\
+                 (is_status cb gb sb)
+    }
+    ensures { Moonbit_builtin_prelude_Int.le sa sb }
+  = ()
+  
+  let lemma_more_landings_never_less_current (a : array
+                                                    Moonbit_builtin_prelude_Int.t) (b : 
+    array
+      Moonbit_builtin_prelude_Int.t) : Moonbit_builtin_prelude_Int.t
+    requires { (buckets_ok a)
+                 /\
+                 (buckets_ok b)
+                 /\
+                 (forall i : Moonbit_builtin_prelude_Int.t.
+                    ((Moonbit_builtin_prelude_Int.ge
+                         i
+                         (Moonbit_builtin_prelude_Int.of_int 0))
+                       /\
+                       (Moonbit_builtin_prelude_Int.lt
+                           i
+                           (Moonbit_builtin_prelude_Int.of_int 91)))
+                      ->
+                      (Moonbit_builtin_prelude_Int.le
+                          (Moonbit_builtin_prelude_FixedArray.get a i)
+                          (Moonbit_builtin_prelude_FixedArray.get b i)))
+    }
+    returns { res -> Moonbit_builtin_prelude_Int.ge
+                        res
+                        (Moonbit_builtin_prelude_Int.of_int 0) }
+  = let pa = a.prefix_sums in
+    let pb = b.prefix_sums in
+    (lemma_prefix_monotone a b pa pb);
+    (let ca = landings_in_window a pa in
+     let cb = landings_in_window b pb in
+     let ga = pa.third_recent_age in
+     let gb = pb.third_recent_age in
+     (((lemma_age_iff_current pa ga); (lemma_age_iff_current pb gb));
+      (lemma_third_age_monotone pa pb ga gb));
+     (let sa = currency_status ca ga in
+      let sb = currency_status cb gb in
+      (lemma_status_monotone ca cb ga gb sa sb);
+      (Moonbit_builtin_prelude_Int.sub sb sa)))
+end

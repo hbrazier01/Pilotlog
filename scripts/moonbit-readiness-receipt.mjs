@@ -30,6 +30,7 @@ export const READINESS_RECEIPT_SOURCES = [
   'test/moonbit-readiness.test.mjs',
   'scripts/build-moonbit-readiness.sh',
   'scripts/moonbit-mlw-audit.mjs',
+  'moonbit/rules/ready/ready.proof.mlw',
 ];
 export const READINESS_RECEIPT_ARTIFACTS = ['public/js/rules/readiness-kernel.mbt.js'];
 
@@ -131,12 +132,12 @@ function main() {
     label: 'Prototype computation, not an FAA determination.',
     recorded_at_utc: new Date().toISOString(),
     toolchain: toolVersions(),
-    commands: ['scripts/build-moonbit-readiness.sh', 'moon test --target js|wasm-gc|native --deny-warn', 'moon prove ready (math-int prelude)', 'node scripts/moonbit-mlw-audit.mjs _build/verif/ready/*.mlw', 'MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove ready', 'moon build --target js --release', 'npm test'],
+    commands: ['scripts/build-moonbit-readiness.sh', 'moon test --target js|wasm-gc|native --deny-warn', 'moon prove ready (math-int prelude)', 'node scripts/moonbit-mlw-audit.mjs moonbit/rules/ready/ready.proof.mlw', 'MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove ready', 'moon build --target js --release', 'npm test'],
     verdict: {
       math_int_prelude: { result: math.result, ...math.summary },
       machine_int_prelude: { result: machine.result, ...machine.summary },
     },
-    whyml_audit: { tool: 'scripts/moonbit-mlw-audit.mjs', files: audit.map((a) => path.basename(a.file)), findings: auditFindings, note: 'moon 0.1.20261126 emits A && (B || C) as A /\\ B \\/ C (Why3 reads (A /\\ B) \\/ C); every disjunction in this slice\'s specs is its own predicate, and the emitted WhyML has no such pattern' },
+    whyml_audit: { tool: 'scripts/moonbit-mlw-audit.mjs', snapshot: 'moonbit/rules/ready/ready.proof.mlw', findings: auditFindings, note: 'moon 0.1.20261126 emits A && (B || C) as A /\\ B \\/ C (Why3 reads (A /\\ B) \\/ C); every disjunction in this slice\'s specs is its own predicate, and the emitted WhyML has no such pattern' },
     proven: proofs,
     tested: TESTED,
     not_covered: notCovered,
