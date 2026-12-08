@@ -1,0 +1,69 @@
+///|
+/// SAMPLE - not for flight planning. Logic specs for the PilotLog W&B / DA spike.
+/// Units (all exact integers, no floating point in the proven kernel):
+///   weight  : tenths of a pound (0.1 lb)
+///   arm     : hundredths of an inch (0.01 in)
+///   moment  : weight * arm (0.001 lb-in)
+///   fuel    : tenths of a US gallon, at 6.0 lb/gal => 6 weight units per fuel unit
+///   altimeter: hundredths of inHg; OAT: tenths of a degree C; altitude: feet
+
+///|
+/// Bounds that keep every intermediate product far inside Int64 (checked under
+/// both the math-int and machine-int proof preludes).
+predicate weight_ok(w : Int64) {
+  0L <= w && w <= 200000L
+}
+
+///|
+predicate arm_ok(a : Int64) {
+  -50000L <= a && a <= 50000L
+}
+
+///|
+predicate fuel_ok(g : Int64) {
+  0L <= g && g <= 20000L
+}
+
+///|
+/// Edge k of the envelope polygon runs from vertex k to vertex k+1 (wrapping to 0).
+/// The loaded point is (CG, W) with CG = M / W. Multiplying the 2-D cross product by
+/// W > 0 keeps its sign and removes the division:
+///   cross_k * W = (x_j - x_k) * (W - y_k) * W - (y_j - y_k) * (M - x_k * W)
+/// The point is on the inner (left) side of a counter-clockwise edge iff this is >= 0.
+predicate edge_ok(
+  xk : Int64,
+  yk : Int64,
+  xj : Int64,
+  yj : Int64,
+  w : Int64,
+  m : Int64,
+) {
+  (xj - xk) * (w - yk) * w - (yj - yk) * (m - xk * w) >= 0L
+}
+
+///|
+predicate elev_ok(e : Int64) {
+  -2000L <= e && e <= 20000L
+}
+
+///|
+predicate altimeter_ok(a : Int64) {
+  2500L <= a && a <= 3300L
+}
+
+///|
+predicate oat_ok(t : Int64) {
+  -800L <= t && t <= 800L
+}
+
+///|
+/// Pressure altitude spec: PA = elevation + (29.92 - altimeter) * 1000 ft.
+predicate is_pa(res : Int64, elev_ft : Int64, altimeter_hundredths : Int64) {
+  res == elev_ft + 10L * (2992L - altimeter_hundredths)
+}
+
+///|
+/// Density altitude spec, in 0.01 ft: 124 * PA + 1200 * OAT_tenths - 180000.
+predicate is_da_x100(res : Int64, pa_ft : Int64, oat_tenths_c : Int64) {
+  res == 124L * pa_ft + 1200L * oat_tenths_c - 180000L
+}

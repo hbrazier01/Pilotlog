@@ -1,0 +1,245 @@
+{
+  "schema": "pilotlog-moonbit-receipt/1",
+  "subject": "MoonBit weight & balance + density altitude spike",
+  "label": "SAMPLE - not for flight planning. Prototype; not FAA-approved; does not replace the POH/AFM.",
+  "recorded_at_utc": "2026-12-08T03:31:51.659Z",
+  "toolchain": {
+    "moon": [
+      "moon 0.1.20261126 (ccd306a 2026-11-26)",
+      "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "moonrun 0.1.20261126 (ccd306a 2026-11-26)"
+    ],
+    "z3": "Z3 version 4.13.4 - 64 bit",
+    "node": "v24.22.1"
+  },
+  "commands": [
+    "scripts/build-moonbit-wb.sh",
+    "moon test --target js|wasm-gc|native --deny-warn",
+    "moon prove (math-int prelude)",
+    "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
+    "moon build --target js --release",
+    "npm test"
+  ],
+  "verdict": {
+    "math_int_prelude": {
+      "result": "success",
+      "valid": 13,
+      "invalid": 0,
+      "timeout": 0,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    },
+    "machine_int_prelude": {
+      "result": "proof_failure",
+      "valid": 87,
+      "invalid": 0,
+      "timeout": 19,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    }
+  },
+  "proven": [
+    {
+      "function": "fuel_weight",
+      "property": "fuel weight (0.1 lb) == 6 * fuel (0.1 gal), i.e. 6.0 lb/gal exactly, and stays within weight bounds",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "total_weight",
+      "property": "total weight == empty + front + rear + baggage A + baggage B + fuel (exact sum of all six stations), and 0 <= total <= 120,000 lb",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "station_moment",
+      "property": "station moment == weight * arm",
+      "math_int": "proved",
+      "machine_int": "not proven (3 goals timed out)"
+    },
+    {
+      "function": "total_moment",
+      "property": "total moment == sum over the six stations of weight_i * arm_i",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "first_violation",
+      "property": "returns -1 or a valid edge index; -1 => the loaded point (CG = M/W, W) is on the inner side of EVERY envelope edge (closing edge included); k >= 0 => edge k really fails and every earlier edge passes (k is the first violated edge)",
+      "math_int": "proved",
+      "machine_int": "not proven (16 goals timed out)"
+    },
+    {
+      "function": "envelope_pass",
+      "property": "for W > 0 (a precondition; the JS glue returns FAIL when W <= 0): PASS <=> the loaded point is on the inner side of every edge of the counter-clockwise envelope (i.e. inside-or-on for a convex envelope); FAIL => some edge is violated",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "pressure_altitude_ft",
+      "property": "PA == field elevation + 10 * (2992 - altimeter in 0.01 inHg) == elevation + (29.92 - altimeter) * 1000 ft",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "isa_deviation_x500",
+      "property": "ISA deviation (1/500 C) == 50 * OAT(0.1 C) - 7500 + PA, i.e. 500 * (OAT - (15 - 2 * PA / 1000))",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "density_altitude_x100",
+      "property": "DA (0.01 ft) computed as 100 * PA + 24 * deviation equals the closed form 124 * PA + 1200 * OAT(0.1 C) - 180000, i.e. DA = PA + 120 * (OAT - ISA)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_da_monotone_in_temp",
+      "property": "at fixed pressure altitude, DA strictly increases with OAT, by exactly 12 ft per 0.1 C",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_da_monotone_in_pa",
+      "property": "at fixed OAT, DA strictly increases with pressure altitude",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_pa_antitone_in_altimeter",
+      "property": "at fixed field elevation, PA strictly decreases as the altimeter setting rises",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_standard_day",
+      "property": "standard day (29.92 inHg, OAT = ISA) gives DA == field elevation (elevations that are multiples of 50 ft)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    }
+  ],
+  "tested": [
+    "JS glue (moonbit/wbda/jsapi): range checks that guard every kernel precondition, Int -> Int64 conversion, packing results (MoonBit tests on js, wasm-gc, native + Node tests)",
+    "Compiled JS artifact vs. an independent floating-point JS reference: totals, moments, CG and PASS/FAIL on 5,000 seeded random loads (points within 1e-6 of an edge skipped)",
+    "Envelope PASS/FAIL against a generic ray-casting point-in-polygon reference, and each SAMPLE edge reason (aft, forward, sloped forward, max gross, minimum weight)",
+    "SAMPLE envelope data is a convex, counter-clockwise polygon (the condition under which the proven edge test equals geometric containment)",
+    "Density altitude: textbook rule-of-thumb values, standard day, altimeter correction, 3,000 seeded random cross-checks vs. a float JS reference, and approximation error vs. the NWS exact density-altitude formula over a typical GA range",
+    "Adapter (public/js/wb/wbda.js): rounding user input onto the kernel grid, invalid/non-numeric input, station-limit warnings (seats, baggage, fuel capacity), CG division and display",
+    "Route: /cockpit/wb 404s without ?demo=1, strict CSP headers identical in policy to other strict pages, no inline script/style, assets served, page labeled SAMPLE / not FAA-approved / not a POH-AFM replacement, not linked from the cockpit nav",
+    "Receipt integrity: this receipt's sha256 values match the committed files (test/moonbit-wb.test.mjs fails on drift)"
+  ],
+  "not_covered": [
+    "Machine-integer (Int64 overflow) proofs of the multiplications in station_moment and first_violation: Z3 4.13.4 times out on these nonlinear bound obligations; they are math-integer proven and range-tested only (inputs are capped far below Int64 limits by the glue)",
+    "The JS glue and adapter are not machine-proven; moonc's JS code generation (Int64 as BigInt) and Why3/Z3 themselves are trusted",
+    "Real aircraft data, POH/AFM charts, utility/aerobatic categories, moment envelopes, lateral CG, fuel-burn CG travel (landing CG), unusable fuel and oil",
+    "Humidity and non-standard lapse rates in density altitude; the 120 ft/C rule of thumb loses accuracy at high altitude and extreme temperatures (error vs. the NWS formula is measured in tests, not proven)",
+    "Browser end-to-end execution in CI and in Safari/iOS (Node runs the identical compiled module in CI; a one-off local headless-Chrome run of /cockpit/wb?demo=1 under the strict CSP showed PASS/FAIL, DA and the chart with zero console errors, but it is not automated)",
+    "Wasm targets: built for size comparison only, not shipped (would need CSP wasm-unsafe-eval)",
+    "Any regulatory meaning: this is a SAMPLE prototype, not FAA-approved and not a replacement for the POH/AFM or required training"
+  ],
+  "sources": [
+    {
+      "path": "moonbit/wbda/moon.mod",
+      "sha256": "41ebe63dbbc2f9b595cbe2f491258bbd28f07fae67ac3621a18d419f350eb816",
+      "bytes": 67
+    },
+    {
+      "path": "moonbit/wbda/kernel/moon.pkg",
+      "sha256": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+      "bytes": 21
+    },
+    {
+      "path": "moonbit/wbda/kernel/kernel_spec.mbtp",
+      "sha256": "9cac36c064a13b8016a1163ca54c4aab7ee87749a7425054840fddbfa3f0a978",
+      "bytes": 1988
+    },
+    {
+      "path": "moonbit/wbda/kernel/wb.mbt",
+      "sha256": "44961bcd0474883d5ef27fd36f44b0998bd27dc3add761955e2d8288553bd99f",
+      "bytes": 5685
+    },
+    {
+      "path": "moonbit/wbda/kernel/da.mbt",
+      "sha256": "99fac3c5c3b9fe6da2f9a33703d71060bb16519a7c6abe80814841e256b25997",
+      "bytes": 3491
+    },
+    {
+      "path": "moonbit/wbda/kernel/kernel_wbtest.mbt",
+      "sha256": "93270b7c5af1840cc52f8dba6e939f7a4d031ac29d788bb2d392a0b514732e99",
+      "bytes": 2061
+    },
+    {
+      "path": "moonbit/wbda/jsapi/moon.pkg",
+      "sha256": "ffd8676c39d3faea201f63cb31c3b857d3bb293094d148d39d1d3f1aca339879",
+      "bytes": 125
+    },
+    {
+      "path": "moonbit/wbda/jsapi/api.mbt",
+      "sha256": "116407594a7b866049f953b1d130313f343e0d6937c1595c17f57b9dee42f277",
+      "bytes": 3783
+    },
+    {
+      "path": "moonbit/wbda/jsapi/api_wbtest.mbt",
+      "sha256": "c1c73e6afbee07e048d5796e69e6f764f796fb659c9f4e87742daca83fc5f1c6",
+      "bytes": 573
+    },
+    {
+      "path": "public/js/wb/wbda.js",
+      "sha256": "d9ce4aa7a132efd3db6008478fdd573952e2ba088e264f22ec30dc2caeb0b043",
+      "bytes": 4730
+    },
+    {
+      "path": "public/js/wb/sample-aircraft.js",
+      "sha256": "fb59d979415cfba243b7df5ba9c6106768017c6bf7804fa02c93b46126250a71",
+      "bytes": 2097
+    },
+    {
+      "path": "public/js/wb/wb-page.js",
+      "sha256": "13e0c2bdb4fe0b573819805ab47af515e0e805b81e86eb79924c948c873c2903",
+      "bytes": 4326
+    },
+    {
+      "path": "public/js/wb/wb.css",
+      "sha256": "36509ba12b0c8b54f116d94bea3fdb7b560dbbbba32001a2db5521afbc899d20",
+      "bytes": 1989
+    },
+    {
+      "path": "pilotlog-cli/src/lib/wb/wbPage.mjs",
+      "sha256": "aad2e5405b0ffffb2223b3bbca77eb5e458636289692bf74ed197694e33f8a9c",
+      "bytes": 4277
+    },
+    {
+      "path": "test/moonbit-wb.test.mjs",
+      "sha256": "2894cf9ed80396b6e8a939a103249fab401b74816457e3d088d35b59540b399b",
+      "bytes": 16486
+    },
+    {
+      "path": "scripts/build-moonbit-wb.sh",
+      "sha256": "ce61fa18bd1851682157ad4deedca230d9870aff33cd68b85ad284e581ba588d",
+      "bytes": 1679
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "public/js/wb/wbda-kernel.mbt.js",
+      "sha256": "49a0c5280acfce7854f81325d3c0e328a6c99feb9fd5e8b51d4837348022251d",
+      "bytes": 8338,
+      "gzip9_bytes": 1694,
+      "shipped": true
+    }
+  ],
+  "measured_not_shipped": [
+    {
+      "target": "wasm-gc",
+      "sha256": "6d88109e97385fa99fe1f645a15662415f9ccc32ad4b04387baa6f65c670c5e1",
+      "bytes": 1731,
+      "gzip9_bytes": 1017,
+      "shipped": false,
+      "note": "size comparison only; would need CSP wasm-unsafe-eval and JS array glue"
+    }
+  ]
+}
