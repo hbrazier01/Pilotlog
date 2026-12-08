@@ -404,26 +404,43 @@ export function computeAircraftReadinessDomain(aircraft, maintenance, asOf) {
   return { status: "current", problem: null, nextAction: null, flightPlan: null, effort: null, priority: null };
 }
 
+// Integer tenths of an hour (same pattern as the evaluate61109a tenths fix, PR #53): each logged
+// value is rounded to a tenth per entry, and sums, comparisons and displayed numbers are built from
+// the integer tenths, so a logbook whose tenths add up to exactly a minimum is not held back by a
+// floating-point sum that falls a hair short (1 + 0.2 + 1.4 + 0.4 = 2.9999999999999996).
+const tenthsOf = (v) => Math.round((Number(v) || 0) * 10);
+const sumTenths = (entries, field) => entries.reduce((s, e) => s + tenthsOf(e[field]), 0);
+/** One-decimal text of an integer number of tenths, identical to (tenths / 10).toFixed(1). */
+const tenthsText = (t) => (t / 10).toFixed(1);
+/** Nearest whole percent, halves up, by integer arithmetic (as the MoonBit kernel's req_pct). */
+function tenthsPercent(actualTenths, requiredTenths) {
+  if (!(requiredTenths > 0)) return 100;
+  if (actualTenths >= requiredTenths) return 100;
+  if (actualTenths <= 0) return 0;
+  return Math.min(100, Math.floor((200 * actualTenths + requiredTenths) / (2 * requiredTenths)));
+}
+
 // ─── Student PPL Domains ──────────────────────────────────────────────────────
 
 const PPL_MIN_HOURS = 40;
 
 export function computeTrainingProgressDomain(entries, asOf) {
-  const total = entries.reduce((s, e) => s + Number(e.totalTime || 0), 0);
-  const pct = Math.min(100, Math.round((total / PPL_MIN_HOURS) * 100));
-  if (total >= PPL_MIN_HOURS) {
+  const totalTenths = sumTenths(entries, "totalTime");
+  const minTenths = PPL_MIN_HOURS * 10;
+  const pct = tenthsPercent(totalTenths, minTenths);
+  if (totalTenths >= minTenths) {
     return { status: "current", problem: null, nextAction: null, flightPlan: null, effort: null, priority: null };
   }
-  const remaining = Math.max(0, PPL_MIN_HOURS - total).toFixed(1);
+  const remaining = tenthsText(minTenths - totalTenths);
   return {
     status: "needs_attention",
-    problem: `${total.toFixed(1)} of ${PPL_MIN_HOURS} required hours logged (${pct}% complete).`,
+    problem: `${tenthsText(totalTenths)} of ${PPL_MIN_HOURS} required hours logged (${pct}% complete).`,
     nextAction: `Log ${remaining} more hours to meet the FAA minimum.`,
     flightPlan: "Continue regular training flights with your instructor.",
     effort: `${remaining} hours remaining`,
     priority: "important",
     title: `${remaining}h to go — keep building hours`,
-    why: `FAA requires ${PPL_MIN_HOURS} hours for PPL. You have ${total.toFixed(1)}h logged.`,
+    why: `FAA requires ${PPL_MIN_HOURS} hours for PPL. You have ${tenthsText(totalTenths)}h logged.`,
     outcome: `Complete ${remaining}h → meet FAA minimum flight time`,
     ctaType: "log",
     ctaLabel: "Log Flight →"
@@ -431,15 +448,15 @@ export function computeTrainingProgressDomain(entries, asOf) {
 }
 
 export function computeRequiredHoursDomain(entries, asOf) {
-  const dual = entries.reduce((s, e) => s + Number(e.dualReceived || 0), 0);
-  const solo = entries.reduce((s, e) => s + Number(e.solo || 0), 0);
-  const xc = entries.reduce((s, e) => s + Number(e.crossCountry || 0), 0);
+  const dual = sumTenths(entries, "dualReceived");   // tenths
+  const solo = sumTenths(entries, "solo");           // tenths
+  const xc = sumTenths(entries, "crossCountry");     // tenths
   const night = entries.reduce((s, e) => s + Number(e.nightLandings || 0) > 0 ? Number(e.totalTime || 0) : 0, 0);
 
   const needs = [];
-  if (dual < 20) needs.push(`${(20 - dual).toFixed(1)}h dual instruction`);
-  if (solo < 10) needs.push(`${(10 - solo).toFixed(1)}h solo`);
-  if (xc < 3) needs.push(`${(3 - xc).toFixed(1)}h cross-country`);
+  if (dual < 200) needs.push(`${tenthsText(200 - dual)}h dual instruction`);
+  if (solo < 100) needs.push(`${tenthsText(100 - solo)}h solo`);
+  if (xc < 30) needs.push(`${tenthsText(30 - xc)}h cross-country`);
 
   if (needs.length === 0) {
     return { status: "current", problem: null, nextAction: null, flightPlan: null, effort: null, priority: null };
