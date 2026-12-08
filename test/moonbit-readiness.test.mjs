@@ -101,7 +101,7 @@ function compare({ asOf, entries, profile, aircraft }) {
   return { out, fig, js, all };
 }
 
-/** Where the panel's float sums (soloReadiness, the phase guard) and the exact tenths sums disagree. */
+/** Where a plain float sum of the panel's hours (soloReadiness, IFR progress, the phase guard) would miss the exact tenths. */
 function floatSumDiffers(entries) {
   const f = entries.reduce((s, e) => s + Number(e.totalTime || 0), 0);
   const t = entries.reduce((s, e) => s + Math.round((Number(e.totalTime) || 0) * 10), 0);
@@ -144,40 +144,35 @@ test('differential: exact-binary logbooks (half-hour grid): kernel composition =
   }
 });
 
-test('differential: tenths logbooks: kernel == readiness.mjs on 6,000 cases except where the panel\'s float sums disagree with the exact tenths (counted)', () => {
+test('differential: tenths logbooks: kernel == readiness.mjs on 6,000 cases, exactly (the panel now sums whole tenths too)', () => {
   const r = rng(4242);
-  let floatCases = 0, cases = 0;
-  const kinds = {};
+  let mismatches = 0, floatSumCases = 0;
   for (let i = 0; i < 6000; i++) {
     const c = randomCase(r, { step: 1 });
     const { out } = compare(c);
-    cases++;
-    if (!out.length) continue;
-    assert.ok(floatSumDiffers(c.entries), `case #${i}: unexplained mismatch ${out.join(',')}`);
-    for (const k of out) assert.ok(['phase', 'domains', 'status:soloReadiness', 'object:soloReadiness', 'summary'].includes(k) || k.startsWith('status:') || k.startsWith('object:'), k);
-    floatCases++;
-    for (const k of out) kinds[k] = (kinds[k] || 0) + 1;
+    if (floatSumDiffers(c.entries)) floatSumCases++;
+    if (out.length) mismatches++;
+    assert.deepEqual(out, [], `case #${i}: mismatch ${out.join(',')}`);
   }
-  assert.equal(cases, 6000);
-  assert.ok(floatCases < cases / 10, `float-sum cases ${floatCases}`);
-  console.log(`[readiness differential] ${floatCases} / ${cases} tenths cases differ, every one where a float sum misses the exact tenths: ${JSON.stringify(kinds)}`);
+  assert.ok(floatSumCases > 0, 'logbooks where a plain float sum misses the exact tenths were exercised');
+  console.log(`[readiness differential] ${mismatches} / 6000 tenths cases differ; ${floatSumCases} of them have a plain float sum that misses the exact tenths`);
 });
 
-test('found in the existing JS (not fixed here): soloReadiness and the phase guard sum hours as floats', () => {
+test('former float-sum finding, now fixed: soloReadiness and the phase guard sum whole tenths like the kernel', () => {
   const asOf = '2026-12-01T00:00:00.000Z';
   const e = (h) => ({ date: '2026-11-15', totalTime: h, dualReceived: 0, solo: 0, crossCountry: 0, dayLandings: 5 });
   // 0.1 + 13.2 + 1.7 = 15.0 h in tenths; as floats 14.999999999999998
   const solo = [e(0.1), e(13.2), e(1.7)];
   const js = R.computeSoloReadinessDomain(solo, asOf);
-  assert.equal(js.status, 'needs_attention');
-  assert.match(js.problem, /0\.0h more flight time/);
+  assert.equal(js.status, 'current');
+  assert.doesNotMatch(String(js.problem), /0\.0h more flight time/);
   const fig = readinessFigures({ entries: solo, asOf, phase: 'student_ppl' });
   assert.equal(fig.figures.totalTenths, 150);
   assert.equal(fig.domains.soloReadiness.status, 'current');
   // 2.3 + 29.9 + 7.8 = 40.0 h; as floats just under 40, so a commercial-phase profile is shown as a student
   const forty = [e(2.3), e(29.9), e(7.8)];
   const res = quiet(() => R.computeReadiness({ pilotPhase: 'commercial' }, forty, [], [], asOf));
-  assert.equal(res.phase, 'student_ppl');
+  assert.equal(res.phase, 'commercial');
   assert.equal(readinessFigures({ entries: forty, asOf, phase: 'commercial' }).phase, 'commercial');
 });
 

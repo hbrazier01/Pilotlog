@@ -201,7 +201,7 @@
     "JS glue (moonbit/rules/jsapi_ready): range checks that guard every kernel precondition (34 inputs, phase 0..6, totals 0..100,000,000, statuses 0..2, priorities 0..3, met <= counted <= 1,000, proficient <= tasks <= 64, a 36-value phase table with 1..5 domains per row, codes 0..10) and result packing (MoonBit tests on js, wasm-gc, native + Node tests)",
     "The adapter (public/js/rules/readiness.js): composes the currency (slice 1), totals (slice 2), 61.109(a) (slice 3) and ACS (slice 4) kernels; reads the panel's field names (totalTime, dualReceived, solo, crossCountry, dayLandings); maps status / priority names to codes; rebuilds the panel's domain objects and summary sentence from the integer figures. Tested, not proven",
     "Phase table and domain order are data, equal to the production PILOT_PHASES and computeReadiness's allDomains (source order)",
-    "Differential vs. the production JS (pilotlog-cli/src/lib/readiness.mjs): phase, domain list, every kernel-covered status and priority, the three student domain objects field by field (all text) and the summary sentence: 3,000 seeded random cases on a half-hour grid (exact in binary): 0 mismatches; 6,000 on the tenths grid: every mismatch is a case where the panel's float sums (soloReadiness, the phase guard) disagree with the exact tenths (counted and printed by the test)",
+    "Differential vs. the production JS (pilotlog-cli/src/lib/readiness.mjs): phase, domain list, every kernel-covered status and priority, the three student domain objects field by field (all text) and the summary sentence: 3,000 seeded random cases on a half-hour grid (exact in binary): 0 mismatches; 6,000 on the tenths grid: 0 mismatches since the panel's soloReadiness, IFR progress and phase guard sum whole tenths too (the test counts and prints the cases where a plain float sum would have differed)",
     "Gates vs. the production checkride JS: requirements met from the slice 3 kernel == evaluate61109a metCount, ACS proficient from the slice 4 kernel == buildAcsChecklist; the gate summary (no production JS composes it) vs. an independent naive reference (400 cases)",
     "Summary pick and count vs. the panel's buildReadinessSummary on 40,000 random status / priority mixes in every phase, including the unknown phase",
     "Monotonicity through the adapter (1,500 cases) and percent monotonicity exhaustively 0..400 tenths (not proven: nonlinear for Z3)",
@@ -271,8 +271,8 @@
     },
     {
       "path": "test/moonbit-readiness.test.mjs",
-      "sha256": "f760ac09c237448ab5cf21b785fbabf2a2beb88e1fc48d3c7ded006bba00b444",
-      "bytes": 25137
+      "sha256": "5879e80baa8abe79a71badefe0b93aa807ea5e0727676cb741d5e6eaab0f17d9",
+      "bytes": 24890
     },
     {
       "path": "scripts/build-moonbit-readiness.sh",
