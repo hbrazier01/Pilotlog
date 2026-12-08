@@ -189,17 +189,17 @@ the checkride-prep window (2 calendar months before the test month), combining c
 logged values to tenths, and percent monotonicity (Z3 4.13.4 does not close that nonlinear step;
 met and deficit monotonicity are proven).
 
-**Two documented differences from the JS oracle** (found by the tuned differential tests; neither
-changes any response):
+**Differences from the JS oracle: fixed.** Slice 3 documented two differences found by the tuned
+differential tests. Both came from floating point in `evaluate61109a`, and both are fixed in the JS
+oracle by the tenths-sum fix (see *Fix: evaluate61109a sums in whole tenths* below):
 
-1. *Float sums decide `met` in JS.* `evaluate61109a` tests `actual >= required` on a floating-point
-   running sum, so a logbook that adds up to exactly the minimum can show "3.0 of 3.0, deficit 0" with
-   `met: false` (for example 1 + 0.2 + 1.4 + 0.4 = 2.9999999999999996). The kernel adds whole tenths
-   and says `met: true`. This looks like an oracle bug; fixing it changes responses, so it is left for a
-   separate, reviewed change. The shadow compare treats exactly that case as known.
-2. *Exact-half percents.* JS rounds `actual / required * 100` in floating point, so at an exact half (19.9 of
-   20 h is 99.5%) it can land one lower than the kernel's exact round-half-up. The shadow compare
-   accepts only that case.
+1. *Float sums decided `met` in JS.* `evaluate61109a` tested `actual >= required` on a floating-point
+   running sum, so a logbook that adds up to exactly the minimum could show "3.0 of 3.0, deficit 0" with
+   `met: false` (for example 1 + 0.2 + 1.4 + 0.4 = 2.9999999999999996). `evaluate61109a` now sums whole
+   tenths like the kernel and says `met: true`.
+2. *Exact-half percents.* JS rounded `actual / required * 100` in floating point, so at an exact half (19.9 of
+   20 h is 99.5%) it could land one lower than the kernel's exact round-half-up. The JS oracle now uses the
+   same integer formula.
 
 **Not covered.** Only the PPL-ASEL table as the oracle encodes it. Route geometry, airports and
 endorsements are not modeled. Distances are what the pilot logged. Other certificates and ratings
@@ -215,6 +215,27 @@ const r = requirementsSummary(studentEntries, { asOf, testDate });
 ```
 
 Keep `evaluate61109a` as the shadow until the flag flips, with one differential test in the record-summary suite.
+
+### Fix: evaluate61109a sums in whole tenths
+
+`evaluate61109aJs` (the oracle body behind `evaluate61109a`, flag-gated shadow compare unchanged and still
+off by default) now works in whole ticks, the way the kernel adapter prepares its input:
+
+- each logged value is rounded per entry before anything is summed or compared: hours and distances to
+  tenths with `Math.round(x * 10)`, counts to whole numbers with `Math.round(x)`;
+- the qualifying amounts (dual XC, solo XC, night training, instrument, gated counts, prep) are summed as
+  integers, and the two event requirements compare distances, points and legs in tenths / whole counts;
+- met, deficit and percent are decided on the integer ticks: met iff actual >= required, deficit is
+  required - actual (0 when met), and percent is the nearest whole percent, halves up, by the kernel's
+  integer formula `(200 * actual + required) / (2 * required)`. So met, deficit and percent always agree
+  with the displayed actual and required.
+
+The response shape is unchanged. Because the oracle now rounds per entry, logged values off the tenth
+grid can change: two entries of 1.25 h used to show 2.5 h (only the final sum was rounded) and now show
+2.6 h, as the kernel does. The cockpit entry form already rounds logged numbers to a tenth. The shadow
+compare (`pilotlog-cli/src/lib/rules/mbRequirements.mjs`) no longer has a tolerance for the float-sum
+case, for exact-half percents, or off-grid slack: it compares actual, met, deficit and percent of every
+requirement, metCount and allMet exactly. Regression tests: `test/requirements-tenths.test.mjs`.
 
 ## Slice 4: ACS progress for the decentralized-school student record (this PR)
 
