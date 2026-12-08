@@ -1,0 +1,25 @@
+/* MoonBit W&B spike page — external stylesheet (strict CSP, no inline styles). SAMPLE demo only. */
+.wb .page{max-width:1100px;margin:0 auto;padding:16px}
+.wb-banner{border:2px solid var(--am,#fbbf24);background:rgba(251,191,36,.12);color:var(--txt,#e6edf7);padding:10px 14px;border-radius:10px;margin-bottom:12px;font-size:14px}
+.wb-head{padding:16px 20px;margin-bottom:12px}
+.wb-title{font:800 26px/1.15 var(--mono,monospace);margin:6px 0}
+.wb-sub,.wb-note,.wb-foot{color:var(--dim,#7d8aa5);font-size:13px}
+.wb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.wb-card{padding:16px 18px}
+.wb-card h2{font:700 16px/1.2 var(--mono,monospace);margin:0 0 10px;display:flex;gap:8px;align-items:center}
+.wb-tag{font-size:11px;border:1px solid var(--line,#334);border-radius:999px;padding:2px 8px;color:var(--am,#fbbf24)}
+.wb-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0;font-size:14px}
+.wb-row input{width:110px;background:rgba(0,0,0,.35);color:var(--txt,#e6edf7);border:1px solid var(--line,#334);border-radius:6px;padding:6px 8px;font:14px var(--mono,monospace)}
+.wb-row input[readonly]{opacity:.6}
+.wb-table{width:100%;border-collapse:collapse;margin:10px 0;font:12px var(--mono,monospace)}
+.wb-table th,.wb-table td{text-align:right;padding:3px 4px;border-bottom:1px solid var(--line,#223)}
+.wb-table th:first-child,.wb-table td:first-child{text-align:left}
+.wb-result{padding:10px 12px;border-radius:8px;margin:8px 0;font-size:14px;border:1px solid var(--line,#334)}
+.wb-result.pass{border-color:var(--gr,#34f5a0)}
+.wb-result.fail{border-color:#f87171}
+.wb-result .big{font:800 18px var(--mono,monospace)}
+.wb-chart{width:100%;max-width:420px;display:block;margin:8px auto}
+.wb-chart .env{fill:rgba(34,211,238,.12);stroke:var(--cy,#22d3ee);stroke-width:1.5}
+.wb-chart .pt-pass{fill:var(--gr,#34f5a0)}
+.wb-chart .pt-fail{fill:#f87171}
+.wb-chart text{fill:var(--dim,#7d8aa5);font:10px var(--mono,monospace)}

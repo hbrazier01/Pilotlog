@@ -7,3 +7,7 @@ dist/
 # local app data (IMPORTANT)
 data/
 data/import-images/
+
+# MoonBit build output (moonbit/wbda; compiled JS is committed under public/js/wb)
+moonbit/**/_build/
+moonbit/**/.mooncakes/

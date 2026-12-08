@@ -7,6 +7,7 @@
  *   GET  /cockpit/settings    Settings UI;  GET/PUT /api/cockpit/settings
  *   CRUD /api/cockpit/entries File-backed logbook (no wallet gate)
  *   GET  /play                Arcade hub (Pattern Work + Ramp Rush mini-games)
+ *   GET  /cockpit/wb?demo=1  MoonBit W&B + density altitude spike (SAMPLE demo only; 404 without ?demo=1; not in nav)
  *   GET  /play/pattern-work   Pattern Work traffic-pattern game; GET /api/cockpit/pattern/wind = live METAR wind
  *   GET  /play/ramp-rush      Ramp Rush FBO line-service arcade game (browser-only scores)
  *   GET  /play/ramp-rush-mb   Ramp Rush MoonBit preview (same game compiled from MoonBit; unlisted, noindex)
@@ -54,6 +55,7 @@ import { getTrack, saveTrackForEntry, readTracks } from './lib/replay/tracks.mjs
 import { parseTrack } from './lib/replay/parse.mjs';
 import { detectEvents } from './lib/replay/events.mjs';
 import { renderPatternPage, PATTERN_HEADERS } from './lib/pattern/patternPage.mjs';
+import { renderWbPage, WB_HEADERS } from './lib/wb/wbPage.mjs';
 import { patternWindFromWeather, offlineWind, normalizeIcao } from './lib/pattern/wind.mjs';
 import { renderRampRushPage, RAMP_RUSH_HEADERS } from './lib/ramprush/rampRushPage.mjs';
 import { renderRampRushMbPage, RAMP_RUSH_MB_HEADERS, RAMP_RUSH_MB_PATH } from './lib/ramprushmb/rampRushMbPage.mjs';
@@ -421,6 +423,13 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
   // MoonBit preview of Ramp Rush (not linked from nav; noindex). The live /play/ramp-rush above is unchanged.
   app.get(RAMP_RUSH_MB_PATH, sendPlayHtml(renderRampRushMbPage, RAMP_RUSH_MB_HEADERS));
   app.get('/play/chrome.css', sendPlayCss);
+  // MoonBit W&B + DA spike: SAMPLE prototype, only with ?demo=1 (no account data read, not linked from nav).
+  app.get('/cockpit/wb', (req, res) => {
+    if (req.query.demo !== '1') {
+      return res.status(404).set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }).type('text').send('Not found');
+    }
+    res.set(WB_HEADERS).type('html').send(renderWbPage());
+  });
   app.get('/cockpit/pattern/chrome.css', sendPlayCss);
   app.get('/cockpit/ramp-rush/chrome.css', sendPlayCss);
   app.get('/cockpit/pattern', redirectToPlay('/play/pattern-work'));
