@@ -1,3 +1,4 @@
+import { isWindowKey } from './match.js';
 // "Share my record" (preview): selective disclosure over the student's own record summary. Pure ES module shared by the
 // server page, the browser and the tests. Only fields the student ticks are copied into a share card; nothing else of the
 // summary is carried along. The "proof" is a PROTOTYPE stub: a SHA-256 commitment over the shared fields, not a Midnight
@@ -54,6 +55,8 @@ export function canonicalJson(v) {
 }
 
 /** Request card the instructor side sees. Built in the browser and kept in this tab's sessionStorage only. */
+const goalIdOf = (v) => (/^[a-z-]{1,20}$/.test(String(v || '')) ? String(v) : '');
+
 export function buildRequestCard({ cfi, card, query = {}, overlap = [], goalText = '', note = '', commitment = '', now = new Date() } = {}) {
   return {
     id: 'req-' + now.getTime().toString(36),
@@ -65,6 +68,8 @@ export function buildRequestCard({ cfi, card, query = {}, overlap = [], goalText
     airport: String(query.airport || ''),
     aircraft: String(query.aircraft || ''),
     windows: overlap.slice(0, 21),
+    query: { goal: goalIdOf(query.goal), airport: String(query.airport || ''), aircraft: String(query.aircraft || ''),
+      windows: (Array.isArray(query.windows) ? query.windows : []).filter(isWindowKey).slice(0, 21) },
     note: String(note || '').slice(0, 280),
     record: card,
     proof: { status: 'prototype-stub', label: PROOF_STUB_LABEL, commitment: String(commitment || '') },

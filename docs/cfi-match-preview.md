@@ -9,6 +9,7 @@ PilotLog is heading toward an unbundled network. A student finds an independent 
 | Route | What it does |
 | --- | --- |
 | `GET /cfi` | Directory with filter and match (airport, aircraft type, goal, max rate, weekly availability), plus **Share my record** |
+| `GET /cfi/me` | **Instructor landing view.** The **Student pipeline** tab comes first; **Profile** (local editing) is second. `?as=demo-c` previews another fictional instructor; `?demo=1` adds the fictional SAMPLE students |
 | `GET /cfi/:id` | Instructor profile: ratings, aircraft, airports, availability grid, rate, and teaching focus. Also shows why it matched, a request card, and the instructor-side request inbox |
 | `GET /cfi/chrome.css` | The pages' only stylesheet (cockpit chrome plus CFI styles) |
 | `GET /api/cfi/instructors` | Mock directory (JSON) |
@@ -16,6 +17,27 @@ PilotLog is heading toward an unbundled network. A student finds an independent 
 | `GET /api/cfi/record` | `?fields=total,dual` returns a share card from the caller's own record with **only** the listed fields |
 
 `?demo=1`, or being signed out with accounts v2, uses the shared SAMPLE logbook, labelled SAMPLE. When signed in, the card is built from that student's own entries, and `?demo=1` is ignored, the same as other cockpit pages. In legacy single-user mode it reads the file logbook.
+
+## Instructor view: student pipeline (`/cfi/me`)
+
+Holland frames PilotLog as a decentralized flight school: CFIs join schools to get a student funnel. So the instructor's landing view, **`/cfi/me`**, leads with a **student pipeline**, and profile editing is the second tab. It has its own route rather than a tab on `/cfi/:id`, so the student-facing profile and request flow stay unchanged. `/cfi/me` is registered before `/cfi/:id`. The instructor-side inbox on `/cfi/:id` links to it ("Open student pipeline"). Like every `/cfi` route, it returns 404 unless `PILOTLOG_ENABLE_CFI_PREVIEW` is set.
+
+**Pipeline** (`public/js/cfi/pipeline.js`, pure and shared by the page and the tests):
+
+- **Requests:** the request cards a student created in this browser tab (session storage, only those addressed to this instructor), followed by five fictional **Demo Student 1–5** in demo mode (`?demo=1`). Each request card now also stores the student's goal id and the student's own availability windows.
+- **Each request shows:**
+  - the student's **shared record**: hours, 90-day takeoffs and landings, and next milestones, but only the fields that student chose to share
+  - **goal and schedule**: a weekly grid where ✓ marks windows shared with the instructor and ○ marks student-only windows
+  - **why this match**: the same transparent scoring, worded from the instructor's side
+  - the per-student hours estimate
+- **Accept / Decline:** these change the status locally in session storage. "Back to pending" undoes either one. The **Pending / Accepted / Declined / All** tabs show counts. Nothing is sent.
+- **Projected monthly hours** is labeled **ESTIMATE** and has two groups: *Pending + accepted* or *Accepted only*. Declined requests are never counted. The assumption is printed on the page:
+  - Lessons per week = the number of availability windows the student shares with the instructor, capped at 3.
+  - Each lesson = 2 h (private pilot, instrument, checkride prep, multi-engine) or 1.5 h (flight review).
+  - Monthly hours = lessons/week × hours/lesson × 4.3 weeks/month.
+  - A flight-review student counts as one 1.5 h lesson a year (÷ 12 per month), and as 0 if there are no shared windows.
+
+**Profile tab:** edits the rate, home and secondary airports, blurb, ratings, aircraft, teaching focus and availability windows. The edits are validated by `sanitizeProfileEdit()` and kept in this tab's session storage. They feed the pipeline's match reasons and estimates for that tab only, and the shared directory never changes.
 
 ## Matching (public/js/cfi/match.js)
 
@@ -70,9 +92,10 @@ connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; fram
 ```
 PILOTLOG_ENABLE_CFI_PREVIEW=true PORT=8788 node pilotlog-cli/src/readApi.mjs
 open http://localhost:8788/cfi?demo=1
+# instructor view: http://localhost:8788/cfi/me?demo=1
 ```
 
-Tests: `node --test test/cfi-match-preview.test.mjs`. The accounts-v2 isolation test runs when `PILOTLOG_TEST_DATABASE_URL` is set.
+Tests: `node --test test/cfi-match-preview.test.mjs test/cfi-pipeline.test.mjs`. The accounts-v2 isolation test runs when `PILOTLOG_TEST_DATABASE_URL` is set.
 
 ## Owner-side aircraft listing: what's needed next
 

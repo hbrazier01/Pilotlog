@@ -3,6 +3,7 @@
  * and none of them is linked from the cockpit nav.
  *
  *   GET /cfi                 directory + filter/match + share-my-record   (?demo=1 or signed out = SAMPLE record)
+ *   GET /cfi/me              instructor landing view: student pipeline (first tab) + profile editing (second tab)
  *   GET /cfi/:id             instructor profile + request card + instructor-side inbox (browser tab only)
  *   GET /cfi/chrome.css      the pages' only stylesheet (strict CSP: no inline styles)
  *   GET /api/cfi/instructors the mock directory (JSON)
@@ -14,7 +15,7 @@
  */
 import { listCfis, getCfi } from './directory.mjs';
 import { buildRecordSummary } from './record.mjs';
-import { CFI_HEADERS, cfiStylesheet, renderCfiListPage, renderCfiProfilePage, renderCfiNotFound, defaultQuery } from './cfiPage.mjs';
+import { CFI_HEADERS, cfiStylesheet, renderCfiListPage, renderCfiProfilePage, renderCfiNotFound, defaultQuery, renderCfiMePage } from './cfiPage.mjs';
 import { matchCfis, normalizeQuery } from '../../../../public/js/cfi/match.js';
 import { pickShared } from '../../../../public/js/cfi/share.js';
 
@@ -53,6 +54,15 @@ export function registerCfiRoutes(app, { loadContext, escapeHtml, env = process.
     try {
       const ctx = await loadContext(req);
       res.set(CFI_HEADERS).type('html').send(renderCfiListPage(escapeHtml, { ctx, instructors: listCfis(), summary: summaryFor(ctx), query: defaultQuery(ctx) }));
+    } catch (err) { fail(res, err); }
+  });
+  // Registered before /cfi/:id so "me" is never read as an instructor id. ?as=demo-c previews another fictional instructor.
+  app.get('/cfi/me', gate, async (req, res) => {
+    try {
+      const ctx = await loadContext(req);
+      const all = listCfis();
+      const cfi = (typeof req.query.as === 'string' && getCfi(req.query.as)) || all[0];
+      res.set(CFI_HEADERS).type('html').send(renderCfiMePage(escapeHtml, { ctx, cfi, instructors: all }));
     } catch (err) { fail(res, err); }
   });
   app.get('/cfi/:id', gate, async (req, res) => {

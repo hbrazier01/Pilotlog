@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { renderNav, chromeCss, demoQ } from '../cockpit/chrome.mjs';
 import { FAVICON_LINKS } from '../cockpit/favicon.mjs';
 import { jsonIsland } from '../handoff/handoffPage.mjs';
-import { DAYS, BLOCKS, AIRCRAFT_TYPES, GOALS, windowKey, windowLabel, typeLabel, goalLabel, matchCfis, scoreCfi, normalizeQuery } from '../../../../public/js/cfi/match.js';
+import { DAYS, BLOCKS, AIRCRAFT_TYPES, GOALS, RATINGS, windowKey, windowLabel, typeLabel, goalLabel, matchCfis, scoreCfi, normalizeQuery } from '../../../../public/js/cfi/match.js';
 import { SHARE_FIELDS, DEFAULT_SHARE, PROOF_STUB_LABEL, pickShared, fieldText } from '../../../../public/js/cfi/share.js';
 import { DIRECTORY_NOTE } from './directory.mjs';
 
@@ -130,6 +130,38 @@ ul.cf-tags li{font:600 11px var(--mono);padding:4px 9px;border-radius:8px;border
 textarea.cf-note{width:100%;min-height:64px;margin-top:2px;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:9px 10px;font:13px/1.4 -apple-system,BlinkMacSystemFont,'Inter',sans-serif;resize:vertical}
 label.cf-lbl{margin-top:12px}
 [hidden]{display:none!important}
+.cf-tabs{display:flex;gap:6px;margin-top:14px;border-bottom:1px solid var(--line)}
+.cf-tab{font:800 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);padding:10px 14px;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0}
+.cf-tab.on{color:var(--cy);background:rgba(34,211,238,.08);border-color:rgba(34,211,238,.4)}
+.cf-as{min-width:180px}.cf-as select{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:8px 10px;font:600 12px var(--mono)}
+.cf-pgrid{grid-template-columns:minmax(0,1.45fr) minmax(0,.85fr)}
+.cf-stabs,.cf-seg{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.cf-stab,.cf-segb{font:700 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer}
+.cf-stab.on,.cf-segb.on{color:#06281c;background:var(--cy);border-color:var(--cy)}
+.cf-n{display:inline-block;min-width:1.4em;margin-left:4px;padding:0 5px;border-radius:999px;background:rgba(255,255,255,.12);font-size:10px}
+.cf-stab.on .cf-n{background:rgba(0,0,0,.18)}
+.cf-pl{border-left:3px solid rgba(251,191,36,.6)}
+.cf-pl.accepted{border-left-color:var(--gr)}.cf-pl.declined{border-left-color:rgba(248,113,113,.6);opacity:.75}
+.cf-pl .cf-share{margin-top:0}
+.cf-st{font:800 9px var(--mono);letter-spacing:.12em;padding:3px 8px;border-radius:999px;text-transform:uppercase}
+.cf-st.pending{background:rgba(251,191,36,.15);color:var(--am);border:1px solid rgba(251,191,36,.45)}
+.cf-st.accepted{background:rgba(52,245,160,.15);color:var(--gr);border:1px solid rgba(52,245,160,.45)}
+.cf-st.declined{background:rgba(248,113,113,.12);color:#fca5a5;border:1px solid rgba(248,113,113,.45)}
+.cf-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.cf-box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:rgba(0,0,0,.2);min-width:0}
+.cf-box h4{font:700 9px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+.cf-est{font:600 11px/1.45 var(--mono);color:var(--dim)}
+.btn.ok{border-color:rgba(52,245,160,.5);color:var(--gr);background:rgba(52,245,160,.08)}
+.btn.no{border-color:rgba(248,113,113,.5);color:#fca5a5;background:rgba(248,113,113,.06)}
+.cf-big{font:800 40px/1.1 var(--mono);color:var(--cy);text-shadow:0 0 18px rgba(34,211,238,.35);margin-top:4px}
+.cf-big small{font-size:14px;color:var(--dim);text-shadow:none;margin-left:6px}
+ul.cf-prows{list-style:none;display:grid;gap:6px;margin-top:10px}
+ul.cf-prows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.2);font:600 11px/1.45 var(--mono)}
+ul.cf-prows li b{color:var(--txt)}ul.cf-prows li .h{color:var(--cy);font-weight:800;text-align:right}
+ul.cf-prows li .t{grid-column:1/-1;color:var(--dim)}
+.cf-edit .cf-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:980px){.cf-pgrid{grid-template-columns:1fr}.cf-edit .cf-form{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.cf-two{grid-template-columns:1fr}.cf-edit .cf-form{grid-template-columns:1fr}}
 @media(max-width:980px){.cf-grid{grid-template-columns:1fr}.cf-form{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.cf-title{font-size:22px}.cf-form{grid-template-columns:1fr 1fr}table.cf-wk{border-spacing:2px}table.cf-wk th{font-size:8px;letter-spacing:.04em}.cf-sec{padding:14px 12px}.cf-head{padding:16px 14px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
@@ -259,7 +291,7 @@ export function renderCfiProfilePage(esc, { ctx = {}, cfi, summary, query } = {}
     + '<section class="glass cf-sec" aria-labelledby="cf-p4"><h2 id="cf-p4"><span class="num">4</span>Instructor side · request inbox</h2>'
     + '<p class="cf-hint">What ' + esc(cfi.name) + ' would see. Preview only: held in this tab\'s session storage, never sent.</p>'
     + '<div id="cfInbox" class="cf-list"><p class="cf-empty">No requests yet.</p></div>'
-    + '<div class="cf-act"><button class="btn ghost" id="cfClear" type="button">Clear preview requests</button></div></section></div></div>\n'
+    + '<div class="cf-act"><a class="btn" href="/cfi/me' + esc(dq) + '">Open student pipeline →</a><button class="btn ghost" id="cfClear" type="button">Clear preview requests</button></div></section></div></div>\n'
     + '</main>\n' + island(ctx, { page: 'profile', instructor: cfi, summary, defaults: q }) + '\n</div>\n<script type="module" src="/js/play/clock.js"><\/script>\n<script type="module" src="/js/cfi/cfi.js"><\/script>\n</body></html>';
 }
 
@@ -267,4 +299,73 @@ export function renderCfiNotFound(esc, ctx = {}) {
   return head(esc, 'Instructor not found') + nav(esc, ctx)
     + '<header class="glass cf-head"><div class="eyebrow">Find a CFI · Preview</div><h1 class="cf-title">NOT FOUND</h1><p class="cf-lead">No preview instructor has that id.</p>'
     + '<a class="cf-back" href="/cfi' + esc(demoQ(ctx.demo, ctx.user)) + '">← All instructors</a></header></div>\n<script type="module" src="/js/play/clock.js"><\/script>\n</body></html>';
+}
+
+// ── Instructor landing view: GET /cfi/me (student pipeline first, profile editing second) ──
+
+function cfiTabs(esc, active, dq) {
+  const tab = (id, label) => '<a class="cf-tab' + (id === active ? ' on' : '') + '" role="tab" id="cf-tab-' + id + '" href="' + (id === 'profile' ? '#profile' : '#pipeline')
+    + '" data-tab="' + id + '" aria-selected="' + (id === active ? 'true' : 'false') + '" aria-controls="cf-panel-' + id + '">' + esc(label) + '</a>';
+  return '<div class="cf-tabs" role="tablist" aria-label="Instructor view">' + tab('pipeline', 'Student pipeline') + tab('profile', 'Profile') + '</div>';
+}
+
+function statusTabs() {
+  return '<div class="cf-stabs" role="tablist" aria-label="Request status" id="cfStatusTabs">'
+    + [['pending', 'Pending'], ['accepted', 'Accepted'], ['declined', 'Declined'], ['all', 'All']].map(([id, l], i) =>
+      '<button type="button" class="cf-stab' + (i === 0 ? ' on' : '') + '" role="tab" data-status="' + id + '" aria-selected="' + (i === 0 ? 'true' : 'false') + '">'
+      + l + ' <span class="cf-n" data-count="' + id + '">0</span></button>').join('')
+    + '</div>';
+}
+
+function editForm(esc, cfi) {
+  const checks = (name, list, on) => '<div class="cf-fields">' + list.map((x) => '<label><input type="checkbox" data-edit-' + name + '="' + esc(x.id) + '"'
+    + (on.includes(x.id) ? ' checked' : '') + '><span>' + esc(x.label) + '</span></label>').join('') + '</div>';
+  const wk = '<table class="cf-wk" aria-label="Your availability"><thead><tr><th></th>' + DAYS.map((d) => '<th scope="col">' + esc(d.label) + '</th>').join('') + '</tr></thead><tbody>'
+    + BLOCKS.map((b) => '<tr><th scope="row">' + esc(b.label) + '<br><span class="dim">' + esc(b.range) + '</span></th>' + DAYS.map((d) => {
+      const k = windowKey(d.id, b.id);
+      return '<td><label title="' + esc(windowLabel(k)) + '"><input type="checkbox" data-edit-window="' + k + '"' + (cfi.windows.includes(k) ? ' checked' : '') + ' aria-label="' + esc(windowLabel(k)) + '"></label></td>';
+    }).join('') + '</tr>').join('') + '</tbody></table>';
+  return '<form class="cf-edit" id="cfEdit" novalidate>'
+    + '<div class="cf-form">'
+    + '<div><label for="cfERate">Listed rate ($/hr)</label><input id="cfERate" type="number" min="0" max="999" step="5" inputmode="numeric" value="' + esc(String(cfi.rate)) + '"></div>'
+    + '<div><label for="cfEHome">Home airport (ICAO)</label><input id="cfEHome" maxlength="4" autocomplete="off" spellcheck="false" value="' + esc(cfi.homeAirport) + '"></div>'
+    + '<div><label for="cfEAlso">Also teach at (comma-separated)</label><input id="cfEAlso" maxlength="40" autocomplete="off" spellcheck="false" value="' + esc(cfi.airports.join(', ')) + '"></div>'
+    + '</div>'
+    + '<label class="cf-lbl" for="cfEBlurb">About you</label><textarea class="cf-note" id="cfEBlurb" maxlength="280">' + esc(cfi.blurb) + '</textarea>'
+    + '<div class="cf-lbl cf-wklbl">Ratings (self-listed)</div>' + checks('rating', RATINGS.map((r) => ({ id: r, label: r })), cfi.ratings)
+    + '<div class="cf-lbl cf-wklbl">Aircraft types</div>' + checks('aircraft', AIRCRAFT_TYPES, cfi.aircraft)
+    + '<div class="cf-lbl cf-wklbl">Teaching focus</div>' + checks('focus', GOALS, cfi.focus)
+    + '<div class="cf-lbl cf-wklbl">Availability windows</div>' + wk
+    + '<div class="cf-act"><button class="btn" type="submit" id="cfESave">Save in this tab</button><button class="btn ghost" type="button" id="cfEReset">Reset to sample profile</button>'
+    + '<span class="cf-msg" id="cfEMsg" role="status" aria-live="polite"></span></div>'
+    + '<p class="cf-hint">Preview only: edits stay in this browser tab (session storage) and never change the shared directory or anything on a server.</p></form>';
+}
+
+export function renderCfiMePage(esc, { ctx = {}, cfi, instructors = [] } = {}) {
+  const dq = demoQ(ctx.demo, ctx.user);
+  const asOpt = instructors.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === cfi.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
+  return head(esc, 'Instructor view · Student pipeline (preview)') + nav(esc, ctx)
+    + '\n<header class="glass cf-head"><div class="eyebrow">Instructor view · Preview</div>'
+    + '<div class="cf-top"><div class="cf-who"><span class="cf-av" aria-hidden="true">' + esc(cfi.initials) + '</span><div><h1 class="cf-title">STUDENT PIPELINE</h1>'
+    + '<div class="cf-sub">Viewing as <b id="cfAsName">' + esc(cfi.name) + '</b> · independent instructor · based at <span id="cfAsHome">' + esc(cfi.homeAirport) + '</span></div></div></div>'
+    + '<div class="cf-as"><label class="cf-lbl" for="cfAs">Preview as</label><select id="cfAs">' + asOpt + '</select></div></div>'
+    + '<div class="cf-flag mg" role="note"><i>!</i><span><b>PROTOTYPE PREVIEW.</b> CFIs join a PilotLog school network to reach students. This is the instructor\'s landing view: incoming student requests first, profile second. '
+    + 'Students and instructors here are fictional. Accept / Decline only change this tab; nothing is sent to anyone, and there are no payments. Not an FAA verification of any instructor, rating or record.</span></div>'
+    + cfiTabs(esc, 'pipeline', dq) + '</header>\n'
+    + '<main id="cfi" data-page="me" data-cfi="' + esc(cfi.id) + '" data-demo="' + (ctx.demo ? '1' : '0') + '">\n'
+    + '<div id="cf-panel-pipeline" role="tabpanel" aria-labelledby="cf-tab-pipeline" data-panel="pipeline">'
+    + '<div class="cf-grid cf-pgrid"><section class="glass cf-sec" aria-labelledby="cf-m1"><h2 id="cf-m1"><span class="num">1</span>Student requests</h2>'
+    + statusTabs()
+    + '<ul class="cf-list" id="cfPipeline"><li class="cf-empty">Loading pipeline…</li></ul></section>'
+    + '<div class="cf-col"><section class="glass cf-sec" aria-labelledby="cf-m2" id="cfProjection"><h2 id="cf-m2"><span class="num">2</span>Projected monthly hours <span class="cf-b s">ESTIMATE</span></h2>'
+    + '<div class="cf-seg" role="group" aria-label="Which students to count"><button type="button" class="cf-segb on" data-group="pending+accepted" aria-pressed="true">Pending + accepted</button>'
+    + '<button type="button" class="cf-segb" data-group="accepted" aria-pressed="false">Accepted only</button></div>'
+    + '<div class="cf-big" id="cfProjTotal">—</div><div class="cf-sub" id="cfProjSub"></div>'
+    + '<ul class="cf-prows" id="cfProjRows"></ul>'
+    + '<p class="cf-hint" id="cfAssumption"></p></section></div></div></div>\n'
+    + '<div id="cf-panel-profile" role="tabpanel" aria-labelledby="cf-tab-profile" data-panel="profile" hidden>'
+    + '<div class="cf-grid"><section class="glass cf-sec" aria-labelledby="cf-m3"><h2 id="cf-m3"><span class="num">3</span>Edit profile</h2>' + editForm(esc, cfi) + '</section>'
+    + '<section class="glass cf-sec cf-prof" aria-labelledby="cf-m4"><h2 id="cf-m4"><span class="num">4</span>How students see you</h2><div id="cfPreview"></div>'
+    + '<div class="cf-flag mg" role="note"><i>!</i><span>Verified credentials (Midnight): PROTOTYPE stub. Nothing on this profile is verified today.</span></div></section></div></div>\n'
+    + '</main>\n' + island(ctx, { page: 'me', instructor: cfi, instructors }) + '\n</div>\n<script type="module" src="/js/play/clock.js"><\/script>\n<script type="module" src="/js/cfi/me.js"><\/script>\n</body></html>';
 }
