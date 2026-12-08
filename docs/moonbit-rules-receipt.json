@@ -1,0 +1,240 @@
+{
+  "schema": "pilotlog-moonbit-receipt/1",
+  "subject": "MoonBit rules kernel, slice 1: 90-day day/night takeoff and landing recency",
+  "label": "Prototype computation, not an FAA determination.",
+  "recorded_at_utc": "2026-12-08T03:50:30.693Z",
+  "toolchain": {
+    "moon": [
+      "moon 0.1.20261126 (ccd306a 2026-11-26)",
+      "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "moonrun 0.1.20261126 (ccd306a 2026-11-26)"
+    ],
+    "z3": "Z3 version 4.13.4 - 64 bit",
+    "node": "v24.22.1"
+  },
+  "commands": [
+    "scripts/build-moonbit-rules.sh",
+    "moon test --target js|wasm-gc|native --deny-warn",
+    "moon prove (math-int prelude)",
+    "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
+    "moon build --target js --release",
+    "npm test"
+  ],
+  "verdict": {
+    "math_int_prelude": {
+      "result": "success",
+      "valid": 14,
+      "invalid": 0,
+      "timeout": 0,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    },
+    "machine_int_prelude": {
+      "result": "proof_failure",
+      "valid": 25,
+      "invalid": 0,
+      "timeout": 1,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    }
+  },
+  "proven": [
+    {
+      "function": "prefix_sums",
+      "property": "running sums of the 91 per-day buckets: res[0] = 0 and res[i+1] = res[i] + a[i] for every day (the inductive definition of the window sum), 0 <= res[i] <= 10,000 * i, and res is non-decreasing",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "landings_in_window",
+      "property": "an independently accumulated total equals the window sum a[0] + ... + a[90] (= res[91]), and 0 <= total <= 910,000",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "third_recent_age",
+      "property": "returns the age of the third most recent qualifying landing: the smallest age whose running sum reaches 3 (every younger age is below 3), or -1 exactly when the window holds fewer than 3",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "is_current",
+      "property": "current <=> count >= 3",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "days_left",
+      "property": "days left == 90 - age of the third most recent landing, within 0..90",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "expiry_day",
+      "property": "expiry day == (today - age) + 90, i.e. exactly 90 days after the third most recent qualifying landing, and today <= expiry <= today + 90",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "currency_status",
+      "property": "status 2 (current, > 14 days left) / 1 (current, <= 14 days left) / 0 (not current) exactly as specified; status >= 1 <=> count >= 3",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_status_threshold",
+      "property": "the status threshold \"age < 76\" is exactly \"more than 14 days left\" (90 - age > 14)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_age_iff_current",
+      "property": "the third-landing age exists (>= 0) <=> the window total is >= 3, so expiry and current/not-current always agree",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_expiry_window",
+      "property": "for every day t from today on: t <= expiry <=> the third most recent landing is still within 90 days of t, and it is outside the window the day after expiry",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_prefix_monotone",
+      "property": "more landings on any day (b[i] >= a[i] for all i) never lowers any running sum",
+      "math_int": "proved",
+      "machine_int": "not proven (1 goal timed out)"
+    },
+    {
+      "function": "lemma_third_age_monotone",
+      "property": "with more landings the third most recent landing is never older: currency never starts later and never expires earlier",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_status_monotone",
+      "property": "status never drops when the count rises and the third-landing age does not grow",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_more_landings_never_less_current",
+      "property": "end to end through the whole kernel pipeline: for any two windows with b >= a on every day (e.g. a plus one more qualifying landing), status(b) >= status(a)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    }
+  ],
+  "tested": [
+    "JS glue (moonbit/rules/jsapi): range checks that guard every kernel precondition (91 buckets, 0..10,000 landings per day, day number 0..2,000,000) and result packing (MoonBit tests on js, wasm-gc, native + Node tests)",
+    "Differential vs. the production JS oracle (pilotlog-cli/src/lib/readiness.mjs computePassengerCurrencyDomain / computeNightCurrencyDomain) and an independent naive reference: status, count, needed, days left and expiry date on 8,000 seeded random logbooks (standard, window-edge / 14-day-edge clustered, dense, sparse; ten years of as-of dates incl. leap days) plus an exhaustive sweep of every landing age 0..95 x 0..4 landings: 0 mismatches",
+    "Date conversion (YYYY-MM-DD and timestamps to UTC day numbers, leap years, invalid dates) and window selection / bucketing (future-dated entries and entries older than 90 days left out, timestamps reduced to their UTC day, negative, NaN and fractional landings, clamping at 10,000 per day): adapter tests in Node",
+    "Timestamp as-of dates: 1,500 random cases agree with the oracle when no landing falls on the window-start day; the one known difference on that day is pinned by a test",
+    "Monotonicity on full logbooks through the adapter: adding a qualifying landing never lowers status, count or days left (5,000 random cases)",
+    "Unbounded logbooks: any number of entries reduces to the 91 bounded buckets in JS (tested on up to 150 entries per logbook)",
+    "Flag + shadow compare: PILOTLOG_ENABLE_MB_KERNEL is off unless exactly \"true\"; readiness output is byte-identical with it on or off; shadow mismatches are logged only when NODE_ENV !== production",
+    "Receipt integrity: this receipt's sha256 values match the committed files (test/moonbit-currency.test.mjs fails on drift)"
+  ],
+  "not_covered": [
+    "Regulatory meaning: this is a prototype computation, not an FAA determination; it does not decide whether anyone may carry passengers",
+    "Same category and class (and type, if a type rating is required) for the three takeoffs and landings: PilotLog entries are not split by category/class/type here, so every logged landing counts",
+    "Tailwheel airplanes (61.57(a)(1)(ii) full-stop landings in a tailwheel airplane): not distinguished; day landings of any kind count",
+    "Takeoffs: logged landings are assumed to pair with takeoffs; day takeoffs are not tracked separately and nightTakeoffs is not checked",
+    "Night definition (1 hour after sunset to 1 hour before sunrise) and whether a landing was \"to a full stop\": taken from what the pilot logged (nightFullStops, falling back to nightLandings)",
+    "Full flight simulator / FTD credit, sole-manipulator-of-the-controls and the 61.57(b) exceptions; 61.57(c)/(d) instrument currency",
+    "Time zones: dates are UTC calendar days; the pilot's local date at the moment of the check is not modeled",
+    "Divergences from the JS oracle by design: future-dated entries are ignored by the kernel (the oracle counts them) and a landing exactly 90 calendar days ago counts all day (the oracle uses a rolling 90 x 24 h cutoff from the as-of timestamp)",
+    "Machine-integer (Int32 overflow) proofs of lemma_prefix_monotone: Z3 times out under the machine-int prelude on these goals; they are math-int proven, and every value the kernel handles is far below Int32 limits (<= 910,000 landings, day numbers <= 2,000,090)",
+    "The JS glue and adapter are not machine-proven; moonc's JS code generation and Why3/Z3 themselves are trusted",
+    "Browser execution (the module is plain ES and runs in Node in CI; no page uses it yet)"
+  ],
+  "sources": [
+    {
+      "path": "moonbit/rules/moon.mod",
+      "sha256": "95d9eef4caf842de6dfc97cc51fcfc34040686e6a4e9f797ee5aae83e656a1c4",
+      "bytes": 68
+    },
+    {
+      "path": "moonbit/rules/currency/moon.pkg",
+      "sha256": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+      "bytes": 21
+    },
+    {
+      "path": "moonbit/rules/currency/currency_spec.mbtp",
+      "sha256": "0cb7bfdef12e6a38628118f9b7ecd6f3b13e8251d9061fe1235db78a0ef28b13",
+      "bytes": 2331
+    },
+    {
+      "path": "moonbit/rules/currency/currency.mbt",
+      "sha256": "03defb74892ee0d51b353062e9ccfb20da28e081e954097ccafe480b1fe1c27d",
+      "bytes": 7869
+    },
+    {
+      "path": "moonbit/rules/currency/currency_wbtest.mbt",
+      "sha256": "bf0832600452a85604636d09b6ab22f5e6a2e60a3ccaae506f44f5c9cc49dffd",
+      "bytes": 1224
+    },
+    {
+      "path": "moonbit/rules/jsapi/moon.pkg",
+      "sha256": "eb5a11be0cf18218aab6fa2c45fa4190bb963ae305c12fee6828c309a3679179",
+      "bytes": 128
+    },
+    {
+      "path": "moonbit/rules/jsapi/api.mbt",
+      "sha256": "2bf83968b8ed8ee4e8af6f626d45bae6e37dd61127fbd95b61836970daee143e",
+      "bytes": 1685
+    },
+    {
+      "path": "moonbit/rules/jsapi/api_wbtest.mbt",
+      "sha256": "e66c37a9ddde89542a007d6164848ffd790e9d52e843ae44afb4dbc9ad239332",
+      "bytes": 1028
+    },
+    {
+      "path": "public/js/rules/currency.js",
+      "sha256": "7f11e9ad6199c550f518a73679e6750f72ed52fb5b8a7201581e3d07ecd66bdf",
+      "bytes": 5438
+    },
+    {
+      "path": "pilotlog-cli/src/lib/rules/mbKernel.mjs",
+      "sha256": "226f0160237b578e2cc50d13993b6a5a54e9184b179243fea98af156a1d7e9b3",
+      "bytes": 2549
+    },
+    {
+      "path": "pilotlog-cli/src/lib/readiness.mjs",
+      "sha256": "fdd2949a91bd88d4859035315e8759a85f157b136b38d99a3319b4e58bb941da",
+      "bytes": 29725
+    },
+    {
+      "path": "test/moonbit-currency.test.mjs",
+      "sha256": "fc45d3daf5403e2fa6bb51c83cd448beb8b4202b6b011be2a807a1ce6e9aa0c0",
+      "bytes": 16161
+    },
+    {
+      "path": "scripts/build-moonbit-rules.sh",
+      "sha256": "0f896f21bb49c83d9b3e7faa5e46cdd977b031aaa7fc20031aafa0e0a93ea559",
+      "bytes": 1740
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "public/js/rules/currency-kernel.mbt.js",
+      "sha256": "c8e5e86f2fa074b41263b962e23319a9fcf542238ff431091a5534026cbe8487",
+      "bytes": 2601,
+      "gzip9_bytes": 768,
+      "shipped": true
+    }
+  ],
+  "measured_not_shipped": [
+    {
+      "target": "wasm-gc",
+      "sha256": "f5ea811b37542c63f4c168589a5b1b12a2b4358f5e5cbc6c0d7ff983b6628f04",
+      "bytes": 809,
+      "gzip9_bytes": 572,
+      "shipped": false,
+      "note": "size comparison only; would need CSP wasm-unsafe-eval"
+    }
+  ]
+}

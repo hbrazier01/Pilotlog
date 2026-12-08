@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/rules/currency"
+
+// Values
+pub fn currency_status(Int32, Int32) -> Int32
+
+pub fn days_left(Int32) -> Int32
+
+pub fn expiry_day(Int32, Int32) -> Int32
+
+pub fn is_current(Int32) -> Bool
+
+pub fn landings_in_window(FixedArray[Int32], FixedArray[Int32]) -> Int32
+
+pub fn lemma_age_iff_current(FixedArray[Int32], Int32) -> Unit
+
+pub fn lemma_expiry_window(Int32, Int32, Int32) -> Unit
+
+pub fn lemma_more_landings_never_less_current(FixedArray[Int32], FixedArray[Int32]) -> Int32
+
+pub fn lemma_prefix_monotone(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_status_monotone(Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
+
+pub fn lemma_third_age_monotone(FixedArray[Int32], FixedArray[Int32], Int32, Int32) -> Unit
+
+pub fn prefix_sums(FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn third_recent_age(FixedArray[Int32]) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
