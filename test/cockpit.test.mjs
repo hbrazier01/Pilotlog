@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { computeCheckride } from '../pilotlog-cli/src/lib/checkride/index.mjs';
 import { demoData } from '../pilotlog-cli/src/lib/checkride/insights.mjs';
 import { cockpitGates, acsTiles, logbookTimeline, progressBars } from '../pilotlog-cli/src/lib/checkride/cockpit.mjs';
@@ -71,9 +72,12 @@ test('renderCockpitPage includes 3D canvas, voice btn, SVG fallback, DEMO', () =
   assert.match(html, /CHECKRIDE READY/);
   assert.match(html, /class="synth"/);
   assert.match(html, /id="synth3d"/);
-  assert.match(html, /cockpit-synth3d\.js/);
+  // strict CSP: the client code is /js/cockpit/dashboard.js (3D import + speech synthesis live there)
+  assert.match(html, /src="\/js\/cockpit\/dashboard\.js"/);
+  const dashJs = fs.readFileSync(new URL('../public/js/cockpit/dashboard.js', import.meta.url), 'utf8');
+  assert.match(dashJs, /cockpit-synth3d\.js/);
   assert.match(html, /id="voiceBtn"/);
-  assert.match(html, /speechSynthesis/);
+  assert.match(dashJs, /speechSynthesis/);
   assert.match(html, /FLIGHT CATEGORY/);
   assert.doesNotMatch(html, /go-dial|GO \/ NO-GO/);
   assert.match(html, /METAR KAPA DEMO SAMPLE/);

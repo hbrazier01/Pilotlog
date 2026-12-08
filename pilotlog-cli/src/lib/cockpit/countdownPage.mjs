@@ -6,7 +6,7 @@
  *   - magenta-line route for club stage checks → checkride
  *   - pace VSI: required vs. recent hr/wk + EICAS-style status line
  */
-import { shellStart, shellEnd } from './chrome.mjs';
+import { shellStart, shellEnd, registerPageCss } from './chrome.mjs';
 
 const SWEEP = 270, START = -135;
 const polar = (cx, cy, r, deg) => {
@@ -74,7 +74,7 @@ function vsiSvg(required, recent) {
   ${ticks.join('')}
   <path d="M${bug[0].toFixed(1)} ${bug[1].toFixed(1)} l-6 -6 h12 z" fill="#f472d0" transform="rotate(${ang(required) + 180} ${bug[0].toFixed(1)} ${bug[1].toFixed(1)})"/>
   <text x="80" y="112" text-anchor="middle" class="gl">HR / WEEK</text>
-  <text x="80" y="128" text-anchor="middle" class="vt" style="fill:#f472d0">◆ NEED ${required}</text>
+  <text x="80" y="128" text-anchor="middle" class="u-fill-f472d0 vt">◆ NEED ${required}</text>
   <line x1="80" y1="80" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" class="needle"/>
   <circle cx="80" cy="80" r="6" fill="#0b1324" stroke="#7d8aa5"/>
 </svg>`;
@@ -84,18 +84,7 @@ function fmtDate(iso) {
   return new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).toUpperCase();
 }
 
-/** Client: PUT /api/cockpit/countdown (same-origin, session cookie), then reload. Student id never sent. */
-export function countdownScript() {
-  return `(function(){var root=document.getElementById('cd');if(!root||root.dataset.editable!=='1')return;
-var msg=document.getElementById('cd-msg');
-function save(patch){msg.textContent='Saving…';fetch('/api/cockpit/countdown',{method:'PUT',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(patch)})
-.then(function(r){return r.json().catch(function(){return{};}).then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));location.reload();});})
-.catch(function(e){msg.textContent='Not saved: '+e.message;});}
-function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-root.querySelectorAll('[data-stage]').forEach(function(b){b.addEventListener('click',function(){var done=b.dataset.done!=='true';var p={};p[b.dataset.stage]={done:done,date:done?today():null};save({stageChecks:p});});});
-root.querySelectorAll('[data-manual]').forEach(function(c){c.addEventListener('change',function(){var p={};p[c.dataset.manual]=c.checked;save({manual:p});});});
-var f=document.getElementById('cd-dates');if(f)f.addEventListener('submit',function(e){e.preventDefault();save({targetFinish:f.targetFinish.value||null,writtenExpires:f.writtenExpires.value||null,writtenExpiresExact:f.writtenExpiresExact.checked});});})();`;
-}
+registerPageCss('countdown', () => countdownCss());
 
 export function countdownCss() {
   return `
@@ -216,7 +205,7 @@ export function renderCountdownPage(esc, { cd, demo = false, user = null, settin
   const mode = editable ? '<span class="ok">Saved to your account</span>' : demo ? '<span class="mg">SAMPLE data</span> · sign in to save stage checks and dates' : 'Read-only · sign in to save stage checks and dates';
   const body = `<div id="cd" data-editable="${editable ? '1' : '0'}">
 <div class="cd-mode eyebrow">${mode} <span id="cd-msg" class="am" role="status" aria-live="polite"></span></div>
-<svg width="0" height="0" style="position:absolute"><defs><radialGradient id="bezel" cx="40%" cy="30%"><stop offset="0" stop-color="#3a4762"/><stop offset="1" stop-color="#0c1220"/></radialGradient></defs></svg>
+<svg width="0" height="0" class="u-position-absolute"><defs><radialGradient id="bezel" cx="40%" cy="30%"><stop offset="0" stop-color="#3a4762"/><stop offset="1" stop-color="#0c1220"/></radialGradient></defs></svg>
 <section class="cd-head">
   <div class="glass tminus">
     <div class="eyebrow">${cd.club ? esc(cd.club) + " · " : ""}PPL ASEL · 14 CFR §61.109(a)</div>
@@ -227,7 +216,7 @@ export function renderCountdownPage(esc, { cd, demo = false, user = null, settin
   </div>
   <div class="glass eicas">
     <div class="msgs">
-      <div class="eyebrow" style="margin-bottom:8px">Pace advisory</div>
+      <div class="u-margin-bottom-8px eyebrow">Pace advisory</div>
       <div class="msg ${esc(p.status)}">${esc(p.headline)}</div>
       <p>${esc(p.message)}</p>
       <div class="split"><span class="c">DUAL ${esc(String(p.dualPerWeek))}/WK</span><span class="mg">SOLO ${esc(String(p.soloPerWeek))}/WK</span><span>${esc(String(cd.remaining.total))} HRS LEFT</span></div>
@@ -246,7 +235,7 @@ export function renderCountdownPage(esc, { cd, demo = false, user = null, settin
   <i class="screw s1"></i><i class="screw s2"></i><i class="screw s3"></i><i class="screw s4"></i>
   <div class="ph"><b>ANNUNCIATOR PANEL</b><span class="eyebrow">Required flights &amp; landings</span></div>
   <div class="ann">${lamps}</div>
-  <div class="ann-legend"><span><i style="background:#34f5a0"></i>MET</span><span><i style="background:#fbbf24"></i>LOG DETAILS (distance / stops missing)</span><span><i style="background:#1f2a40"></i>NOT YET</span></div>
+  <div class="ann-legend"><span><i class="u-background-34f5a0"></i>MET</span><span><i class="u-background-fbbf24"></i>LOG DETAILS (distance / stops missing)</span><span><i class="u-background-1f2a40"></i>NOT YET</span></div>
 </section>
 
 <div class="two">
@@ -254,13 +243,13 @@ export function renderCountdownPage(esc, { cd, demo = false, user = null, settin
     <i class="screw s1"></i><i class="screw s2"></i><i class="screw s3"></i><i class="screw s4"></i>
     <div class="ph"><b>FLIGHT PLAN TO CHECKRIDE</b><span class="eyebrow">${cd.stageChecks.done}/${cd.stageChecks.total} stage checks · manual</span></div>
     <div class="route">${route}</div>
-    <div class="ph" style="margin-top:14px"><b>DEADLINES</b><span class="eyebrow">${d.warning ? `<span class="am">${esc(d.warning)}</span>` : `${d.bufferDays}-day buffer`}</span></div>
-    <div class="tape" style="--tgt:${tgtPct.toFixed(1)}%">
+    <div class="u-margin-top-14px ph"><b>DEADLINES</b><span class="eyebrow">${d.warning ? `<span class="am">${esc(d.warning)}</span>` : `${d.bufferDays}-day buffer`}</span></div>
+    <div class="tape" data-st="--tgt:${tgtPct.toFixed(1)}%">
       <div class="bar"></div>
-      <div class="mk now" style="left:0;transform:none;text-align:left">TODAY<br>${esc(fmtDate(cd.asOf))}</div>
-      <div class="mk tgt" style="left:${tgtPct.toFixed(1)}%">TARGET<br>T−${d.targetFinish.days}</div>
-      <div class="mk bingo" style="left:100%">WRITTEN EXPIRES<br>T−${d.writtenExpires.days}</div>
-      <div class="cap" style="left:0">Written test: ${esc(d.writtenExpires.label)}</div>
+      <div class="u-left-0-transform-none-text-align-left mk now">TODAY<br>${esc(fmtDate(cd.asOf))}</div>
+      <div class="mk tgt" data-st="left:${tgtPct.toFixed(1)}%">TARGET<br>T−${d.targetFinish.days}</div>
+      <div class="u-left-100 mk bingo">WRITTEN EXPIRES<br>T−${d.writtenExpires.days}</div>
+      <div class="u-left-0 cap">Written test: ${esc(d.writtenExpires.label)}</div>
     </div>
     ${editable ? `<form id="cd-dates" class="cd-form">
       <label>Target finish<input type="date" name="targetFinish" value="${esc(d.targetFinish.date)}" min="2020-01-01" max="2040-12-31"></label>
@@ -273,7 +262,7 @@ export function renderCountdownPage(esc, { cd, demo = false, user = null, settin
     <i class="screw s1"></i><i class="screw s2"></i><i class="screw s3"></i><i class="screw s4"></i>
     <div class="ph"><b>CFI CONFIRM</b><span class="eyebrow">Not provable from logbook fields</span></div>
     ${manualLamps}
-    <ul class="notes" style="margin-top:12px">
+    <ul class="u-margin-top-12px notes">
       <li>${esc(simNote)}</li>
       <li>${esc(mins.byKey.checkridePrep.note)}.</li>
       <li>Pace counts aircraft hours from the last 4 weeks. Dual need sums XC + night + instrument + prep gaps; one night XC can cover two of them.</li>
@@ -283,6 +272,6 @@ export function renderCountdownPage(esc, { cd, demo = false, user = null, settin
 </div>
 </div>`;
 
-  return shellStart({ title: 'Checkride Countdown', active: 'countdown', demo, escapeHtml: esc, user, timeZone: settings?.timeZone })
-    .replace('</style>', countdownCss() + '</style>') + body + shellEnd(editable ? countdownScript() : '');
+  return shellStart({ title: 'Checkride Countdown', active: 'countdown', demo, escapeHtml: esc, user, timeZone: settings?.timeZone, css: ['countdown'] })
+    + body + shellEnd({ scripts: editable ? ['/js/cockpit/countdown.js'] : [] });
 }

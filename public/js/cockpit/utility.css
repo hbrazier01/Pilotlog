@@ -1,0 +1,38 @@
+/* Static helpers replacing former style attributes on cockpit pages (strict CSP: style-src 'self').
+   !important keeps the precedence the inline attributes had over page rules. Generated once; edit by hand now. */
+.u-background-1f2a40{background:#1f2a40 !important}
+.u-background-34f5a0{background:#34f5a0 !important}
+.u-background-fbbf24{background:#fbbf24 !important}
+.u-color-a5f3fc{color:#a5f3fc !important}
+.u-display-block-padding-16px-background-rg-40528a{display:block !important;padding:16px !important;background:rgba(0,0,0,.22) !important}
+.u-display-flex-align-items-baseline-flex-wrap-wrap{display:flex !important;align-items:baseline !important;flex-wrap:wrap !important}
+.u-display-grid-grid-template-columns-repea-1c8e5a{display:grid !important;grid-template-columns:repeat(auto-fill,minmax(260px,1fr)) !important;gap:12px !important}
+.u-fill-f472d0{fill:#f472d0 !important}
+.u-font-size-10px{font-size:10px !important}
+.u-font-size-10px-margin-top-6px{font-size:10px !important;margin-top:6px !important}
+.u-font-size-11px{font-size:11px !important}
+.u-font-size-11px-align-self-center{font-size:11px !important;align-self:center !important}
+.u-font-size-11px-margin-8px-0{font-size:11px !important;margin:8px 0 !important}
+.u-font-size-11px-margin-top-4px{font-size:11px !important;margin-top:4px !important}
+.u-font-size-12px-margin-top-4px{font-size:12px !important;margin-top:4px !important}
+.u-font-size-26px-letter-spacing-02em-margi-7005fb{font-size:26px !important;letter-spacing:-.02em !important;margin-top:6px !important}
+.u-font-size-26px-margin-6px-0-14px{font-size:26px !important;margin:6px 0 14px !important}
+.u-font-weight-650-color-var-txt{font-weight:650 !important;color:var(--txt) !important}
+.u-left-0{left:0 !important}
+.u-left-0-transform-none-text-align-left{left:0 !important;transform:none !important;text-align:left !important}
+.u-left-100{left:100% !important}
+.u-margin-10px-4px-0-line-height-1-5{margin:10px 4px 0 !important;line-height:1.5 !important}
+.u-margin-4px-2px-14px{margin:4px 2px 14px !important}
+.u-margin-bottom-8px{margin-bottom:8px !important}
+.u-margin-top-10px{margin-top:10px !important}
+.u-margin-top-12px{margin-top:12px !important}
+.u-margin-top-14px{margin-top:14px !important}
+.u-margin-top-4px{margin-top:4px !important}
+.u-margin-top-4px-font-size-12px{margin-top:4px !important;font-size:12px !important}
+.u-margin-top-6px{margin-top:6px !important}
+.u-margin-top-8px{margin-top:8px !important}
+.u-margin-top-8px-font-weight-650{margin-top:8px !important;font-weight:650 !important}
+.u-max-width-64ch-margin-top-4px{max-width:64ch !important;margin-top:4px !important}
+.u-padding-20px{padding:20px !important}
+.u-position-absolute{position:absolute !important}
+.u-text-transform-uppercase{text-transform:uppercase !important}

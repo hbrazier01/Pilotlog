@@ -87,7 +87,9 @@ test('renderSettingsPage: all sections, provider options, demo is read-only', ()
   const html = renderSettingsPage(esc, { settings: settingsFor({}), rates: { aircraftRate: 180, instructorRate: 65 } });
   for (const id of ['scheduling', 'airport', 'training', 'limits']) assert.match(html, new RegExp(`id="${id}"`));
   for (const p of ['FlightCircle', 'Flight Schedule Pro', 'Schedule Master', 'myFBO', 'Other']) assert.match(html, new RegExp(p));
-  assert.match(html, /\/api\/cockpit\/settings/);
+  // strict CSP: the save handler is the external /js/cockpit/settings.js
+  assert.match(html, /<script type="module" src="\/js\/cockpit\/settings\.js"><\/script>/);
+  assert.match(fs.readFileSync(new URL('../public/js/cockpit/settings.js', import.meta.url), 'utf8'), /\/api\/cockpit\/settings/);
   assert.doesNotMatch(html, /Giselle|KAPA|Centennial/);
   const demo = renderSettingsPage(esc, { demo: true, settings: settingsFor({ demo: true }), rates: {} });
   assert.match(demo, /SAMPLE configuration/);

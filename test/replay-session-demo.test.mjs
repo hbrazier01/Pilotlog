@@ -81,7 +81,7 @@ test('flag off: Replay with no track is an empty state and does not put ?demo=1 
     const html = await (await fetch(`http://127.0.0.1:${port}/cockpit/replay`)).text();
     assert.match(html, /No replay available/);
     assert.doesNotMatch(html, /\?demo=1/);
-    assert.doesNotMatch(html, /SAMPLE · KAPA|cockpit-replay3d\.js/);
+    assert.doesNotMatch(html, /SAMPLE · KAPA|js\/cockpit\/replay\.js/);
     const logbook = await (await fetch(`http://127.0.0.1:${port}/cockpit/logbook`)).text();
     assert.doesNotMatch(logbook, /\?demo=1/);
     assert.doesNotMatch(logbook, /id="demo0"/);
@@ -111,7 +111,7 @@ pgTest('signed-in Logbook → Replay → Logbook keeps the real entry; no-track 
     for (const html of [replayBare, replayEntry]) {
       assert.match(html, /No replay available/);
       assert.doesNotMatch(html, /\?demo=1/);
-      assert.doesNotMatch(html, /SAMPLE · KAPA|class="sample-banner"|cockpit-replay3d\.js|SAMPLE TRACK/);
+      assert.doesNotMatch(html, /SAMPLE · KAPA|class="sample-banner"|js\/cockpit\/replay\.js|SAMPLE TRACK/);
       assert.match(html, /href="\/cockpit\/logbook"/);
       assert.match(html, /class="live"/);
     }

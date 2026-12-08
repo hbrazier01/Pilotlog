@@ -4,7 +4,7 @@
  * density-altitude tape, decoded METAR, TAF trend tape) → ACS kneeboard cards → before-you-leave list.
  * Conditions only: no go/no-go verdict anywhere on the page.
  */
-import { shellStart, shellEnd, demoQ } from '../cockpit/chrome.mjs';
+import { shellStart, shellEnd, demoQ, registerPageCss } from '../cockpit/chrome.mjs';
 
 const CAT_CLASS = { VFR: 'vfr', MVFR: 'mvfr', IFR: 'ifr', LIFR: 'lifr' };
 const CAT_WORD = { VFR: 'Visual flight rules', MVFR: 'Marginal VFR', IFR: 'Instrument conditions', LIFR: 'Low IFR' };
@@ -21,8 +21,10 @@ export function routeStrip(route, esc, { q = '' } = {}) {
   </section>`;
 }
 
+registerPageCss('brief', () => briefCss());
 function briefCss() {
   return `
+.rose .rc{font:700 9px ui-monospace,monospace;fill:#7d8aa5}.rose .rn{font:800 10px ui-monospace,monospace;fill:#f8fafc}
 .brief{--vfr:#34f5a0;--mvfr:#60a5fa;--ifr:#fb7185;--lifr:#f472d0;display:grid;gap:14px}
 .strip{position:relative;overflow:hidden;border-radius:22px;padding:18px 18px 16px;background:linear-gradient(135deg,rgba(8,30,52,.95),rgba(20,10,40,.9));border:1px solid rgba(34,211,238,.35);box-shadow:0 0 0 1px rgba(244,114,208,.08) inset,0 30px 80px -40px #22d3ee55}
 .strip:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(34,211,238,.05) 22px 23px);pointer-events:none}
@@ -151,7 +153,6 @@ function roseSvg(m, esc) {
   const center = w.calm ? '<text x="75" y="79" text-anchor="middle" class="rn">CALM</text>' : w.variable ? '<text x="75" y="79" text-anchor="middle" class="rn">VRB</text>' : '';
   return `<svg viewBox="0 0 150 150" class="rose" role="img" aria-label="Wind ${esc(m?.lines?.[0]?.v || '')}; likely runway ${esc(w.runway || 'unknown')}">
   <defs><radialGradient id="rz" cx="50%" cy="45%"><stop offset="0" stop-color="#0b1730"/><stop offset="1" stop-color="#03060f"/></radialGradient></defs>
-  <style>.rc{font:700 9px ui-monospace,monospace;fill:#7d8aa5}.rn{font:800 10px ui-monospace,monospace;fill:#f8fafc}</style>
   <circle cx="75" cy="75" r="72" fill="url(#rz)" stroke="#1d2a44" stroke-width="2"/>${ticks.join('')}${card}${rwy}${arrow}${center}
 </svg>`;
 }
@@ -177,24 +178,24 @@ function stationCard(st, i, esc, { feedOk, demo }) {
     <div class="num"><div class="l">${w.headwindKt != null && w.headwindKt < 0 ? 'TAILWIND' : 'HEADWIND'}</div><div class="v">${w.headwindKt == null ? '—' : esc(Math.abs(w.headwindKt))}<small> kt</small></div><div class="s">likely runway</div></div>
     <div class="num wide da"><div class="l">DENSITY ALTITUDE</div><div class="v">${fmt(m.densityAltitudeFt)}<small> ft</small></div>
       <div class="s">${m.densityAboveFieldFt == null ? 'needs temp + altimeter' : `${m.densityAboveFieldFt >= 0 ? '+' : ''}${fmt(m.densityAboveFieldFt)} ft vs field ${fmt(st.elevFt)} ft · expect ${m.densityAboveFieldFt > 1000 ? 'noticeably ' : ''}${m.densityAboveFieldFt > 0 ? 'longer rolls, slower climbs' : 'normal performance'}`}</div>
-      <div class="bar"><i style="left:${daPct.toFixed(0)}%"></i></div></div>`;
+      <div class="bar"><i data-st="left:${daPct.toFixed(0)}%"></i></div></div>`;
   const t = st.trend || {};
   const span = Math.max(1, (t.window?.endSec || 0) - (t.window?.startSec || 0));
   return `<article class="glass stn ${cls}" data-station="${esc(st.icao)}">
   <div class="hd"><div><div class="tag">${tag}${demo ? ' · SAMPLE' : ''}</div><div class="id">${esc(st.icao)}</div><div class="nm">${esc(st.name || '')}</div></div>
     <div class="ann ${cls}" title="${esc(CAT_WORD[cat] || '')}">${esc(cat || '—')}<small>${m.ageMin != null ? esc(m.ageMin) + ' MIN AGO' : 'NOW'}</small></div></div>
   <div class="instr">${roseSvg(m, esc)}<div class="nums">${nums}</div></div>
-  <p class="dim" style="font-size:10px;margin-top:6px">${esc(w.note || '')}</p>
+  <p class="u-font-size-10px-margin-top-6px dim">${esc(w.note || '')}</p>
   <dl class="dec">${m.lines.map((l) => `<dt>${esc(l.k)}</dt><dd>${esc(l.v)}</dd>`).join('')}</dl>
   ${m.old ? `<p class="down">This METAR is ${esc(m.ageMin)} min old. Check the ATIS/AWOS for current conditions.</p>` : ''}
   <div class="raw">${esc(m.raw)}</div>
   <div class="trend"><div class="eyebrow">TAF trend · your window</div>
     ${t.periods?.length ? `<div class="tape" aria-hidden="true">${t.periods.map((p) => {
       const ws = Math.max(p.from, t._startSec ?? p.from), we = Math.min(p.to, t._endSec ?? p.to);
-      return `<div class="seg ${CAT_CLASS[p.category] || 'unk'}" style="flex:${Math.max(1, we - ws)}">${esc(p.category || '?')}</div>`;
+      return `<div class="seg ${CAT_CLASS[p.category] || 'unk'}" data-st="flex:${Math.max(1, we - ws)}">${esc(p.category || '?')}</div>`;
     }).join('')}${(t.possibilities || []).map((p) => {
       const l = Math.max(0, (p.from - t._startSec) / span * 100), r = Math.min(100, (p.to - t._startSec) / span * 100);
-      return r > l ? `<div class="poss" style="left:${l.toFixed(1)}%;width:${(r - l).toFixed(1)}%" title="${esc(p.kind)}"></div>` : '';
+      return r > l ? `<div class="poss" data-st="left:${l.toFixed(1)}%;width:${(r - l).toFixed(1)}%" title="${esc(p.kind)}"></div>` : '';
     }).join('')}</div><div class="tape-l"><span>${esc(t._startLabel || '')}</span><span>${(t.possibilities || []).length ? '▨ = TEMPO/PROB possibility' : ''}</span><span>${esc(t._endLabel || '')}</span></div>` : ''}
     <div class="say">${esc(t.summary || 'No forecast available.')}</div></div>
   <div class="mins" aria-label="Your personal minimums">${(st.minimums || []).map((r) => `<span class="min ${r.beyond ? 'beyond' : ''}">${esc(r.label)} <b>${esc(typeof r.value === 'number' ? fmt(r.value) : r.value ?? '—')}</b> / ${r.label === 'Ceiling' || r.label === 'Visibility' ? 'min' : 'max'} ${esc(fmt(r.limit))} ${esc(r.unit)}${r.beyond ? ' · beyond your minimum' : ''}</span>`).join('')}</div>
@@ -231,7 +232,7 @@ export function renderBriefPage(esc, ctx) {
 <main class="brief" id="brief" data-demo="${demo ? '1' : '0'}">
   <section class="strip" aria-label="Lesson">
     <div class="top"><div>
-      <div class="eyebrow" style="color:#a5f3fc">✈ Pre-lesson brief${L.syllabus ? ` · Lesson ${esc(L.syllabus.n)}` : ''}${demo ? ' · <span class="mg">SAMPLE</span>' : ''}</div>
+      <div class="u-color-a5f3fc eyebrow">✈ Pre-lesson brief${L.syllabus ? ` · Lesson ${esc(L.syllabus.n)}` : ''}${demo ? ' · <span class="mg">SAMPLE</span>' : ''}</div>
       <h1>${esc(lessonTitle)}</h1>
       <div class="win"><b>${esc(win.label)}</b> · ${esc(win.day)} · ${esc(lead)}</div></div>
       <div class="ring" title="About a 2-minute read"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#1d2a44" stroke-width="3"/>
@@ -239,7 +240,7 @@ export function renderBriefPage(esc, ctx) {
         <defs><linearGradient id="rg"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#f472d0"/></linearGradient></defs></svg>
         <span class="rt">2:00<small>READ</small></span></div></div>
     ${ticker(air, esc)}
-    <div class="route"><span class="ap">${esc(air[0].icao)}</span><span class="ln"></span><span class="dim" style="font-size:10px">ALT</span><span class="ln"></span><span class="ap">${esc(air[1].icao)}</span></div>
+    <div class="route"><span class="ap">${esc(air[0].icao)}</span><span class="ln"></span><span class="u-font-size-10px dim">ALT</span><span class="ln"></span><span class="ap">${esc(air[1].icao)}</span></div>
   </section>
   ${demo ? `<div class="banner sample"><b>SAMPLE brief.</b> Weather, times and airports here are made up. <a href="/signin">Sign in</a> to get live weather for your airports.</div>` : ''}
   ${b.feed.message ? `<div class="banner warn" role="status">${esc(b.feed.message)}</div>` : ''}
@@ -253,11 +254,11 @@ export function renderBriefPage(esc, ctx) {
       <div class="row3">
         <label>START<input type="time" name="at" value="${esc(win.at)}"></label>
         <label>HOURS<select name="dur">${[1, 1.5, 2, 2.5, 3, 4].map((h) => `<option${h === win.hours ? ' selected' : ''}>${h}</option>`).join('')}</select></label>
-        <label>HOME<input name="home" maxlength="4" value="${esc(air[0].icao)}" style="text-transform:uppercase"${demo ? ' disabled' : ''}></label>
-        <label>ALTERNATE<input name="alt" maxlength="4" value="${esc(air[1].icao)}" style="text-transform:uppercase"${demo ? ' disabled' : ''}></label>
+        <label>HOME<input name="home" maxlength="4" value="${esc(air[0].icao)}" class="u-text-transform-uppercase"${demo ? ' disabled' : ''}></label>
+        <label>ALTERNATE<input name="alt" maxlength="4" value="${esc(air[1].icao)}" class="u-text-transform-uppercase"${demo ? ' disabled' : ''}></label>
       </div>
       <button class="btn" type="submit">Update brief</button>
-      ${demo ? '' : '<p class="dim" style="font-size:11px">Save default airports in <a href="/cockpit/settings#airport">Settings</a>.</p>'}
+      ${demo ? '' : '<p class="u-font-size-11px dim">Save default airports in <a href="/cockpit/settings#airport">Settings</a>.</p>'}
     </form>
   </details>
 
@@ -279,20 +280,12 @@ export function renderBriefPage(esc, ctx) {
     <div>
       <div class="sec-h"><h2><i>03</i>Before you leave</h2><span class="prog" id="bringProg"></span></div>
       <section class="glass bring"><ul>${b.bring.map((x) => `<li><label><input type="checkbox" data-bring="${esc(x.id)}"><span class="t">${esc(x.label)}<span class="n">${esc(x.note)}</span></span></label></li>`).join('')}</ul></section>
-      <a class="next" href="${esc(b.next.href + q)}" style="margin-top:14px"><span><b>${esc(b.next.label)}</b><span>${esc(b.next.note)}</span></span><span class="go">→</span></a>
+      <a class="u-margin-top-14px next" href="${esc(b.next.href + q)}"><span><b>${esc(b.next.label)}</b><span>${esc(b.next.note)}</span></span><span class="go">→</span></a>
     </div>
   </div>
   <p class="foot">${esc(b.advisory)}</p>
 </main>`;
 
-  const script = `
-(function(){var day=new Date().toISOString().slice(0,10),K='pl.brief.bring.'+day,prog=document.getElementById('bringProg');
-var s={};try{s=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
-var boxes=[].slice.call(document.querySelectorAll('[data-bring]'));
-function upd(){var n=boxes.filter(function(b){return b.checked}).length;prog.textContent=n+'/'+boxes.length+' PACKED';}
-boxes.forEach(function(b){b.checked=!!s[b.dataset.bring];b.addEventListener('change',function(){s[b.dataset.bring]=b.checked;try{localStorage.setItem(K,JSON.stringify(s))}catch(e){}upd();});});upd();
-var f=document.getElementById('tuneForm');if(f)f.addEventListener('submit',function(){try{localStorage.setItem('pl.brief.lesson',f.lesson.value)}catch(e){}});
-})();`;
-  return shellStart({ title: 'Pre-Lesson Brief', active: 'brief', demo, escapeHtml: esc, user: ctx.user, timeZone: win.timeZone })
-    .replace('</style>', `${briefCss()}</style>`) + body + shellEnd(script);
+  return shellStart({ title: 'Pre-Lesson Brief', active: 'brief', demo, escapeHtml: esc, user: ctx.user, timeZone: win.timeZone, css: ['brief'] })
+    + body + shellEnd({ scripts: ['/js/cockpit/brief.js'] });
 }

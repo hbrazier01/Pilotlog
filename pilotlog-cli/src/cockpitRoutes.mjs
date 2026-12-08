@@ -71,6 +71,8 @@ import { renderImportPage, importStylesheet, IMPORT_HEADERS } from './lib/logboo
 import { planImport } from './lib/logbook-import/plan.mjs';
 import { readText, previewPayload, IMPORT_PATHS } from './lib/logbook-import/service.mjs';
 import { registerCfiRoutes } from './lib/cfi/routes.mjs';
+import { cockpitCsp } from './lib/cockpit/csp.mjs';
+import { pageCssText } from './lib/cockpit/chrome.mjs';
 
 /** Sample replay starts on the shared sample logbook's most recent flight date (14:15Z), so it sits on the same timeline. */
 export function sampleTrackStartIso(entries = []) {
@@ -81,6 +83,14 @@ export function sampleTrackStartIso(entries = []) {
 export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, pg = null, accounts = null, briefFetch = null, env = process.env }) {
   const store = createCheckrideStore(dataDir, pg);
   registerFavicon(app); // /favicon.ico + /favicon.svg (cockpit orb)
+  // Strict CSP on /cockpit and every sub-page (see lib/cockpit/csp.mjs); pages with their own policy overwrite it.
+  app.use('/cockpit', cockpitCsp);
+  // Page + shell stylesheets (strict CSP: no inline <style>). Built from the page modules; content-hashed ?v= in the links.
+  app.get('/cockpit/assets/:name.css', (req, res) => {
+    const css = pageCssText(req.params.name);
+    if (css === null) return res.status(404).type('text').send('Not found');
+    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }).type('text/css').send(css);
+  });
 
   /** Prefer file-backed cockpit entries so readiness works without a wallet. */
   function cockpitEntries() {

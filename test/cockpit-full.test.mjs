@@ -76,7 +76,7 @@ test('renderCockpitPage: conditions strip (no GO dial), SAMPLE chip, AI briefing
   assert.match(html, /JORDAN P\./);
   assert.match(html, /id="synth3d"/);
   assert.match(html, /id="voiceBtn"/);
-  assert.match(html, /speechSynthesis/);
+  assert.match(fs.readFileSync(new URL('../public/js/cockpit/dashboard.js', import.meta.url), 'utf8'), /speechSynthesis/); // strict CSP: external client file
 });
 
 test('secondary pages render glass content (no placeholders)', () => {

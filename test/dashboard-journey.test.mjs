@@ -19,7 +19,7 @@ import { computeCheckride } from '../pilotlog-cli/src/lib/checkride/index.mjs';
 import { demoData, readinessScore } from '../pilotlog-cli/src/lib/checkride/insights.mjs';
 import { cockpitGates, logbookTimeline, progressBars } from '../pilotlog-cli/src/lib/checkride/cockpit.mjs';
 import { projectCheckride } from '../pilotlog-cli/src/lib/checkride/insights.mjs';
-import { renderCockpitPage } from '../pilotlog-cli/src/cockpitView.mjs';
+import { renderCockpitPage, dashboardCss } from '../pilotlog-cli/src/cockpitView.mjs';
 import { migrate } from '../pilotlog-cli/src/db.mjs';
 import { migrateAccountsV2 } from '../pilotlog-cli/src/lib/accounts/schemaV2.mjs';
 import { newStudentId } from '../pilotlog-cli/src/lib/accounts/ids.mjs';
@@ -35,7 +35,13 @@ const SIGNED_IN = { name: 'TEST PILOT', initials: 'TP', role: 'PRIVATE PILOT STU
 const WX = { goNoGo: { decision: 'GO', reasons: [] }, metar: { raw: 'METAR' }, taf: { raw: 'TAF' } };
 
 const tag = (html, id) => (html.match(new RegExp(`<[a-z]+[^>]*\\bid="${id}"[^>]*>`)) || [null])[0];
-const script = (html) => html.slice(html.lastIndexOf('<script type="module">'), html.lastIndexOf('</script>'));
+// Strict CSP: the dashboard's client code and stylesheet are external files, referenced from the page.
+const script = (html) => {
+  assert.match(html, /<script type="module" src="\/js\/cockpit\/dashboard\.js"><\/script>/);
+  assert.doesNotMatch(html, /<script type="module">/, 'no inline module script');
+  return fs.readFileSync(path.join(ROOT, 'public/js/cockpit/dashboard.js'), 'utf8');
+};
+const CSS = () => dashboardCss();
 /** Markup with the hidden 3D-only HUD removed = what the illustrated view actually shows. */
 const journeyVisible = (html) => html.replace(/<div class="hero-hud" id="hud3d" hidden[\s\S]*?<\/div>\s*<\/div>/, '');
 
@@ -69,10 +75,11 @@ function assertJourneyDefault(html) {
   assert.equal((html.match(/id="journeyView"/g) || []).length, 1);
   assert.doesNotMatch(html, /synth-fallback/);
   // Container tightened to the art (no letterbox).
-  assert.match(html, /\.hero\{[^}]*aspect-ratio:720\/420/);
-  assert.doesNotMatch(html, /min-height:520px/);
+  assert.match(CSS(), /\.hero\{[^}]*aspect-ratio:720\/420/);
+  assert.doesNotMatch(CSS(), /min-height:520px/);
+  assert.match(html, /<link rel="stylesheet" href="\/cockpit\/assets\/dashboard\.css\?v=[0-9a-f]{10}">/);
   // Readable milestones: larger halo'd SVG labels.
-  assert.match(html, /\.gate \.gate-lab\{font:700 15px[^}]*paint-order:stroke/);
+  assert.match(CSS(), /\.gate \.gate-lab\{font:700 15px[^}]*paint-order:stroke/);
 }
 
 function assertMilestones(html, cr, entries) {
@@ -89,7 +96,7 @@ function assertMilestones(html, cr, entries) {
   assert.match(html, new RegExp(`Training Journey · ${g.litCount} of ${g.gates.length} milestones`));
   assert.match(html, new RegExp(`aria-label="Training journey: ${g.gates.map((x, i) => `${x.label} ${x.done ? 'done' : i === g.current ? 'next' : 'ahead'}`).join(', ')}"`));
   for (const gate of g.gates) assert.match(html, new RegExp(`class="gate-lab">${gate.label.toUpperCase()}<`));
-  assert.doesNotMatch(html, /\.ms[^{]*\{[^}]*display:none/);
+  assert.doesNotMatch(CSS(), /\.ms[^{]*\{[^}]*display:none/);
 }
 
 function assertProgressUnchanged(html, cr, entries) {

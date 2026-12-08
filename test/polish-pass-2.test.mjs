@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { serveNav } from './helpers/nav-server.mjs';
-import { COCKPIT_NAV, NAV_GROUPS, renderNav } from '../pilotlog-cli/src/lib/cockpit/chrome.mjs';
+import { pageCssText, COCKPIT_NAV, NAV_GROUPS, renderNav } from '../pilotlog-cli/src/lib/cockpit/chrome.mjs';
 import { SYLLABUS, lessonBySlug, lessonHref } from '../pilotlog-cli/src/lib/training/syllabus.mjs';
 import { matchLesson } from '../pilotlog-cli/src/lib/brief/lessons.mjs';
 import { routeLegs } from '../pilotlog-cli/src/lib/brief/brief.mjs';
@@ -225,8 +225,10 @@ test('Logbook: one markup for desktop table and phone cards (labelled cells, uns
     assert.match(cells[7].t, /IMPORTED · UNSIGNED Dual cross-country; pilotage and nav/);
     assert.equal((html.match(/RAMP · UNSIGNED/g) || []).length, 1); assert.equal((html.match(/DEBRIEF · UNSIGNED/g) || []).length, 1);
     assert.equal((html.match(/data-del="/g) || []).length, demo ? 0 : 3);
-    assert.match(html, /@media\(max-width:640px\)\{[^`]*table\.lb thead\{display:none\}/, 'phone card layout is CSS over the same table');
-    assert.match(html, /\.lb-wrap td:first-child\{white-space:nowrap\}/, 'dates never wrap mid-value');
+    const lbCss = pageCssText('logbook'); // strict CSP: the page stylesheet is served from /cockpit/assets/logbook.css
+    assert.match(html, /<link rel="stylesheet" href="\/cockpit\/assets\/logbook\.css\?v=[0-9a-f]{10}">/);
+    assert.match(lbCss, /@media\(max-width:640px\)\{[^`]*table\.lb thead\{display:none\}/, 'phone card layout is CSS over the same table');
+    assert.match(lbCss, /\.lb-wrap td:first-child\{white-space:nowrap\}/, 'dates never wrap mid-value');
     csp(html);
   }
   assert.match(renderLogbookPage(esc, { demo: true, entries: [] }), /<tr class="lb-empty"><td colspan="9"/);

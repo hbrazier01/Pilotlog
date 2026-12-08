@@ -59,10 +59,12 @@ test('page: editable shows controls + script; sample/legacy are read-only; nav h
   const ed = renderCountdownPage(esc, { cd, editable: true, user: { name: 'X', initials: 'X', role: 'R', account: { signedIn: true } } });
   assert.equal((ed.match(/data-stage="stage\d"/g) || []).length, 3);
   assert.equal((ed.match(/data-manual="/g) || []).length, 3);
-  assert.ok(ed.includes('id="cd-dates"') && ed.includes('/api/cockpit/countdown') && ed.includes('Saved to your account'));
-  assert.ok(!/studentId|st_[0-9a-f]{24}/.test(ed.split('<script>')[1] || ''), 'client never sends a student id');
+  // strict CSP: the save handler is the external /js/cockpit/countdown.js (only referenced when editable)
+  const cdJs = fs.readFileSync(new URL('../public/js/cockpit/countdown.js', import.meta.url), 'utf8');
+  assert.ok(ed.includes('id="cd-dates"') && ed.includes('src="/js/cockpit/countdown.js"') && cdJs.includes('/api/cockpit/countdown') && ed.includes('Saved to your account'));
+  assert.ok(!/studentId|st_[0-9a-f]{24}/.test(cdJs), 'client never sends a student id');
   const demo = renderCountdownPage(esc, { cd, demo: true });
-  assert.ok(!demo.includes('data-stage=') && !demo.includes('id="cd-dates"') && !demo.includes('/api/cockpit/countdown') && demo.includes('SAMPLE data'));
+  assert.ok(!demo.includes('data-stage=') && !demo.includes('id="cd-dates"') && !demo.includes('/api/cockpit/countdown') && !demo.includes('js/cockpit/countdown.js') && demo.includes('SAMPLE data'));
   assert.match(demo, /<a class="on" href="\/cockpit\/countdown\?demo=1" aria-current="page" role="menuitem">Checkride Countdown<\/a>/);
   const labels = COCKPIT_NAV.map((n) => n.label);
   assert.equal(labels.indexOf('Countdown'), labels.indexOf('Training') + 1);

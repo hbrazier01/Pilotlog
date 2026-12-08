@@ -2,20 +2,10 @@
  * Radio Practice — AI tower (deterministic, free). Speech in/out via the browser Web Speech API,
  * text fallback. Uses the student's own Settings (airport, facility, runways, callsign, aircraft).
  */
-import { shellStart, shellEnd, demoQ } from './chrome.mjs';
+import { shellStart, shellEnd, demoQ, registerPageCss } from './chrome.mjs';
 import { SCENARIOS, DISCLAIMER } from '../../../../public/js/atc-engine.js';
 
-export function renderRadioPage(esc, { demo = false, user = null, settings = {}, weather = null, airportData = null } = {}) {
-  const boot = {
-    demo,
-    ...(user?.account ? { signedIn: !demo && !!user.account.signedIn } : {}), // accounts v2 only
-    settings: { homeAirport: settings.homeAirport || '', towerName: settings.towerName || '', runways: settings.runways || '', tailNumber: settings.tailNumber || '', aircraftType: settings.aircraftType || '' },
-    airportData: airportData ? { taxi: airportData.taxi || null, atis: airportData.atis || null, freqs: airportData.freqs ? { tower: airportData.freqs.tower, ground: airportData.freqs.ground, atis: airportData.freqs.atis, source: airportData.freqs.source } : null } : null,
-    weather: weather && weather.metar ? { metar: { wdir: weather.metar.wdir ?? null, wspd: weather.metar.wspd ?? null, altim: weather.metar.altim ?? null, obsTime: weather.metar.obsTime ?? null }, station: { runways: weather.station?.runways || [] } } : null,
-  };
-  const q = demoQ(demo, user);
-  const css = `<style>
-.disc{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:14px;margin-bottom:14px;background:linear-gradient(90deg,rgba(251,191,36,.16),rgba(251,191,36,.04));border:1px solid rgba(251,191,36,.45);color:#fde68a;font:600 12px/1.4 var(--mono);letter-spacing:.02em}
+const RADIO_CSS = `.disc{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:14px;margin-bottom:14px;background:linear-gradient(90deg,rgba(251,191,36,.16),rgba(251,191,36,.04));border:1px solid rgba(251,191,36,.45);color:#fde68a;font:600 12px/1.4 var(--mono);letter-spacing:.02em}
 .disc b{background:var(--am);color:#1a1200;border-radius:6px;padding:2px 7px;font-size:10px;letter-spacing:.14em;white-space:nowrap}
 .rp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:2px 2px 12px;flex-wrap:wrap}
 .rp-head h1{font-size:30px;letter-spacing:-.02em;font-weight:800;background:linear-gradient(90deg,#fff,#7ff3ff 60%,#f472d0);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -81,18 +71,29 @@ export function renderRadioPage(esc, { demo = false, user = null, settings = {},
 @media(max-width:720px){.rp{grid-template-columns:minmax(0,1fr)}.rp>*{min-width:0}.scen{order:-2!important}.rp-head h1{font-size:24px}.radio{min-height:520px}
  .scen{padding:10px}.scen-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sc{min-width:0;margin:0;align-items:center;gap:8px;padding:10px;border-color:var(--line)}.sc.on{border-color:rgba(34,211,238,.5)}.sc:last-child:nth-child(odd){grid-column:1/-1}.sc .ic{width:30px;height:30px}.sc .t{overflow-wrap:anywhere;line-height:1.25}.sc .d{display:none}
  .ptt{width:72px;height:72px}.msg{max-width:94%;font-size:13px}.disc{font-size:11px}}
-</style>`;
+`;
+registerPageCss('radio', () => RADIO_CSS);
+
+export function renderRadioPage(esc, { demo = false, user = null, settings = {}, weather = null, airportData = null } = {}) {
+  const boot = {
+    demo,
+    ...(user?.account ? { signedIn: !demo && !!user.account.signedIn } : {}), // accounts v2 only
+    settings: { homeAirport: settings.homeAirport || '', towerName: settings.towerName || '', runways: settings.runways || '', tailNumber: settings.tailNumber || '', aircraftType: settings.aircraftType || '' },
+    airportData: airportData ? { taxi: airportData.taxi || null, atis: airportData.atis || null, freqs: airportData.freqs ? { tower: airportData.freqs.tower, ground: airportData.freqs.ground, atis: airportData.freqs.atis, source: airportData.freqs.source } : null } : null,
+    weather: weather && weather.metar ? { metar: { wdir: weather.metar.wdir ?? null, wspd: weather.metar.wspd ?? null, altim: weather.metar.altim ?? null, obsTime: weather.metar.obsTime ?? null }, station: { runways: weather.station?.runways || [] } } : null,
+  };
+  const q = demoQ(demo, user);
   const scen = SCENARIOS.map((s, i) => `<button type="button" class="sc${i === 0 ? ' on' : ''}" data-id="${esc(s.id)}"><span class="ic">${esc(s.icon)}</span><span><span class="t">${esc(s.title)}</span><span class="d">${esc(s.blurb)}</span></span></button>`).join('');
   return (
-    shellStart({ title: 'Radio Practice', active: 'radio', demo, escapeHtml: esc, user, timeZone: settings.timeZone }) + css +
+    shellStart({ title: 'Radio Practice', active: 'radio', demo, escapeHtml: esc, user, timeZone: settings.timeZone, css: ['radio'] }) +
     `<div class="disc" role="note"><b>TRAINING ONLY</b><span>${esc(DISCLAIMER)}</span></div>
 <header class="rp-head"><div><div class="eyebrow">Class D · Tower &amp; Ground</div><h1>Radio Practice</h1></div><div class="ctxs" id="ctx"></div></header>
 <div class="rp">
   <aside class="glass scen"><h3>SCENARIO</h3><div class="scen-list" id="scen">${scen}</div>
-    <div class="src" id="dataSrc" style="margin:10px 4px 0;line-height:1.5"></div>
+    <div class="u-margin-10px-4px-0-line-height-1-5 src" id="dataSrc"></div>
     <div class="setup dim" id="setupNote" hidden>Using generic practice values. <a href="/cockpit/settings${q}#airport">Add your airport, facility and callsign</a> to practice your own field.</div></aside>
   <section class="glass radio">
-    <div class="lcd"><div><div class="lab">COM1 · ACTIVE</div><div style="display:flex;align-items:baseline;flex-wrap:wrap"><span class="mhz" id="mhz"></span><span class="ch" id="freq">—</span></div><div class="src" id="freqSrc"></div></div>
+    <div class="lcd"><div><div class="lab">COM1 · ACTIVE</div><div class="u-display-flex-align-items-baseline-flex-wrap-wrap"><span class="mhz" id="mhz"></span><span class="ch" id="freq">—</span></div><div class="src" id="freqSrc"></div></div>
       <div class="rx"><span class="led" id="rxLed"></span>RX<span class="led" id="txLed"></span>TX</div></div>
     <div class="cue" id="cue"></div>
     <div class="log" id="log" aria-live="polite"></div>
@@ -101,14 +102,14 @@ export function renderRadioPage(esc, { demo = false, user = null, settings = {},
       <button type="button" class="ptt" id="ptt" aria-label="Push to talk">PTT</button>
       <div class="say">
         <form id="sayForm"><input id="sayIn" autocomplete="off" placeholder="Type your call or readback…" aria-label="Your transmission"><button class="btn" type="submit">Send</button></form>
-        <div class="tools"><button type="button" class="btn ghost" id="replayBtn">🔊 Say again</button><button type="button" class="btn ghost" id="voiceBtn">Tower voice: ON</button><button type="button" class="btn ghost" id="resetBtn">↺ Restart</button><span class="dim mono" id="micNote" style="font-size:11px;align-self:center"></span></div>
+        <div class="tools"><button type="button" class="btn ghost" id="replayBtn">🔊 Say again</button><button type="button" class="btn ghost" id="voiceBtn">Tower voice: ON</button><button type="button" class="btn ghost" id="resetBtn">↺ Restart</button><span class="u-font-size-11px-align-self-center dim mono" id="micNote"></span></div>
       </div>
     </div>
   </section>
   <aside class="glass grade" id="grade"><h3>READBACK CHECK</h3><div class="empty">Make your call. Each transmission is checked for the required elements: callsign, runway, clearance, hold-short, altimeter, and more.</div></aside>
 </div>
 <script type="application/json" id="atcBoot">${JSON.stringify(boot).replace(/</g, '\\u003c')}</script>
-<script type="module" src="/js/atc-practice.js"></script>` +
-    shellEnd('')
+` +
+    shellEnd({ scripts: ['/js/atc-practice.js'] })
   );
 }
