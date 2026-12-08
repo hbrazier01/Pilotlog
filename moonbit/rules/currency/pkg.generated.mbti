@@ -22,6 +22,8 @@ pub fn lemma_prefix_monotone(FixedArray[Int32], FixedArray[Int32], FixedArray[In
 
 pub fn lemma_status_monotone(Int32, Int32, Int32, Int32, Int32, Int32) -> Unit
 
+pub fn lemma_status_threshold(Int32) -> Unit
+
 pub fn lemma_third_age_monotone(FixedArray[Int32], FixedArray[Int32], Int32, Int32) -> Unit
 
 pub fn prefix_sums(FixedArray[Int32]) -> FixedArray[Int32]

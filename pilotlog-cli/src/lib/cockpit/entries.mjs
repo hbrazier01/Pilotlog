@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { applyEntrySource } from '../debrief/entryMeta.mjs';
+import { mbKernelEnabled, shadowCompareTotals } from '../rules/mbTotals.mjs';
 
 const NUM = ['totalTime', 'dual', 'solo', 'pic', 'night', 'xc', 'simulatedInstrument', 'actualInstrument', 'dayLandings', 'nightLandings', 'xcDistanceNm', 'fullStopPoints', 'longestLegNm', 'towerFullStops', 'nightTakeoffs', 'nightFullStops'];
 
@@ -104,5 +105,9 @@ export function entryTotals(entries = []) {
     xc += Number(e.xc) || 0;
   }
   const r = (v) => Math.round(v * 10) / 10;
-  return { total: r(total), dual: r(dual), solo: r(solo), pic: r(pic), night: r(night), xc: r(xc), count: entries.length };
+  const result = { total: r(total), dual: r(dual), solo: r(solo), pic: r(pic), night: r(night), xc: r(xc), count: entries.length };
+  // MoonBit totals kernel shadow compare (PILOTLOG_ENABLE_MB_KERNEL=true; off by default).
+  // Never changes the result; mismatches are logged outside production only.
+  if (mbKernelEnabled()) shadowCompareTotals(entries, result, 'cockpit').catch(() => {});
+  return result;
 }

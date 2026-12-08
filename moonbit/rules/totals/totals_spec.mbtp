@@ -1,0 +1,77 @@
+///|
+/// Prototype computation, not an FAA determination. Logic specs for the logbook totals kernel.
+/// Everything is an exact integer. Hours are tenths of an hour (1.5 h = 15); counts are plain.
+/// A chunk is 64 logbook entries (the last chunk is padded with all-zero entries); the JS
+/// adapter splits any logbook into chunks and adds the chunk results.
+
+///|
+/// A field array: 64 entries, each 0 .. 1,000,000 (tenths or a count). The bound keeps a
+/// chunk sum (<= 64,000,000) far inside Int32.
+predicate fld_ok(a : FixedArray[Int]) {
+  a.length() == 64 && (∀ i : Int, i >= 0 && i < 64 → 0 <= a[i] && a[i] <= 1000000)
+}
+
+///|
+/// p is the running sum of a: p[0] = 0, p[i + 1] = p[i] + a[i]. This is the inductive
+/// definition of the sum, so p[64] = a[0] + ... + a[63] is the chunk total.
+predicate is_prefix64(a : FixedArray[Int], p : FixedArray[Int]) {
+  a.length() == 64 &&
+  p.length() == 65 &&
+  p[0] == 0 &&
+  (∀ i : Int, i >= 0 && i < 64 → p[i + 1] == p[i] + a[i])
+}
+
+///|
+/// One logbook entry's own consistency rules, in tenths of an hour: total time 0..24 h
+/// (what the cockpit entry form enforces), and no category is larger than the flight:
+/// dual + solo <= total, PIC <= total, night <= total, cross-country <= total, and
+/// actual + simulated instrument <= total. No field is negative.
+predicate entry_ok(
+  t : Int,
+  d : Int,
+  s : Int,
+  p : Int,
+  n : Int,
+  x : Int,
+  ai : Int,
+  si : Int,
+) {
+  0 <= t &&
+  t <= 240 &&
+  0 <= d &&
+  0 <= s &&
+  0 <= p &&
+  0 <= n &&
+  0 <= x &&
+  0 <= ai &&
+  0 <= si &&
+  d + s <= t &&
+  p <= t &&
+  n <= t &&
+  x <= t &&
+  ai + si <= t
+}
+
+///|
+predicate all_entries_ok(
+  t : FixedArray[Int],
+  d : FixedArray[Int],
+  s : FixedArray[Int],
+  p : FixedArray[Int],
+  n : FixedArray[Int],
+  x : FixedArray[Int],
+  ai : FixedArray[Int],
+  si : FixedArray[Int],
+) {
+  t.length() == 64 &&
+  d.length() == 64 &&
+  s.length() == 64 &&
+  p.length() == 64 &&
+  n.length() == 64 &&
+  x.length() == 64 &&
+  ai.length() == 64 &&
+  si.length() == 64 &&
+  (∀ i : Int,
+    i >= 0 && i < 64 →
+    entry_ok(t[i], d[i], s[i], p[i], n[i], x[i], ai[i], si[i]))
+}

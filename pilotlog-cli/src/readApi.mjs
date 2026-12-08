@@ -25,6 +25,7 @@ import { buildTrustReport } from "../../src/services/build-trust-report.mjs";
 import { buildPilotReport } from "../../src/services/build-pilot-report.mjs";
 import { anchorRecord, verifyRecord, grantAccess, revokeAccess } from "../../src/services/airlog-anchor-service.mjs";
 import { computeReadiness, PILOT_PHASES } from "./lib/readiness.mjs";
+import { mbKernelEnabled, shadowCompareTotals } from "./lib/rules/mbTotals.mjs";
 import { computeProgression } from "./lib/progression-engine.mjs";
 import { computePplRequirements, computePplPart61Progress, computePplEngine } from "./lib/faa/pplEngine.mjs";
 import { registerCheckrideRoutes } from "./checkrideRoutes.mjs";
@@ -1225,6 +1226,14 @@ function sortNewestFirst(entries) {
 }
 
 function computeTotals(entries) {
+  const totals = computeTotalsJs(entries);
+  // MoonBit totals kernel shadow compare (PILOTLOG_ENABLE_MB_KERNEL=true; off by default).
+  // Never changes the result; mismatches are logged outside production only.
+  if (mbKernelEnabled()) shadowCompareTotals(entries, totals, "api").catch(() => {});
+  return totals;
+}
+
+function computeTotalsJs(entries) {
   return entries.reduce(
     (acc, e) => {
       acc.total += Number(e.totalTime || e.total || 0);
