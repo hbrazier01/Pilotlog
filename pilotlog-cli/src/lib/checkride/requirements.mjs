@@ -23,7 +23,10 @@
 import { mbKernelEnabled, shadowCompareRequirements } from '../rules/mbRequirements.mjs';
 
 const n = (v) => Number(v) || 0;
-const r1 = (v) => Math.round(v * 10) / 10;
+/** One logged hour (or nautical-mile) value as whole tenths: per-entry rounding, as the MoonBit requirements kernel does. */
+const tenths = (v) => Math.round(n(v) * 10);
+/** One logged count as a whole number: per-entry rounding, as the MoonBit requirements kernel does. */
+const whole = (v) => Math.round(n(v));
 
 export const PPL_ASEL_MINIMUMS = {
   totalTime: 40,          // §61.109(a)  at least 40 hours of flight time
@@ -59,11 +62,21 @@ export function prepWindowStart(testDate, months = 2) {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, 1));
 }
 
-function req(key, label, cite, required, actual, unit = 'hours', note) {
-  const met = actual >= required;
-  const deficit = met ? 0 : (unit === 'hours' ? r1(required - actual) : Math.ceil(required - actual));
-  const pct = required ? Math.min(100, Math.round((actual / required) * 100)) : 100;
-  return { key, label, regulation: `14 CFR §${cite}`, required, actual: unit === 'hours' ? r1(actual) : actual, unit, met, deficit, pct, ...(note ? { note } : {}) };
+/**
+ * Requirement row. actualTicks is a sum of whole ticks (tenths of an hour for unit 'hours', whole
+ * counts otherwise); required is in the displayed unit. met, deficit and pct are all decided on the
+ * integer ticks, so they always agree with the displayed actual: a logbook whose tenths add up to
+ * exactly the minimum is met, even where a floating-point sum falls a hair short (1 + 0.2 + 1.4 + 0.4
+ * = 2.9999999999999996). pct is the nearest whole percent, halves up, by the integer formula of the
+ * MoonBit kernel's req_pct.
+ */
+function req(key, label, cite, required, actualTicks, unit = 'hours', note) {
+  const scale = unit === 'hours' ? 10 : 1;
+  const requiredTicks = Math.round(n(required) * scale);
+  const met = actualTicks >= requiredTicks;
+  const deficitTicks = met ? 0 : requiredTicks - actualTicks;
+  const pct = requiredTicks > 0 ? (met ? 100 : Math.floor((200 * actualTicks + requiredTicks) / (2 * requiredTicks))) : 100;
+  return { key, label, regulation: `14 CFR §${cite}`, required, actual: actualTicks / scale, unit, met, deficit: deficitTicks / scale, pct, ...(note ? { note } : {}) };
 }
 
 function flag(key, label, cite, met, note) {
@@ -94,25 +107,30 @@ export function evaluate61109aJs(entries, { asOf, testDate, minimums } = {}) {
   let nightXCFlight = null, longSoloXCFlight = null;
   const windowStart = prepWindowStart(test, m.checkridePrepMonths);
 
+  // Every logged value is rounded to whole ticks per entry (hours and distances: tenths; counts:
+  // whole numbers) before anything is summed or compared, exactly as the MoonBit adapter
+  // (public/js/rules/requirements.js entryRow) prepares the kernel's input.
+  const nightXCNm = tenths(m.nightXCNm), longXCNm = tenths(m.longXCNm), longXCLegNm = tenths(m.longXCLegNm), longXCPoints = whole(m.longXCPoints);
   for (const e of flown) {
-    const t = totalHours(e), x = xcHours(e), d = n(e.dual ?? e.dualReceived), s = n(e.solo);
+    const t = tenths(totalHours(e)), x = tenths(xcHours(e)), d = tenths(e.dual ?? e.dualReceived), s = tenths(e.solo);
+    const dist = tenths(e.xcDistanceNm);
     total += t; dual += d; solo += s;
     if (d > 0 && x > 0) dualXC += Math.min(x, d);               // (a)(1) XC flight *training*
     if (s > 0 && x > 0) soloXC += Math.min(x, s);               // (a)(5)(i)
-    if (n(e.soloXC) > 0 && !(s > 0 && x > 0)) soloXC += n(e.soloXC);
-    const night = n(e.night);
+    if (n(e.soloXC) > 0 && !(s > 0 && x > 0)) soloXC += tenths(e.soloXC);
+    const night = tenths(e.night);
     if (night > 0 && d > 0) {                                   // (a)(2) night flight *training*
       nightDual += Math.min(night, d);
-      nightTO += n(e.nightTakeoffs ?? e.nightLandings);
-      nightFS += n(e.nightFullStops ?? e.nightLandings);
-      if (x > 0 && n(e.xcDistanceNm) > m.nightXCNm && !nightXCFlight) nightXCFlight = e; // (a)(2)(i) "over 100"
+      nightTO += whole(e.nightTakeoffs ?? e.nightLandings);
+      nightFS += whole(e.nightFullStops ?? e.nightLandings);
+      if (x > 0 && dist > nightXCNm && !nightXCFlight) nightXCFlight = e; // (a)(2)(i) "over 100"
     }
-    instrument += Math.min(n(e.simulatedInstrument) + n(e.actualInstrument), t || Infinity); // (a)(3)
-    if (s > 0) soloTower += n(e.towerFullStops);               // (a)(5)(iii)
+    instrument += Math.min(tenths(e.simulatedInstrument) + tenths(e.actualInstrument), t || Infinity); // (a)(3)
+    if (s > 0) soloTower += whole(e.towerFullStops);           // (a)(5)(iii)
     if (s > 0 && x > 0 && !longSoloXCFlight                     // (a)(5)(ii)
-        && n(e.xcDistanceNm) >= m.longXCNm
-        && n(e.fullStopPoints) >= m.longXCPoints
-        && n(e.longestLegNm) > m.longXCLegNm) longSoloXCFlight = e;
+        && dist >= longXCNm
+        && whole(e.fullStopPoints) >= longXCPoints
+        && tenths(e.longestLegNm) > longXCLegNm) longSoloXCFlight = e;
     if (d > 0 && e.checkridePrep && e.date) {                   // (a)(4)
       const fd = new Date(e.date);
       if (fd >= windowStart && fd <= test) prep += d;

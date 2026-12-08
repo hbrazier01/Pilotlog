@@ -20,58 +20,34 @@ export function loadRequirementsKernel() {
 }
 
 /**
- * The other documented difference: evaluate61109a decides "met" on a floating-point running sum of
- * hours, so a log that adds up to exactly the minimum in tenths (e.g. 1 + 0.2 + 1.4 + 0.4 = 2.9999999999999996)
- * can show "actual 3, required 3, deficit 0" yet met=false. The kernel sums whole tenths, so it says
- * met=true. Reported as a finding about the JS oracle; this PR does not change JS behavior.
- */
-export function floatShortfall(js, mb) {
-  return js.unit === 'hours' && mb.met === true && js.met === false && js.deficit === 0 && js.actual === js.required;
-}
-
-/** True when the exact percent actual/required*100 is precisely a half (ticks: tenths of an hour, or counts). */
-export function exactPercentTie(requiredTicks, actualTicks) {
-  return requiredTicks > 0 && actualTicks < requiredTicks && (200 * actualTicks) % (2 * requiredTicks) === requiredTicks;
-}
-
-
-/**
  * Compare the MoonBit requirements kernel with the evaluate61109a result that was just computed
- * (jsResult is only read). Entries with values off the tenth-of-an-hour grid are rounded per entry by
- * the kernel, so each can move an actual by up to 0.05 h: for those only the actuals are compared,
- * with that slack; otherwise actual, met, deficit and percent of every requirement and the totals
- * must match. Resolves to an array of mismatches ([] when they agree).
+ * (jsResult is only read): actual, met, deficit and percent of every requirement, plus metCount and
+ * allMet, must match exactly. Resolves to an array of mismatches ([] when they agree).
  *
- * One known, documented difference: the JS oracle's percent is Math.round(actual / required * 100) in
- * floating point, so when the exact percent is a half (e.g. 19.9 of 20 h = 99.5 %) the JS answer
- * depends on float error and can be one lower than the kernel's exact round-half-up. Such exact ties
- * are accepted when the kernel is exactly 1 higher; any other percent difference is a mismatch.
+ * Since evaluate61109a sums in whole ticks (each logged value rounded to tenths of an hour / whole
+ * counts per entry, the requirement arithmetic on integers), the two earlier documented differences
+ * are gone and no tolerance is applied:
+ *   - float sums deciding met (a logbook adding up to exactly the minimum showed met=false): fixed in
+ *     the JS oracle;
+ *   - exact-half percents (JS float rounding could land one lower): the JS oracle now uses the same
+ *     integer round-half-up formula;
+ *   - off-grid logged values (the kernel rounded them per entry, the oracle only rounded the final
+ *     sum): the JS oracle now rounds per entry too, so the off-grid slack is no longer needed.
  */
 export async function shadowCompareRequirements(entries, opts, jsResult, { env = process.env, log = console.warn } = {}) {
   const k = await loadRequirementsKernel();
   const mb = k.requirementsSummary(entries, opts);
   if (mb.status !== 'ok' || !jsResult || !jsResult.requirements) return [];
-  const slack = mb.offGrid / 2 + 0.5;
   const mismatches = [];
-  let floatCases = 0;
   for (const [key, r] of Object.entries(jsResult.requirements)) {
     const m = mb.requirements[key];
     if (!m) { mismatches.push({ key, field: 'missing' }); continue; }
-    const scale = r.unit === 'hours' ? 10 : 1;
-    if (mb.offGrid > 0) {
-      if (r.unit !== 'event' && Math.abs(Math.round(m.actual * scale) - Math.round(r.actual * scale)) > slack) mismatches.push({ key, field: 'actual', kernel: m.actual, js: r.actual });
-      continue;
-    }
     for (const f of ['actual', 'met', 'deficit', 'pct']) {
-      if (f === 'met' && floatShortfall(r, m)) { floatCases++; continue; }
-      if (f === 'pct' && m.pct - r.pct === 1 && r.unit !== 'event' && exactPercentTie(Math.round(r.required * scale), Math.round(m.actual * scale))) continue;
       if (m[f] !== r[f]) mismatches.push({ key, field: f, kernel: m[f], js: r[f] });
     }
   }
-  if (mb.offGrid === 0) {
-    if (mb.metCount !== jsResult.metCount + floatCases) mismatches.push({ key: 'metCount', kernel: mb.metCount, js: jsResult.metCount });
-    if (floatCases === 0 && mb.allMet !== jsResult.allMet) mismatches.push({ key: 'allMet', kernel: mb.allMet, js: jsResult.allMet });
-  }
+  if (mb.metCount !== jsResult.metCount) mismatches.push({ key: 'metCount', kernel: mb.metCount, js: jsResult.metCount });
+  if (mb.allMet !== jsResult.allMet) mismatches.push({ key: 'allMet', kernel: mb.allMet, js: jsResult.allMet });
   if (mismatches.length && env.NODE_ENV !== 'production') log('[mb-kernel] requirements shadow mismatch', JSON.stringify(mismatches));
   return mismatches;
 }
