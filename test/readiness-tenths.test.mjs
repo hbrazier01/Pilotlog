@@ -8,7 +8,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeTrainingProgressDomain, computeRequiredHoursDomain, computeReadiness } from '../pilotlog-cli/src/lib/readiness.mjs';
+import { computeTrainingProgressDomain, computeRequiredHoursDomain, computeSoloReadinessDomain, computeIfrProgressDomain, computeReadiness } from '../pilotlog-cli/src/lib/readiness.mjs';
 
 const ASOF = '2026-10-13T12:00:00Z';
 const CURRENT = { status: 'current', problem: null, nextAction: null, flightPlan: null, effort: null, priority: null };
@@ -96,4 +96,74 @@ test('response shape unchanged: domain objects and computeReadiness keep the sam
   const r = computeReadiness({ pilotPhase: 'student_ppl' }, log, [], [], ASOF);
   assert.deepEqual(Object.keys(r), ['asOf', 'phase', 'label', 'summary', 'domains']);
   assert.deepEqual(Object.keys(r.domains), ['trainingProgress', 'requiredHours', 'soloReadiness', 'instructorRequiredItems']);
+});
+
+// ---------------------------------------------------------------- remaining paths (solo readiness, phase guard, IFR progress)
+const quiet = (f) => { const o = console.log; console.log = () => {}; try { return f(); } finally { console.log = o; } };
+const LANDINGS_OK = { date: '2026-09-05', dayLandings: 10 };
+const APPROACHES_OK = { date: '2026-09-05', approaches: 4 };
+
+test('solo readiness: 0.1 + 13.2 + 1.7 = 14.999999999999998 in floating point is exactly 15 h and current (no "0.0h more")', () => {
+  assert.equal(0.1 + 13.2 + 1.7, 14.999999999999998);
+  assert.deepEqual(computeSoloReadinessDomain([...entriesOf('totalTime', [0.1, 13.2, 1.7]), LANDINGS_OK], ASOF), CURRENT);
+});
+
+test('solo readiness: one tenth below 15 h needs attention and says 0.1h more flight time', () => {
+  const r = computeSoloReadinessDomain([...entriesOf('totalTime', [0.1, 13.2, 1.6]), LANDINGS_OK], ASOF);
+  assert.equal(r.status, 'needs_attention');
+  assert.equal(r.problem, 'Pre-solo requirements not yet met. Need: 0.1h more flight time.');
+  assert.equal(r.effort, '0.1h more flight time');
+});
+
+test('phase guard: 2.3 + 29.9 + 7.8 = 39.99999999999999 in floating point is exactly 40 h, so commercial / cfi phases are kept', () => {
+  assert.equal(2.3 + 29.9 + 7.8, 39.99999999999999);
+  for (const phase of ['commercial', 'cfi', 'instrument_rated', 'ppl_complete']) {
+    assert.equal(quiet(() => computeReadiness({ pilotPhase: phase }, entriesOf('totalTime', [2.3, 29.9, 7.8]), [], [], ASOF)).phase, phase);
+  }
+});
+
+test('phase guard: one tenth below 40 h still resets a commercial phase to student_ppl', () => {
+  assert.equal(quiet(() => computeReadiness({ pilotPhase: 'commercial' }, entriesOf('totalTime', [2.3, 29.9, 7.7]), [], [], ASOF)).phase, 'student_ppl');
+});
+
+test('IFR progress: instrument time (sim + actual) at exactly 15 h is current; one tenth below says 0.1h instrument time', () => {
+  const exact = [{ date: '2026-09-01', simulatedInstrument: 0.1 }, { date: '2026-09-02', actualInstrument: 13.2 }, { date: '2026-09-03', simulatedInstrument: 1.7 }, APPROACHES_OK];
+  assert.deepEqual(computeIfrProgressDomain(exact, ASOF), CURRENT);
+  const short = [{ date: '2026-09-01', simulatedInstrument: 0.1 }, { date: '2026-09-02', actualInstrument: 13.2 }, { date: '2026-09-03', simulatedInstrument: 1.6 }, APPROACHES_OK];
+  const r = computeIfrProgressDomain(short, ASOF);
+  assert.equal(r.status, 'needs_attention');
+  assert.equal(r.problem, 'IFR training in progress. Need: 0.1h instrument time.');
+});
+
+test('consistency: solo readiness, IFR progress and the phase guard follow the per-entry tenths (4,000 random logbooks, off-grid included)', () => {
+  let seed = 1717; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const v = () => { const k = rnd(); return k < 0.5 ? Math.round(rnd() * 200) / 10 : k < 0.8 ? Math.round(rnd() * 2000) / 100 : rnd() * 20; };
+  const ticks = (log, f) => log.reduce((s, e) => s + Math.round((Number(e[f]) || 0) * 10), 0);
+  const text = (t) => (t / 10).toFixed(1);
+  for (let i = 0; i < 4000; i++) {
+    const log = Array.from({ length: Math.floor(rnd() * 12) }, () => ({ date: '2026-09-01', totalTime: v(), simulatedInstrument: v() / 2, actualInstrument: v() / 2 }));
+    log.push(LANDINGS_OK, APPROACHES_OK);   // landings and approaches met, so only the hours decide
+    const tt = ticks(log, 'totalTime');
+    const solo = computeSoloReadinessDomain(log, ASOF);
+    if (tt >= 150) assert.deepEqual(solo, CURRENT, '#' + i + ' solo');
+    else { assert.equal(solo.status, 'needs_attention'); assert.equal(solo.problem, 'Pre-solo requirements not yet met. Need: ' + text(150 - tt) + 'h more flight time.'); }
+    const it = ticks(log, 'simulatedInstrument') + ticks(log, 'actualInstrument');
+    const ifr = computeIfrProgressDomain(log, ASOF);
+    if (it >= 150) assert.deepEqual(ifr, CURRENT, '#' + i + ' ifr');
+    else { assert.equal(ifr.status, 'needs_attention'); assert.equal(ifr.problem, 'IFR training in progress. Need: ' + text(150 - it) + 'h instrument time.'); }
+    const phase = quiet(() => computeReadiness({ pilotPhase: 'commercial' }, log, [], [], ASOF)).phase;
+    assert.equal(phase, tt < 400 ? 'student_ppl' : 'commercial', '#' + i + ' phase');
+  }
+});
+
+test('response shape unchanged for solo readiness and IFR progress', () => {
+  const keys = ['status', 'problem', 'nextAction', 'flightPlan', 'effort', 'priority'];
+  const log = [{ date: '2026-09-01', totalTime: 1.2 }];
+  assert.deepEqual(Object.keys(computeSoloReadinessDomain(log, ASOF)), [...keys, 'title', 'why', 'outcome', 'ctaType', 'ctaLabel']);
+  assert.deepEqual(Object.keys(computeSoloReadinessDomain([{ totalTime: 15, dayLandings: 10 }], ASOF)), keys);
+  assert.deepEqual(Object.keys(computeIfrProgressDomain(log, ASOF)), [...keys, 'title', 'why', 'outcome', 'ctaType', 'ctaLabel']);
+  assert.deepEqual(Object.keys(computeIfrProgressDomain([{ simulatedInstrument: 15, approaches: 4, date: '2026-09-01' }], ASOF)), keys);
+  const r = quiet(() => computeReadiness({ pilotPhase: 'instrument_training' }, [{ totalTime: 45 }], [], [], ASOF));
+  assert.deepEqual(Object.keys(r), ['asOf', 'phase', 'label', 'summary', 'domains']);
+  assert.deepEqual(Object.keys(r.domains), ['pilotReadiness', 'ifrProgress', 'aircraftReadiness']);
 });
