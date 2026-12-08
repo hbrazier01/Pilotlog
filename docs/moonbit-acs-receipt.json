@@ -1,0 +1,241 @@
+{
+  "schema": "pilotlog-moonbit-receipt/1",
+  "subject": "MoonBit rules kernel, slice 4: ACS progress for the student record",
+  "label": "Prototype computation, not an FAA determination.",
+  "recorded_at_utc": "2026-12-08T04:42:57.071Z",
+  "toolchain": {
+    "moon": [
+      "moon 0.1.20261126 (ccd306a 2026-11-26)",
+      "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "moonrun 0.1.20261126 (ccd306a 2026-11-26)"
+    ],
+    "z3": "Z3 version 4.13.4 - 64 bit",
+    "node": "v24.22.1"
+  },
+  "commands": [
+    "scripts/build-moonbit-acs.sh",
+    "moon test --target js|wasm-gc|native --deny-warn",
+    "moon prove (math-int prelude)",
+    "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
+    "moon build --target js --release",
+    "npm test"
+  ],
+  "verdict": {
+    "math_int_prelude": {
+      "result": "success",
+      "valid": 83,
+      "invalid": 0,
+      "timeout": 0,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    },
+    "machine_int_prelude": {
+      "result": "proof_failure",
+      "valid": 193,
+      "invalid": 0,
+      "timeout": 19,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    }
+  },
+  "proven": [
+    {
+      "function": "prefix_ind",
+      "property": "running counts of tasks marked v (0 not started, 1 introduced, 2 proficient): res[0] = 0, res[i+1] = res[i] + (1 if mark[i] == v else 0), 0 <= res[i] <= i",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_partition",
+      "property": "every task has exactly one status: not started + introduced + proficient counts add up to the tasks seen, at every position",
+      "math_int": "proved",
+      "machine_int": "not proven (1 goal timed out)"
+    },
+    {
+      "function": "lemma_range",
+      "property": "the count of any status over any range of tasks is between 0 and the number of tasks in the range",
+      "math_int": "proved",
+      "machine_int": "not proven (2 goals timed out)"
+    },
+    {
+      "function": "area_complete",
+      "property": "an area is complete (1) exactly when EVERY task in it is proficient, else 0 (proven both ways: complete => all proficient; some task not proficient => not complete), and exactly when proficient count == tasks in the area",
+      "math_int": "proved",
+      "machine_int": "not proven (5 goals timed out)"
+    },
+    {
+      "function": "ratio_pct",
+      "property": "percent of c out of t is the nearest whole percent, halves up, 100 once c == t, always 0..100 (characterized with integer inequalities: 2 * t * pct <= 200 * c + t < 2 * t * (pct + 1))",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "area_slot",
+      "property": "one area: proficient, introduced and task counts are within the area (proficient + introduced <= tasks, tasks = hi - lo), complete flag exactly as above, percent exact",
+      "math_int": "proved",
+      "machine_int": "not proven (2 goals timed out)"
+    },
+    {
+      "function": "checked_acs",
+      "property": "end to end for any table of up to 64 tasks in up to 16 non-empty areas: the three status counts add up to the tasks; every area slot is consistent (counts within the area, complete exactly when all tasks proficient, exact integer percent); unused area slots are 0; the complete-area count equals the number of areas exactly when every area is complete",
+      "math_int": "proved",
+      "machine_int": "not proven (7 goals timed out)"
+    },
+    {
+      "function": "mask_figures",
+      "property": "disclosure mask: every unticked figure is 0 and every ticked figure passes through unchanged (ticks are 0 / 1)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_mask_independent",
+      "property": "nothing unticked can influence what is shared: two figure vectors that agree on the ticked positions give identical masked results",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_mark_monotone",
+      "property": "marking never lowers a figure: if every task mark only goes up, the proficient count never falls and the not-started count never rises (so the started count never falls)",
+      "math_int": "proved",
+      "machine_int": "not proven (2 goals timed out)"
+    },
+    {
+      "function": "lemma_complete_monotone",
+      "property": "a complete area stays complete when marks only go up",
+      "math_int": "proved",
+      "machine_int": "proved"
+    }
+  ],
+  "tested": [
+    "JS glue (moonbit/rules/jsapi_acs): range checks that guard every kernel precondition (64 marks each 0..2, 17 area boundaries, 1..16 areas, no empty area, 86 figures each 0..1,000,000, 0/1 ticks) and result packing (MoonBit tests on js, wasm-gc, native + Node tests)",
+    "The ACS task table (public/js/rules/acs-table.js, data) equals the published FAA-S-ACS-6C task list: parsed from the pinned fixture test/fixtures/acs6c-task-list.tsv (the table of contents of the same PDF, sha256 46ed6625...; regenerate with scripts/acs-task-list-excerpt.mjs): 12 Areas of Operation and 61 tasks in all, the 45 ASEL tasks in 11 areas verbatim, Area X has no ASEL task. Task ids, order and titles also equal the checkride module that stores the marks (PPL_ASEL_ACS), with one documented difference in an area title (Area V)",
+    "Differential vs. buildAcsChecklist (the checkride module's production code) and the JS reference acsVectorJs: all 86 figures, counts and the overall percent, on 6,000 seeded random mark sets (unknown ids, bogus statuses, null and string entries, extra properties, non-ASEL ids), every task at every status, every one of the 2,048 subsets of areas complete, and an exhaustive percent sweep (every count in every area and overall, vs. Math.round)",
+    "Properties through the adapter on thousands of random mark sets: areas partition the tasks (sums of area figures equal the overall figures), area complete exactly when all its tasks are proficient, unused slots zero, marking never lowers proficient / started / complete-area / percent figures (4,000 cases). Percent monotonicity is only tested: Z3 4.13.4 does not close that nonlinear step, so it is not in the proven monotone lemma. The introduced-only count can fall when a task is promoted to proficient, by design",
+    "Disclosure: the mask on 3,000 random vectors (unticked = 0, ticked unchanged, vectors agreeing on ticked positions give identical results); the field for every combination of shared parts (nothing from an unshared part, no task ids, no task titles, no marks, no timestamps); through pickShared() from the student record: acs only when ticked, deep copy, the other fields exactly as before",
+    "The record summary: acs is an additive field, every other field identical with or without marks and with the flag on or off; the demo pages /cfi, /cfi/<instructor> and /cfi/me with ?demo=1 still 200, noindex, same CSP, SAMPLE ACS option unticked and fictional; without ?demo=1 still 404",
+    "Flag + shadow compare: PILOTLOG_ENABLE_MB_KERNEL is off unless exactly \"true\"; the summary is identical with it on or off (buildRecordSummary builds the field in JS and only calls the shadow compare); shadow mismatches are logged only when NODE_ENV !== production",
+    "Receipt integrity: this receipt's sha256 values match the committed files, and no production file is hashed (test/moonbit-acs.test.mjs fails on drift)"
+  ],
+  "not_covered": [
+    "Regulatory meaning: this is a prototype computation, not an FAA determination. \"Proficient\" means a mark was recorded; whether a task was flown to the standard is the instructor's judgment, and nothing here says anyone is ready for a practical test or eligible for a certificate",
+    "The task table is data, not proven: it is checked by tests against the published task list (table of contents of FAA-S-ACS-6C, ASEL tasks). The ACS elements below the task level (knowledge, risk management, skills) are not modeled; the ACS can be revised, and the pinned PDF hash says which edition was checked",
+    "Turning stored marks into 0 / 1 / 2 (which ids count, unknown ids ignored, unknown statuses are not started) is done in JS exactly like buildAcsChecklist; tested, not proven",
+    "The record's selective disclosure at field level (pickShared in public/js/cfi/share.js, from the student record) is JS, tested, not proven; the proven mask covers the ACS figure vector, i.e. the two ACS parts (overall, areas)",
+    "Percent monotonicity (see Tested) and the sum of the area counts equalling the overall count are tested, not proven in a postcondition (the sum is a telescoping fact the loop does not state)",
+    "Area X (Multiengine Operations) has no ASEL task, so it is not an area in the table; other certificates (instrument, commercial) and other aircraft classes are not covered",
+    "The 61.109 requirements check (slice 3) is NOT yet fed into the record's milestones field: doing so would change which code produces an existing response. Documented follow-up",
+    "Machine-integer (Int32 overflow) proofs: lemma_partition, lemma_range, area_complete, area_slot, checked_acs, lemma_mark_monotone do not prove under the machine-int prelude (Z3 4.13.4 times out); they are math-int proven, and every value the kernel handles is tiny (counts <= 64, 200 * c + t <= 12,864, figures <= 1,000,000)",
+    "The JS glue and adapter are not machine-proven; moonc's JS code generation and Why3/Z3 themselves are trusted",
+    "Browser execution (the module is plain ES and runs in Node in CI; the demo pages do not import it)"
+  ],
+  "sources": [
+    {
+      "path": "moonbit/rules/moon.mod",
+      "sha256": "95d9eef4caf842de6dfc97cc51fcfc34040686e6a4e9f797ee5aae83e656a1c4",
+      "bytes": 68
+    },
+    {
+      "path": "moonbit/rules/acs/moon.pkg",
+      "sha256": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+      "bytes": 21
+    },
+    {
+      "path": "moonbit/rules/acs/acs_spec.mbtp",
+      "sha256": "51be5b3a2e8d61a33a7e1a04572b37718fd22e24c8129b5c89e3d31231316e28",
+      "bytes": 2881
+    },
+    {
+      "path": "moonbit/rules/acs/acs.mbt",
+      "sha256": "fb3a6ce40dc9cfb88a25aba2329180e1534d0ee9f74f5d86da494aba863fd2df",
+      "bytes": 11852
+    },
+    {
+      "path": "moonbit/rules/acs/acs_wbtest.mbt",
+      "sha256": "1574790f806f3f241c3acd9d959e803751b911adc6f2c93b0b03390b36078ab4",
+      "bytes": 1399
+    },
+    {
+      "path": "moonbit/rules/jsapi_acs/moon.pkg",
+      "sha256": "150c9f172743938e0e3a84ce6eebb006da1c13e068ffd218a9422f6478c51b05",
+      "bytes": 123
+    },
+    {
+      "path": "moonbit/rules/jsapi_acs/api.mbt",
+      "sha256": "fcd71c29ab701d8c7e0f69e0acd83da2ad74a8922f649c0da469895cdfa2d91b",
+      "bytes": 2471
+    },
+    {
+      "path": "moonbit/rules/jsapi_acs/api_wbtest.mbt",
+      "sha256": "1ce0d2bf71f0835ce281cc3500c53564d5c10bcc53922dbd9dae7ebb6b32e6b4",
+      "bytes": 3107
+    },
+    {
+      "path": "public/js/rules/acs-table.js",
+      "sha256": "b16abc147a7ae0f807121cc18dfc21dca9bd847b1d584c18c5c7031fc3858597",
+      "bytes": 5054
+    },
+    {
+      "path": "public/js/rules/acs-field.js",
+      "sha256": "d30fab222bc0d308a58f6b6a03cc125ec122971368fec7457f48fbffdc67bbdb",
+      "bytes": 3400
+    },
+    {
+      "path": "public/js/rules/acs.js",
+      "sha256": "251c7aa1b9ae3e9f4751c6156bbc6f150cdc45a605f38e8eef61d002d2bacb46",
+      "bytes": 4376
+    },
+    {
+      "path": "pilotlog-cli/src/lib/cfi/acsProgress.mjs",
+      "sha256": "2240bee6925c7e0f1c4fab9cd17412e61cb9c3fb40782fda8f81057a012dd74e",
+      "bytes": 3156
+    },
+    {
+      "path": "pilotlog-cli/src/lib/rules/mbAcs.mjs",
+      "sha256": "c09d8980bece1958fce293f873f8fd90009dfce50280b4b2e7586fb69f587d25",
+      "bytes": 1884
+    },
+    {
+      "path": "test/fixtures/acs6c-task-list.tsv",
+      "sha256": "de120e4269963e2f47945bd8836141014c885651d4a58ba6dede30ae54ab9af9",
+      "bytes": 3922
+    },
+    {
+      "path": "test/moonbit-acs.test.mjs",
+      "sha256": "46fdfde9dd9bda8bbe21a5859a9f275b737eea2b4b192f954bdc9ab4b4cb92e6",
+      "bytes": 29231
+    },
+    {
+      "path": "scripts/acs-task-list-excerpt.mjs",
+      "sha256": "03b75d1db3439fe9e9e87f5f5af37687ac93fa8a610891c9d1e0a8e451162264",
+      "bytes": 3844
+    },
+    {
+      "path": "scripts/build-moonbit-acs.sh",
+      "sha256": "252e2c4a3a704db348993cd21ef91b9f3f8f481bfb09fab0cf1657310922c6fa",
+      "bytes": 1702
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "public/js/rules/acs-kernel.mbt.js",
+      "sha256": "be513469b52d07937918a6d3063052ac0b8f61413c57e92ddfedde9e69c132bc",
+      "bytes": 9202,
+      "gzip9_bytes": 1584,
+      "shipped": true
+    }
+  ],
+  "measured_not_shipped": [
+    {
+      "target": "wasm-gc",
+      "sha256": "d5220034cffdacb33795923c16e121cd6b1c2f3ccc36c9005f0ec3da3973855d",
+      "bytes": 1766,
+      "gzip9_bytes": 916,
+      "shipped": false,
+      "note": "size comparison only; would need CSP wasm-unsafe-eval"
+    }
+  ]
+}

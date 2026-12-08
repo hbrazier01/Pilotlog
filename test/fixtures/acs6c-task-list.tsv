@@ -1,0 +1,77 @@
+# FAA-S-ACS-6C (November 2023) Areas of Operation and Tasks, from the table of contents, extracted with pdftotext -layout from
+# https://www.faa.gov/training_testing/testing/acs/private_airplane_acs_6.pdf
+# sha256 46ed6625723b0b7f37b3274cdb5170519f88baf28aec1f925286ef24909ea824  (regenerate: scripts/acs-task-list-excerpt.mjs)
+# kind<TAB>code<TAB>verbatim title<TAB>aircraft classes the task applies to ("-" = all)
+area	I	Preflight Preparation	-
+task	PA.I.A	Pilot Qualifications	-
+task	PA.I.B	Airworthiness Requirements	-
+task	PA.I.C	Weather Information	-
+task	PA.I.D	Cross-Country Flight Planning	-
+task	PA.I.E	National Airspace System	-
+task	PA.I.F	Performance and Limitations	-
+task	PA.I.G	Operation of Systems	-
+task	PA.I.H	Human Factors	-
+task	PA.I.I	Water and Seaplane Characteristics, Seaplane Bases, Maritime Rules, and Aids to Marine Navigation	ASES,AMES
+area	II	Preflight Procedures	-
+task	PA.II.A	Preflight Assessment	-
+task	PA.II.B	Flight Deck Management	-
+task	PA.II.C	Engine Starting	-
+task	PA.II.D	Taxiing	ASEL,AMEL
+task	PA.II.E	Taxiing and Sailing	ASES,AMES
+task	PA.II.F	Before Takeoff Check	-
+area	III	Airport and Seaplane Base Operations	-
+task	PA.III.A	Communications, Light Signals, and Runway Lighting Systems	-
+task	PA.III.B	Traffic Patterns	-
+area	IV	Takeoffs, Landings, and Go-Arounds	-
+task	PA.IV.A	Normal Takeoff and Climb	-
+task	PA.IV.B	Normal Approach and Landing	-
+task	PA.IV.C	Soft-Field Takeoff and Climb	ASEL
+task	PA.IV.D	Soft-Field Approach and Landing	ASEL
+task	PA.IV.E	Short-Field Takeoff and Maximum Performance Climb	ASEL,AMEL
+task	PA.IV.F	Short-Field Approach and Landing	ASEL,AMEL
+task	PA.IV.G	Confined Area Takeoff and Maximum Performance Climb	ASES,AMES
+task	PA.IV.H	Confined Area Approach and Landing	ASES,AMES
+task	PA.IV.I	Glassy Water Takeoff and Climb	ASES,AMES
+task	PA.IV.J	Glassy Water Approach and Landing	ASES,AMES
+task	PA.IV.K	Rough Water Takeoff and Climb	ASES,AMES
+task	PA.IV.L	Rough Water Approach and Landing	ASES,AMES
+task	PA.IV.M	Forward Slip to a Landing	ASEL,ASES
+task	PA.IV.N	Go-Around/Rejected Landing	-
+area	V	Performance Maneuvers and Ground Reference Maneuvers	-
+task	PA.V.A	Steep Turns	-
+task	PA.V.B	Ground Reference Maneuvers	-
+area	VI	Navigation	-
+task	PA.VI.A	Pilotage and Dead Reckoning	-
+task	PA.VI.B	Navigation Systems and Radar Services	-
+task	PA.VI.C	Diversion	-
+task	PA.VI.D	Lost Procedures	-
+area	VII	Slow Flight and Stalls	-
+task	PA.VII.A	Maneuvering During Slow Flight	-
+task	PA.VII.B	Power-Off Stalls	-
+task	PA.VII.C	Power-On Stalls	-
+task	PA.VII.D	Spin Awareness	-
+area	VIII	Basic Instrument Maneuvers	-
+task	PA.VIII.A	Straight-and-Level Flight	-
+task	PA.VIII.B	Constant Airspeed Climbs	-
+task	PA.VIII.C	Constant Airspeed Descents	-
+task	PA.VIII.D	Turns to Headings	-
+task	PA.VIII.E	Recovery from Unusual Flight Attitudes	-
+task	PA.VIII.F	Radio Communications, Navigation Systems/Facilities, and Radar Services	-
+area	IX	Emergency Operations	-
+task	PA.IX.A	Emergency Descent	-
+task	PA.IX.B	Emergency Approach and Landing (Simulated)	ASEL,ASES
+task	PA.IX.C	Systems and Equipment Malfunctions	-
+task	PA.IX.D	Emergency Equipment and Survival Gear	-
+task	PA.IX.E	Engine Failure During Takeoff Before VMC (Simulated)	AMEL,AMES
+task	PA.IX.F	Engine Failure After Liftoff (Simulated)	AMEL,AMES
+task	PA.IX.G	Approach and Landing with an Inoperative Engine (Simulated)	AMEL,AMES
+area	X	Multiengine Operations	-
+task	PA.X.A	Maneuvering with One Engine Inoperative	AMEL,AMES
+task	PA.X.B	VMC Demonstration	AMEL,AMES
+task	PA.X.C	One Engine Inoperative (Simulated) (solely by Reference to Instruments) During Straight-and-Level Flight and Turns	AMEL,AMES
+task	PA.X.D	Instrument Approach and Landing with an Inoperative Engine (Simulated)	AMEL,AMES
+area	XI	Night Operations	-
+task	PA.XI.A	Night Operations	-
+area	XII	Postflight Procedures	-
+task	PA.XII.A	After Landing, Parking, and Securing	ASEL,AMEL
+task	PA.XII.B	Seaplane Post-Landing Procedures	ASES,AMES

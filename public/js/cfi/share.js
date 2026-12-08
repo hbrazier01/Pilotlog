@@ -12,6 +12,7 @@ export const SHARE_FIELDS = Object.freeze([
   { id: 'night', label: 'Night', def: true },
   { id: 'currency90', label: 'Takeoffs & landings, last 90 days', def: true },
   { id: 'milestones', label: 'Next milestones', def: true },
+  { id: 'acs', label: 'ACS progress (counts and per-area totals only)', def: false },
   { id: 'lastFlight', label: 'Last flight date', def: false },
   { id: 'provenance', label: 'How entries were recorded', def: false },
 ]);

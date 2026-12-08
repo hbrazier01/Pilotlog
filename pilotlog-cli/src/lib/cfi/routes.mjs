@@ -20,6 +20,7 @@
  */
 import { listCfis, getCfi } from './directory.mjs';
 import { buildRecordSummary } from './record.mjs';
+import { marksFromChecklist, SAMPLE_ACS_MARKS } from './acsProgress.mjs';
 import { CFI_HEADERS, cfiStylesheet, renderCfiListPage, renderCfiProfilePage, renderCfiNotFound, defaultQuery, renderCfiMePage } from './cfiPage.mjs';
 import { matchCfis, normalizeQuery } from '../../../../public/js/cfi/match.js';
 import { demoData } from '../checkride/insights.mjs';
@@ -42,6 +43,7 @@ export function summaryFor(ctx = {}, asOf = new Date()) {
     asOf,
     sample: !!ctx.demo,
     timeZone: ctx.settings?.timeZone || '',
+    acsMarks: ctx.acsMarks || marksFromChecklist(ctx.cr?.acs),
   });
 }
 
@@ -50,7 +52,7 @@ const NOINDEX = Object.freeze({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'no
 /** Fictional SAMPLE context for the demo-only mode: no logbook, settings or session is read. */
 export function sampleContext() {
   const d = demoData();
-  return { demo: true, demoOnly: true, entries: d.entries, cr: computeCheckride(d.entries, d.store), settings: settingsFor({ demo: true }),
+  return { demo: true, demoOnly: true, entries: d.entries, cr: computeCheckride(d.entries, d.store), settings: settingsFor({ demo: true }), acsMarks: SAMPLE_ACS_MARKS,
     rates: d.store.rates, user: { ...DEMO_USER } };
 }
 

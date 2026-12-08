@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/rules/acs"
+
+// Values
+pub fn area_complete(FixedArray[Int32], FixedArray[Int32], Int32, Int32) -> Int32
+
+pub fn area_slot(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], Int32, Int32) -> FixedArray[Int32]
+
+pub fn checked_acs(FixedArray[Int32], FixedArray[Int32], Int32) -> FixedArray[Int32]
+
+pub fn lemma_complete_monotone(FixedArray[Int32], FixedArray[Int32], Int32, Int32, Int32, Int32) -> Unit
+
+pub fn lemma_mark_monotone(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_mask_independent(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_partition(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_range(FixedArray[Int32], FixedArray[Int32], Int32, Int32, Int32) -> Unit
+
+pub fn mask_figures(FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn prefix_ind(FixedArray[Int32], Int32) -> FixedArray[Int32]
+
+pub fn ratio_pct(Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
