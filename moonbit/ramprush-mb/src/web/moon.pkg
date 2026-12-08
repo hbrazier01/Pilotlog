@@ -1,0 +1,12 @@
+// Browser entry: binds the Canvas trait to CanvasRenderingContext2D (JS FFI), owns the frame loop, input
+// mapping and view state, and exports a small ES-module API for the page shell. JS target only.
+import {
+  "pilotlog/ramprush_mb/src/model",
+  "pilotlog/ramprush_mb/src/render",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

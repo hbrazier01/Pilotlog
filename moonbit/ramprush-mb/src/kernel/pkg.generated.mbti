@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/ramprush_mb/src/kernel"
+
+// Values
+pub fn add_strike(Int32) -> Int32
+
+pub fn adjacent(Int32, Int32) -> Bool
+
+pub let clearance_buffer_ft : Int32
+
+pub fn clearance_ok(Int32, Int32, Int32) -> Bool
+
+pub fn combo_steps(Int32) -> Int32
+
+pub fn combo_steps_monotone(Int32, Int32) -> Bool
+
+pub fn fuel_matches(Int32, Int32) -> Bool
+
+pub fn late_points(Int32) -> Int32
+
+pub let max_strikes : Int32
+
+pub fn rank_index(Int32, Int32, Int32) -> Int32
+
+pub fn release_outcome(Int32, Int32) -> Int32
+
+pub fn spot_fits(Int32, Int32) -> Bool
+
+pub fn strikes_end_shift(Int32) -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

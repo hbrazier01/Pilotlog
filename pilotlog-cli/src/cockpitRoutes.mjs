@@ -10,6 +10,7 @@
  *   GET  /cockpit/wb?demo=1  MoonBit W&B + density altitude spike (SAMPLE demo only; 404 without ?demo=1; not in nav)
  *   GET  /play/pattern-work   Pattern Work traffic-pattern game; GET /api/cockpit/pattern/wind = live METAR wind
  *   GET  /play/ramp-rush      Ramp Rush FBO line-service arcade game (browser-only scores)
+ *   GET  /play/ramp-rush-mb   Ramp Rush MoonBit preview (same game compiled from MoonBit; unlisted, noindex)
  *   GET  /cockpit/brief, /api/cockpit/brief  Pre-Lesson Brief (signed out / ?demo=1 → SAMPLE)
  *   GET  /cockpit/debrief     Post-Flight Debrief (talk or type → reviewed, unsigned logbook entry)
  *   GET  /cockpit/import      Logbook Import (ForeFlight / plain CSV → preview → confirm → unsigned entries); POST /api/cockpit/entries/import[/preview|/undo], GET .../batches
@@ -57,6 +58,7 @@ import { renderPatternPage, PATTERN_HEADERS } from './lib/pattern/patternPage.mj
 import { renderWbPage, WB_HEADERS } from './lib/wb/wbPage.mjs';
 import { patternWindFromWeather, offlineWind, normalizeIcao } from './lib/pattern/wind.mjs';
 import { renderRampRushPage, RAMP_RUSH_HEADERS } from './lib/ramprush/rampRushPage.mjs';
+import { renderRampRushMbPage, RAMP_RUSH_MB_HEADERS, RAMP_RUSH_MB_PATH } from './lib/ramprushmb/rampRushMbPage.mjs';
 import { renderPlayHub, PLAY_HEADERS } from './lib/play/playPage.mjs';
 import { chromeCss, COCKPIT_NAV } from './lib/cockpit/chrome.mjs';
 import { fetchBriefWeather } from './lib/brief/fetch.mjs';
@@ -418,6 +420,8 @@ export function registerCockpitRoutes(app, { dataDir, readEntries, escapeHtml, p
   app.get('/play', sendPlayHtml(renderPlayHub, PLAY_HEADERS));
   app.get('/play/pattern-work', sendPlayHtml(renderPatternPage, PATTERN_HEADERS));
   app.get('/play/ramp-rush', sendPlayHtml(renderRampRushPage, RAMP_RUSH_HEADERS));
+  // MoonBit preview of Ramp Rush (not linked from nav; noindex). The live /play/ramp-rush above is unchanged.
+  app.get(RAMP_RUSH_MB_PATH, sendPlayHtml(renderRampRushMbPage, RAMP_RUSH_MB_HEADERS));
   app.get('/play/chrome.css', sendPlayCss);
   // MoonBit W&B + DA spike: SAMPLE prototype, only with ?demo=1 (no account data read, not linked from nav).
   app.get('/cockpit/wb', (req, res) => {

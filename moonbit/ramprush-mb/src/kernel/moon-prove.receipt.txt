@@ -1,0 +1,6 @@
+pilotlog/ramprush_mb/src/kernel
+  Succeeded: 11 goals proved
+
+Summary:
+  1 of 1 packages proved
+  11 goals proved
