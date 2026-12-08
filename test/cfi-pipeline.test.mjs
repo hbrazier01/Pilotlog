@@ -144,7 +144,7 @@ async function serve(env) {
 }
 
 test('GET /cfi/me: flag on = instructor landing with Pipeline tab first, strict CSP, ?as= picks instructor', async () => {
-  s = await serve(ON);
+  let s = await serve(ON);
   try {
     let r = await fetch(s.base + '/cfi/me?demo=1');
     assert.equal(r.status, 200);
