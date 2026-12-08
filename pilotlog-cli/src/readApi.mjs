@@ -30,6 +30,7 @@ import { computeProgression } from "./lib/progression-engine.mjs";
 import { computePplRequirements, computePplPart61Progress, computePplEngine } from "./lib/faa/pplEngine.mjs";
 import { registerCheckrideRoutes } from "./checkrideRoutes.mjs";
 import { registerCockpitRoutes } from "./cockpitRoutes.mjs";
+import { healthHeaders } from "./lib/cockpit/csp.mjs";
 import { registerAccountsV2 } from "./lib/accounts/http.mjs";
 import { closeLegacyWrites, legacyWriteWallet } from "./lib/accounts/legacyGuard.mjs";
 import { registerStudentRoutes } from "./lib/accounts/studentRoutes.mjs";
@@ -1466,6 +1467,7 @@ registerCockpitRoutes(app, {
 registerRampRoutes(app, {});
 
 app.get("/health", (_req, res) => {
+  healthHeaders(res);
   res.status(200).send("OK");
 });
 

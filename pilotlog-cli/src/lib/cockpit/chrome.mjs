@@ -1,5 +1,6 @@
 /** Shared glass-cockpit chrome: nav, tokens, shell HTML helpers. */
 import { FAVICON_LINKS } from './favicon.mjs';
+import { createHash } from 'node:crypto';
 import { conditionsCss } from '../weather/conditions.mjs';
 
 export const COCKPIT_NAV = [
@@ -192,19 +193,48 @@ catch{c.textContent=new Date().toISOString().slice(11,19)+' Z';}}
 tick();setInterval(tick,1000);})();`;
 }
 
-export function shellStart({ title, active, demo, escapeHtml: esc, user, timeZone = '' }) {
+/**
+ * Page-CSS registry. Strict CSP means no inline <style>: the shared shell stylesheet and each page's own stylesheet are
+ * served from /cockpit/assets/<name>.css (content-hashed ?v= for cache busting). Pages register their CSS at import time.
+ */
+const PAGE_CSS = new Map();
+export function registerPageCss(name, build) {
+  PAGE_CSS.set(name, { build, text: null, ver: '' });
+}
+function pageCssEntry(name) {
+  const e = PAGE_CSS.get(name);
+  if (!e) throw new Error('unknown page css: ' + name);
+  if (e.text === null) { e.text = e.build(); e.ver = createHash('sha1').update(e.text).digest('hex').slice(0, 10); }
+  return e;
+}
+export function pageCssText(name) { return PAGE_CSS.has(name) ? pageCssEntry(name).text : null; }
+export function pageCssHref(name) { return '/cockpit/assets/' + name + '.css?v=' + pageCssEntry(name).ver; }
+export function pageCssLinks(names = []) {
+  return ['shell', ...names].map((n) => '<link rel="stylesheet" href="' + pageCssHref(n) + '">').join('\n');
+}
+registerPageCss('shell', () => chromeCss() + conditionsCss());
+/** Small static helper stylesheet for server-rendered markup that used to carry static style="" attributes. */
+export const UTILITY_CSS_HREF = '/js/cockpit/utility.css';
+/** Applies data-st="prop:value;..." through the CSSOM (allowed by style-src 'self'; style="" attributes are not). */
+export const DYNSTYLE_SRC = '/js/cockpit/dynstyle.js';
+
+export function shellStart({ title, active, demo, escapeHtml: esc, user, timeZone = '', css = [] }) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#03060f">
 <title>${esc(title)} — PilotLog</title>
 ${FAVICON_LINKS}
-<style>${chromeCss()}${conditionsCss()}</style></head><body>
+${pageCssLinks(css)}
+<link rel="stylesheet" href="${UTILITY_CSS_HREF}">
+</head><body>
 <div class="page">
 ${renderNav(esc, { active, demo, user, timeZone })}`;
 }
 
-export function shellEnd(extraScript = '') {
+/** Page tail: no inline script. Extra page code is an external module ('/js/...'), data goes through <script type="application/json">. */
+export function shellEnd({ scripts = [] } = {}) {
   return `</div>
-<script>${clockScript()}${extraScript}</script>
+<script src="${DYNSTYLE_SRC}"></script>
+<script type="module" src="/js/play/clock.js"></script>${scripts.map((u) => '\n<script type="module" src="' + u + '"></script>').join('')}
 </body></html>`;
 }

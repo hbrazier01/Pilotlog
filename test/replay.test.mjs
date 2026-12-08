@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { parseGpx, parseKml, parseCsv, parseTrack } from '../pilotlog-cli/src/lib/replay/parse.mjs';
 import { detectEvents, formatEventClock } from '../pilotlog-cli/src/lib/replay/events.mjs';
 import { buildSampleKapaTrack } from '../pilotlog-cli/src/lib/replay/sampleTrack.mjs';
@@ -9,6 +10,7 @@ import { acsSkillStrip } from '../pilotlog-cli/src/lib/replay/acsStrip.mjs';
 import { renderReplayPage } from '../pilotlog-cli/src/replayView.mjs';
 import { computeCheckride } from '../pilotlog-cli/src/lib/checkride/index.mjs';
 import { demoData } from '../pilotlog-cli/src/lib/checkride/insights.mjs';
+const REPLAY_JS = () => fs.readFileSync(new URL('../public/js/cockpit/replay.js', import.meta.url), 'utf8');
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -143,16 +145,18 @@ test('acsSkillStrip percentages and renderReplayPage SAMPLE', () => {
   assert.match(html, /Today's Call/);
   assert.match(html, /Lesson Debrief/);
   assert.match(html, /shareBtn/);
-  assert.match(html, /cockpit-replay3d\.js/);
+  // strict CSP: the client code is an external module that imports the 3D scene
+  assert.match(html, /<script type="module" src="\/js\/cockpit\/replay\.js"><\/script>/);
+  assert.match(REPLAY_JS(), /cockpit-replay3d\.js/);
   assert.match(html, /Steep turn|Slow flight|Bounced/i);
   // never-blank viewport: 2D track fallback is server-rendered under the 3D canvas,
   // and the 3D mount is raced against a timeout that surfaces an error message
   const i2d = html.indexOf('id="replay2d"');
   assert.ok(i2d > 0 && i2d < html.indexOf('id="replay3d"'));
   assert.match(html.slice(i2d, html.indexOf('id="replay3d"')), /<svg[\s\S]*<path d="M/);
-  assert.match(html, /R3D_TIMEOUT_MS/);
-  assert.match(html, /Promise\.race\(\[handle\.ready/);
-  assert.match(html, /3D view unavailable/);
+  assert.match(REPLAY_JS(), /R3D_TIMEOUT_MS/);
+  assert.match(REPLAY_JS(), /Promise\.race\(\[handle\.ready/);
+  assert.match(REPLAY_JS(), /3D view unavailable/);
 });
 
 test('empty entries mission map locks first solo', () => {
@@ -194,6 +198,6 @@ test('renderReplayPage signed-in with no track shows empty state, not a sample p
   assert.match(html, /No replay available/);
   assert.match(html, /href="\/cockpit\/logbook"/);
   assert.doesNotMatch(html, /\?demo=1/);
-  assert.doesNotMatch(html, /SAMPLE TRACK|class="sample-banner"|cockpit-replay3d\.js|SAMPLE · KAPA/);
+  assert.doesNotMatch(html, /SAMPLE TRACK|class="sample-banner"|cockpit-replay3d\.js|js\/cockpit\/replay\.js|SAMPLE · KAPA/);
   assert.match(html, /class="live"/);
 });

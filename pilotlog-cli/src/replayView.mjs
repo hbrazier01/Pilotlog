@@ -1,7 +1,7 @@
 /**
  * Flight Replay dashboard — Mission Map + 3D replay + Today's Call + Debrief + ACS strip.
  */
-import { chromeCss, renderNav, clockScript } from './lib/cockpit/chrome.mjs';
+import { chromeCss, renderNav, registerPageCss, pageCssHref, UTILITY_CSS_HREF, DYNSTYLE_SRC } from './lib/cockpit/chrome.mjs';
 import { formatEventClock } from './lib/replay/events.mjs';
 import { trackStats } from './lib/replay/parse.mjs';
 import { FAVICON_LINKS } from './lib/cockpit/favicon.mjs';
@@ -30,80 +30,8 @@ function miniTrackSvg(points, w = 220, h = 120) {
   </svg>`;
 }
 
-export function renderReplayPage(esc, {
-  demo = false,
-  user = null,
-  track = null,
-  mission = null,
-  call = null,
-  acsStrip = [],
-  cr = null,
-  settings = null,
-  station = null,
-} = {}) {
-  const tz = settings?.timeZone || '';
-  const callStation = station?.icao || '';
-  const booking = call?.booking || { kind: 'setup', label: 'Set up scheduling', href: '/cockpit/settings#scheduling' };
-  const hasTrack = Array.isArray(track?.points) && track.points.length > 0;
-  // Signed-in empty state is not a sample track. Sample labeling is only for the explicit demo path.
-  const t = hasTrack ? track : { points: [], events: [], label: 'No replay available', sample: false };
-  const points = t.points || [];
-  const t0 = points[0]?.t || 0;
-  const t1 = points[points.length - 1]?.t || t0;
-  const dur = (t1 - t0) / 1000;
-  const stats = trackStats(points);
-  const events = t.events || [];
-  const missionItems = (mission?.items || [])
-    .map((it) => {
-      const icon =
-        it.status === 'complete' ? '✓' : it.status === 'in_progress' ? '●' : '🔒';
-      return `<div class="ms ${esc(it.status)}">
-        <div class="ms-dot">${icon}</div>
-        <div><div class="ms-lab">${esc(it.label)}</div><div class="ms-d dim">${esc(it.detail)}</div></div>
-      </div>`;
-    })
-    .join('');
-
-  const callDec = call?.decision || 'UNKNOWN';
-  const callCls = callDec === 'GO' ? 'go' : callDec === 'CAUTION' ? 'caut' : callDec === 'NO-GO' ? 'nogo' : 'unk';
-  // Today's Call is an advisory comparison against the student's personal minimums, never a go/no-go verdict.
-  const callWord = { GO: 'WITHIN MINS', CAUTION: 'NEAR MINS', 'NO-GO': 'OUTSIDE MINS' }[callDec] || 'NO DATA';
-  const chips = call?.chips || {};
-  const eventMarks = events
-    .map((e) => {
-      const u = dur > 0 ? (e.t - t0) / (t1 - t0) : 0;
-      const clock = formatEventClock(t0, e.t);
-      return `<button type="button" class="ev" style="left:${(u * 100).toFixed(2)}%" data-u="${u.toFixed(4)}" title="${esc(e.label)} ${clock}">
-        <span class="ev-pip"></span><span class="ev-lab">${esc(e.label)} ${clock}</span>
-      </button>`;
-    })
-    .join('');
-
-  const skills = (t.skills || events.map((e) => e.label))
-    .slice(0, 4)
-    .map((s) => `<span class="skill">${esc(s)}</span>`)
-    .join('');
-
-  const acsHtml = acsStrip
-    .map(
-      (a) => `<div class="acs-card">
-      <div class="acs-pct mono">${a.pct}%</div>
-      <div class="acs-lab">${esc(a.label)}</div>
-      <div class="acs-lvl ${a.pct >= 80 ? 'ok' : a.pct >= 40 ? 'am' : 'dim'}">${esc(a.level)}</div>
-      <div class="acs-bar"><b style="width:${a.pct}%"></b></div>
-    </div>`
-    )
-    .join('');
-
-  const trackJson = JSON.stringify({
-    points: points.map((p) => ({ t: p.t, lat: p.lat, lon: p.lon, altFt: p.altFt, gsKt: p.gsKt, hdgDeg: p.hdgDeg })),
-    events,
-    sample: !!t.sample,
-    label: t.label,
-    aircraftType: settings?.aircraftType || '',
-  }).replace(/</g, '\\u003c');
-
-  const css = `
+export function replayCss() {
+  return `
 ${chromeCss()}
 .hero-empty{min-height:420px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:40px 32px}
 .hero-empty h1{font-size:28px;letter-spacing:-.02em;margin:0;font-weight:800}
@@ -180,6 +108,82 @@ ${chromeCss()}
 @media(max-width:1100px){.col-hero{grid-column:1/-1;order:-1}}
 @media(max-width:720px){.replay-grid{grid-template-columns:1fr}.col-hero{order:-1}.acs-strip{grid-template-columns:1fr 1fr}.hero{min-height:0;display:flex;flex-direction:column;flex:none}.hero-stage{position:relative;inset:auto;height:62vh;min-height:440px;max-height:600px}.playbar{position:static;padding:10px 12px 12px;border-radius:0;border-left:0;border-right:0;border-bottom:0}.chip-bl{bottom:14px}.terrain-note{display:none}.ev-lab{display:none}.hero-hud .chip{padding:6px 8px;font-size:9px}.chip-tl{max-width:56%}.chip-tl>.mg:first-of-type{display:none}.chip-tr{max-width:38%}.play-row{flex-wrap:wrap}.scrub{order:5;flex-basis:100%}}
 `;
+}
+registerPageCss('replay', () => replayCss());
+
+export function renderReplayPage(esc, {
+  demo = false,
+  user = null,
+  track = null,
+  mission = null,
+  call = null,
+  acsStrip = [],
+  cr = null,
+  settings = null,
+  station = null,
+} = {}) {
+  const tz = settings?.timeZone || '';
+  const callStation = station?.icao || '';
+  const booking = call?.booking || { kind: 'setup', label: 'Set up scheduling', href: '/cockpit/settings#scheduling' };
+  const hasTrack = Array.isArray(track?.points) && track.points.length > 0;
+  // Signed-in empty state is not a sample track. Sample labeling is only for the explicit demo path.
+  const t = hasTrack ? track : { points: [], events: [], label: 'No replay available', sample: false };
+  const points = t.points || [];
+  const t0 = points[0]?.t || 0;
+  const t1 = points[points.length - 1]?.t || t0;
+  const dur = (t1 - t0) / 1000;
+  const stats = trackStats(points);
+  const events = t.events || [];
+  const missionItems = (mission?.items || [])
+    .map((it) => {
+      const icon =
+        it.status === 'complete' ? '✓' : it.status === 'in_progress' ? '●' : '🔒';
+      return `<div class="ms ${esc(it.status)}">
+        <div class="ms-dot">${icon}</div>
+        <div><div class="ms-lab">${esc(it.label)}</div><div class="ms-d dim">${esc(it.detail)}</div></div>
+      </div>`;
+    })
+    .join('');
+
+  const callDec = call?.decision || 'UNKNOWN';
+  const callCls = callDec === 'GO' ? 'go' : callDec === 'CAUTION' ? 'caut' : callDec === 'NO-GO' ? 'nogo' : 'unk';
+  // Today's Call is an advisory comparison against the student's personal minimums, never a go/no-go verdict.
+  const callWord = { GO: 'WITHIN MINS', CAUTION: 'NEAR MINS', 'NO-GO': 'OUTSIDE MINS' }[callDec] || 'NO DATA';
+  const chips = call?.chips || {};
+  const eventMarks = events
+    .map((e) => {
+      const u = dur > 0 ? (e.t - t0) / (t1 - t0) : 0;
+      const clock = formatEventClock(t0, e.t);
+      return `<button type="button" class="ev" data-st="left:${(u * 100).toFixed(2)}%" data-u="${u.toFixed(4)}" title="${esc(e.label)} ${clock}">
+        <span class="ev-pip"></span><span class="ev-lab">${esc(e.label)} ${clock}</span>
+      </button>`;
+    })
+    .join('');
+
+  const skills = (t.skills || events.map((e) => e.label))
+    .slice(0, 4)
+    .map((s) => `<span class="skill">${esc(s)}</span>`)
+    .join('');
+
+  const acsHtml = acsStrip
+    .map(
+      (a) => `<div class="acs-card">
+      <div class="acs-pct mono">${a.pct}%</div>
+      <div class="acs-lab">${esc(a.label)}</div>
+      <div class="acs-lvl ${a.pct >= 80 ? 'ok' : a.pct >= 40 ? 'am' : 'dim'}">${esc(a.level)}</div>
+      <div class="acs-bar"><b data-st="width:${a.pct}%"></b></div>
+    </div>`
+    )
+    .join('');
+
+  const trackJson = JSON.stringify({
+    points: points.map((p) => ({ t: p.t, lat: p.lat, lon: p.lon, altFt: p.altFt, gsKt: p.gsKt, hdgDeg: p.hdgDeg })),
+    events,
+    sample: !!t.sample,
+    label: t.label,
+    aircraftType: settings?.aircraftType || '',
+  }).replace(/</g, '\\u003c');
+
 
   const next = mission?.nextMilestone;
   const ringP = mission?.readinessPct ?? 0;
@@ -189,7 +193,9 @@ ${chromeCss()}
 <meta name="theme-color" content="#03060f">
 <title>Flight Replay — PilotLog</title>
 ${FAVICON_LINKS}
-<style>${css}</style></head><body>
+<link rel="stylesheet" href="${pageCssHref('replay')}">
+<link rel="stylesheet" href="${UTILITY_CSS_HREF}">
+</head><body>
 <div class="page">
 ${renderNav(esc, { active: 'replay', demo, user, timeZone: tz })}
 <div class="replay-grid">
@@ -198,11 +204,11 @@ ${renderNav(esc, { active: 'replay', demo, user, timeZone: tz })}
       <h2>Mission Map · §61.109(a)</h2>
       ${missionItems || '<p class="dim">No requirements data.</p>'}
       <div class="ready-row">
-        <div class="ring" style="--p:${ringP}"><i>${ringP}%</i></div>
+        <div class="ring" data-st="--p:${ringP}"><i>${ringP}%</i></div>
         <div class="next dim">
           <span class="eyebrow">${mission?.onTrack ? 'On Track' : 'Building'}</span>
           <b>${esc(next?.label || '—')}</b>
-          <div class="mono" style="font-size:11px;margin-top:4px">${
+          <div class="u-font-size-11px-margin-top-4px mono">${
             next?.actual != null
               ? `${esc(String(next.actual))} of ${esc(String(next.required))} ${esc(next.unit || '')}`
               : esc(next?.detail || '')
@@ -228,12 +234,12 @@ ${renderNav(esc, { active: 'replay', demo, user, timeZone: tz })}
           <div class="chip chip-tl">
             <b>REPLAY MODE${t.sample ? ' <span class="sample-banner">SAMPLE</span>' : ''}</b>
             <span class="mg">${esc(t.label || 'Flight track')}</span>
-            <div id="hudClock" class="mg" style="margin-top:4px">—</div>
+            <div id="hudClock" class="u-margin-top-4px mg">—</div>
           </div>
           <div class="chip chip-tr">
             <b id="hudAlt">ALT — FT</b>
             <span id="hudGs">GS — KT · HDG —°</span>
-            <div style="margin-top:4px">GPS 3D</div>
+            <div class="u-margin-top-4px">GPS 3D</div>
           </div>
           <div class="chip chip-bl"><div class="compass">N</div><button type="button" class="view-btn" id="viewBtn" aria-label="Toggle camera view">ORBIT</button></div>
         </div>
@@ -285,12 +291,12 @@ ${renderNav(esc, { active: 'replay', demo, user, timeZone: tz })}
         <span class="eyebrow">Lesson Debrief</span>
         <span class="share-tag">SHAREABLE</span>
       </div>
-      ${!hasTrack && !demo ? '<p class="dim" style="margin-top:8px">No track to debrief yet.</p>' : `${miniTrackSvg(points)}
-      <div style="margin-top:8px;font-weight:650">${esc(t.dateLabel || '—')}</div>
-      <div class="mono dim" style="font-size:12px;margin-top:4px">${esc(String(t.hours ?? stats.durationSec / 3600))} hrs · ${esc(String(t.takeoffs ?? 1))} Takeoffs · ${esc(t.airport || callStation || '')}</div>
-      <div class="eyebrow" style="margin-top:10px">Skills nailed</div>
+      ${!hasTrack && !demo ? '<p class="u-margin-top-8px dim">No track to debrief yet.</p>' : `${miniTrackSvg(points)}
+      <div class="u-margin-top-8px-font-weight-650">${esc(t.dateLabel || '—')}</div>
+      <div class="u-font-size-12px-margin-top-4px mono dim">${esc(String(t.hours ?? stats.durationSec / 3600))} hrs · ${esc(String(t.takeoffs ?? 1))} Takeoffs · ${esc(t.airport || callStation || '')}</div>
+      <div class="u-margin-top-10px eyebrow">Skills nailed</div>
       <div class="skills">${skills || '<span class="dim">—</span>'}</div>
-      <div class="mono dim" style="font-size:11px;margin:8px 0">+${esc(String(t.hours ?? 1.4))} hrs toward certificate</div>
+      <div class="u-font-size-11px-margin-8px-0 mono dim">+${esc(String(t.hours ?? 1.4))} hrs toward certificate</div>
       <button type="button" class="btn" id="shareBtn">↩ Share PNG</button>`}
     </section>
   </div>
@@ -300,111 +306,8 @@ ${renderNav(esc, { active: 'replay', demo, user, timeZone: tz })}
   ${acsHtml}
 </section>
 </div>
-${hasTrack || demo ? `<script type="module">
-
-const TRACK = ${trackJson};
-const DUR = ${JSON.stringify(dur)};
-const R3D_TIMEOUT_MS = 40000;
-
-function fmt(sec){sec=Math.max(0,Math.round(sec));const m=Math.floor(sec/60),s=sec%60;return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');}
-
-const playBtn=document.getElementById('playBtn');
-const scrub=document.getElementById('scrub');
-const speed=document.getElementById('speed');
-const timeLabel=document.getElementById('timeLabel');
-const hudAlt=document.getElementById('hudAlt');
-const hudGs=document.getElementById('hudGs');
-const hudClock=document.getElementById('hudClock');
-
-let ctl=null;
-(async function(){
-  try{
-    const canvas=document.getElementById('replay3d');
-    const gl=document.createElement('canvas').getContext('webgl');
-    if(!gl) throw new Error('no webgl');
-    const { mountReplay3d }=await import('/js/cockpit-replay3d.js');
-    const handle=mountReplay3d(canvas, TRACK);
-    await Promise.race([handle.ready, new Promise((_,rej)=>setTimeout(()=>rej(new Error('3D load timed out')),R3D_TIMEOUT_MS))]);
-    ctl=handle.controls;
-    canvas.classList.add('on');
-    if(handle.photo){const a=document.getElementById('imgAttrib');a.textContent=handle.photo.attribution;a.hidden=false;const tn=document.getElementById('tnLong');if(tn)tn.textContent='Ground: satellite imagery via Cesium ion (free tier, non-commercial) draped on Terrarium elevation.';}
-    setTimeout(()=>document.getElementById('replay2d')?.classList.add('gone'),600);
-    const vb=document.getElementById('viewBtn'); if(vb&&ctl.view) vb.textContent=ctl.view.toUpperCase();
-    ctl.onHud(({altFt,gsKt,hdgDeg,t})=>{
-      hudAlt.textContent='ALT '+(altFt!=null?Number(altFt).toLocaleString('en-US'):'—')+' FT';
-      hudGs.textContent='GS '+(gsKt!=null?Math.round(gsKt):'—')+' KT · HDG '+(hdgDeg!=null?Math.round(hdgDeg):'—')+'°';
-      const d=new Date(t);
-      hudClock.textContent=d.toISOString().slice(11,19)+'Z';
-    });
-    ctl.onTime(({u,playing})=>{
-      scrub.value=Math.round(u*1000);
-      timeLabel.textContent=fmt(u*DUR)+' / '+fmt(DUR);
-      playBtn.textContent=playing?'❚❚':'▶';
-    });
-  }catch(err){
-    console.warn('[replay]',err);
-    document.getElementById('hudClock').textContent='2D track view';
-    const st=document.getElementById('r3dStatus'); if(st){st.textContent='3D view unavailable ('+(err?.message||'error')+') — showing 2D track';st.classList.add('err');}
-  }
-})();
-
-document.getElementById('viewBtn')?.addEventListener('click',(ev)=>{ if(!ctl)return; ev.currentTarget.textContent=ctl.toggleView().toUpperCase(); });
-playBtn?.addEventListener('click',()=>{ if(!ctl)return; const on=ctl.toggle(); playBtn.textContent=on?'❚❚':'▶'; });
-scrub?.addEventListener('input',()=>{ if(!ctl)return; ctl.pause(); ctl.seek((+scrub.value)/1000); playBtn.textContent='▶'; });
-speed?.addEventListener('change',()=>ctl?.setSpeed(speed.value));
-document.querySelectorAll('.ev').forEach(b=>b.addEventListener('click',()=>{
-  if(!ctl)return; ctl.pause(); ctl.seek(+b.dataset.u); playBtn.textContent='▶';
-}));
-
-${clockScript()}
-
-document.getElementById('shareBtn')?.addEventListener('click', async ()=>{
-  const card=document.getElementById('debriefCard');
-  const rect=card.getBoundingClientRect();
-  const c=document.createElement('canvas');
-  const scale=2;
-  c.width=rect.width*scale; c.height=rect.height*scale;
-  const ctx=c.getContext('2d');
-  ctx.scale(scale,scale);
-  ctx.fillStyle='#0b1220';
-  ctx.fillRect(0,0,rect.width,rect.height);
-  ctx.strokeStyle='rgba(120,160,255,.35)';
-  ctx.strokeRect(0.5,0.5,rect.width-1,rect.height-1);
-  ctx.fillStyle='#e6edf7';
-  ctx.font='600 12px ui-monospace,monospace';
-  ctx.fillText('PILOTLOG · LESSON DEBRIEF',16,28);
-  ctx.font='700 16px sans-serif';
-  ctx.fillText(${JSON.stringify(String(t.dateLabel || 'Flight'))},16,54);
-  ctx.font='12px ui-monospace,monospace';
-  ctx.fillStyle='#7d8aa5';
-  ctx.fillText(${JSON.stringify(`${t.hours ?? '—'} hrs · ${t.airport || callStation || ''}`)}+(${JSON.stringify(t.sample ? ' · SAMPLE' : '')}),16,74);
-  ctx.fillStyle='#22d3ee';
-  ctx.fillText('Skills: '+${JSON.stringify((t.skills || events.map((e) => e.label)).slice(0, 3).join(' · ') || '—')},16,100);
-  // draw mini path
-  const pts=TRACK.points||[];
-  if(pts.length){
-    let minLat=Infinity,maxLat=-Infinity,minLon=Infinity,maxLon=-Infinity;
-    for(const p of pts){minLat=Math.min(minLat,p.lat);maxLat=Math.max(maxLat,p.lat);minLon=Math.min(minLon,p.lon);maxLon=Math.max(maxLon,p.lon);}
-    const x0=16,y0=120,w=rect.width-32,h=90;
-    ctx.strokeStyle='#22d3ee'; ctx.lineWidth=2; ctx.beginPath();
-    pts.forEach((p,i)=>{
-      const x=x0+((p.lon-minLon)/Math.max(1e-9,maxLon-minLon))*w;
-      const y=y0+h-((p.lat-minLat)/Math.max(1e-9,maxLat-minLat))*h;
-      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
-    });
-    ctx.stroke();
-  }
-  ctx.fillStyle='#f472d0';
-  ctx.font='700 10px ui-monospace,monospace';
-  ctx.fillText(${JSON.stringify(t.sample ? 'SAMPLE TRACK — NOT A REAL FLIGHT' : 'PilotLog')},16,rect.height-16);
-  c.toBlob((blob)=>{
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);
-    a.download='pilotlog-debrief.png';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  });
-});
-</script>` : `<script>${clockScript()}</script>`}
+<script type="application/json" id="replayBoot">${JSON.stringify({ TRACK: JSON.parse(trackJson), DUR: dur, SHARE: { title: String(t.dateLabel || 'Flight'), sub: `${t.hours ?? '—'} hrs · ${t.airport || callStation || ''}`, sampleTag: t.sample ? ' · SAMPLE' : '', skills: (t.skills || events.map((e) => e.label)).slice(0, 3).join(' · ') || '—', foot: t.sample ? 'SAMPLE TRACK — NOT A REAL FLIGHT' : 'PilotLog' } }).replace(/</g, '\\u003c')}</script>
+<script src="${DYNSTYLE_SRC}"></script>
+<script type="module" src="/js/play/clock.js"></script>${hasTrack || demo ? '\n<script type="module" src="/js/cockpit/replay.js"></script>' : ''}
 </body></html>`;
 }

@@ -6,7 +6,7 @@
  */
 import { readinessScore, projectCheckride } from './lib/checkride/insights.mjs';
 import { cockpitGates, acsTiles, logbookTimeline, progressBars } from './lib/checkride/cockpit.mjs';
-import { chromeCss, renderNav, clockScript, accountCss, navCss, demoQ } from './lib/cockpit/chrome.mjs';
+import { chromeCss, renderNav, accountCss, navCss, demoQ, registerPageCss, pageCssHref, UTILITY_CSS_HREF, DYNSTYLE_SRC } from './lib/cockpit/chrome.mjs';
 import { renderConditions, conditionsCss, CONDITIONS_ADVISORY } from './lib/weather/conditions.mjs';
 import { instructorBriefing, minutesAgoLabel } from './lib/cockpit/briefing.mjs';
 import { FAVICON_LINKS } from './lib/cockpit/favicon.mjs';
@@ -34,7 +34,7 @@ function ring(r, frac, color, id) {
   const c = 2 * Math.PI * r;
   const o = (c * (1 - Math.min(1, frac))).toFixed(1);
   return `<circle cx="120" cy="120" r="${r}" class="track"/>
-  <circle cx="120" cy="120" r="${r}" class="arc" stroke="${color}" style="--c:${c.toFixed(1)};--o:${o}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${c.toFixed(1)}" filter="url(#glow)" data-ring="${id}"/>`;
+  <circle cx="120" cy="120" r="${r}" class="arc" stroke="${color}" data-st="--c:${c.toFixed(1)};--o:${o}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${c.toFixed(1)}" filter="url(#glow)" data-ring="${id}"/>`;
 }
 
 function ticks() {
@@ -57,9 +57,9 @@ function fuelGauge(spent, remaining) {
   const y = 96 - 70 * Math.sin(a);
   return `<svg viewBox="0 0 200 116" class="fuel" role="img" aria-label="Budget used ${Math.round(frac * 100)}%">
     <path d="M22 96 A78 78 0 0 1 178 96" class="fz"/>
-    <path d="M22 96 A78 78 0 0 1 178 96" class="fz-on" pathLength="100" style="--p:${(frac * 100).toFixed(1)}" filter="url(#glow)"/>
+    <path d="M22 96 A78 78 0 0 1 178 96" class="fz-on" pathLength="100" data-st="--p:${(frac * 100).toFixed(1)}" filter="url(#glow)"/>
     <text x="16" y="113" class="fl">E</text><text x="184" y="113" class="fl" text-anchor="end">F</text>
-    <line x1="100" y1="96" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="needle" style="--na:${(frac * 180).toFixed(1)}deg"/><circle cx="100" cy="96" r="5" class="hub"/>
+    <line x1="100" y1="96" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="needle" data-st="--na:${(frac * 180).toFixed(1)}deg"/><circle cx="100" cy="96" r="5" class="hub"/>
   </svg>`;
 }
 
@@ -203,107 +203,8 @@ function synthVision(gates, st = stationLabels(null)) {
   </svg>`;
 }
 
-export function renderCockpitPage(cr, esc, { entries = [], demo = false, weather = null, briefing = null, user = null, settings = null } = {}) {
-  const st = stationLabels(weather?.station, esc);
-  const acLabel = settings?.aircraftLabel || cr.costs.rates.aircraftLabel || '';
-  const score = readinessScore(cr);
-  const proj = projectCheckride(cr, entries);
-  const bars = progressBars(cr);
-  const gates = cockpitGates(cr, entries);
-  const tiles = acsTiles(cr.acs);
-  const timeline = logbookTimeline(cr, entries, proj.date);
-  const briefObj = briefing || instructorBriefing(cr);
-  const focus = briefObj.focus || [];
-  const brief = briefObj.spoken || briefObj.text || '';
-  const briefAgo = minutesAgoLabel(briefObj.updatedAt);
-  const p = cr.costs.projection;
-  const days =
-    proj.date != null
-      ? Math.max(0, Math.round((new Date(proj.date) - new Date()) / 86400000))
-      : null;
-
-  const wx = weather || {
-    demo: true,
-    goNoGo: { decision: 'UNKNOWN', reasons: ['Weather loading…'], advisory: '' },
-    metar: null,
-    taf: null,
-  };
-  const go = wx.goNoGo || {};
-  const metarRaw = wx.metar?.raw || '—';
-  const tafRaw = wx.taf?.raw || '—';
-
-  // Show a compact set of ACS tiles (first 5 with data priority: in_progress, mastered, pending)
-  const tileOrder = [...tiles].sort((a, b) => {
-    const rank = { in_progress: 0, mastered: 1, pending: 2 };
-    return (rank[a.status] ?? 3) - (rank[b.status] ?? 3);
-  });
-  const showTiles = tileOrder.slice(0, 5);
-
-  const barHtml = bars
-    .map((b) => {
-      if (b.key === 'written') {
-        return `<div class="pbar"><div class="pbar-h"><span>${esc(b.label)}</span><span class="mono ${b.pass ? 'ok' : 'dim'}">${b.pass ? 'PASS' : '—'}</span></div>
-        <div class="bar"><b style="width:${b.pct}%"></b></div></div>`;
-      }
-      const val =
-        b.unit === 'HRS'
-          ? `${b.actual} / ${b.required} ${b.unit}`
-          : `${b.actual} / ${b.required}`;
-      return `<div class="pbar"><div class="pbar-h"><span>${esc(b.label)}</span><span class="mono">${esc(val)}</span></div>
-      <div class="bar"><b style="width:${b.pct}%"></b></div></div>`;
-    })
-    .join('');
-
-  const tileHtml = showTiles
-    .map(
-      (t) => `<div class="tile ${esc(t.status)}">
-      <div class="tile-top"><span class="mono c">${esc(t.area)}</span><span class="pill">${esc(t.label)}</span></div>
-      <div class="tile-title">${esc(t.title)}</div>
-      <div class="tile-n mono">${t.proficient}/${t.total}</div>
-    </div>`
-    )
-    .join('');
-
-  const tlHtml = timeline.nodes
-    .map((n, i) => {
-      const hrs = n.hours != null ? `${n.hours} HRS` : '—';
-      const when = n.date ? fmtShort(n.date) : n.target ? 'TARGET' : '—';
-      return `<div class="tl-n ${n.done ? 'done' : n.target ? 'target' : ''}">
-        <div class="tl-dot"></div>
-        <div class="tl-lab">${esc(n.label)}</div>
-        <div class="tl-hrs mono">${esc(hrs)}</div>
-        <div class="tl-dt">${esc(when)}</div>
-      </div>${i < timeline.nodes.length - 1 ? '<div class="tl-line"></div>' : ''}`;
-    })
-    .join('');
-
-  const briefItems =
-    focus
-      .map(
-        (f, i) =>
-          `<div class="fi"><span class="n">0${i + 1}</span><div><div>${esc(f.text)} <span class="tag">${esc(f.code)}</span></div><div class="s">${esc(f.sub)}</div></div></div>`
-      )
-      .join('') || '<div class="dim">Log a flight to generate your briefing.</div>';
-
-  const remHrs =
-    p.remainingDualHours != null || p.remainingSoloHours != null
-      ? Math.round(((p.remainingDualHours || 0) + (p.remainingSoloHours || 0)) * 10) / 10
-      : null;
-  const rate = cr.costs.rates?.aircraftRate || 0;
-  const remNote =
-    remHrs != null && rate
-      ? `≈ ${remHrs} HRS @ $${rate}/HR`
-      : p.basis
-        ? esc(String(p.basis).slice(0, 48))
-        : '';
-
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#03060f">
-<title>Cockpit — PilotLog</title>
-${FAVICON_LINKS}
-<style>
-:root{--bg:#03060f;--panel:rgba(14,22,40,.72);--line:rgba(120,160,255,.14);--txt:#e6edf7;--dim:#7d8aa5;--cy:#22d3ee;--gr:#34f5a0;--mg:#f472d0;--am:#fbbf24;--mono:ui-monospace,'SF Mono','JetBrains Mono',Menlo,Consolas,monospace}
+export function dashboardCss() {
+  return `:root{--bg:#03060f;--panel:rgba(14,22,40,.72);--line:rgba(120,160,255,.14);--txt:#e6edf7;--dim:#7d8aa5;--cy:#22d3ee;--gr:#34f5a0;--mg:#f472d0;--am:#fbbf24;--mono:ui-monospace,'SF Mono','JetBrains Mono',Menlo,Consolas,monospace}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:radial-gradient(1400px 700px at 50% -220px,#0c1a3a 0,transparent 55%),radial-gradient(900px 500px at 100% 100%,#1a0b2e66,transparent),var(--bg);color:var(--txt);font:14px/1.45 -apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}
 body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(ellipse at 50% 15%,#000 0,transparent 72%);opacity:.3}
@@ -488,8 +389,113 @@ ${navCss()}
   .g-pct{font-size:40px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.arc{stroke-dashoffset:var(--o)}.path-done{stroke-dashoffset:0}.fz-on{stroke-dashoffset:calc(100 - var(--p))}}
-</style></head><body>
-<svg width="0" height="0" style="position:absolute"><defs>
+`;
+}
+registerPageCss('dashboard', () => dashboardCss());
+
+export function renderCockpitPage(cr, esc, { entries = [], demo = false, weather = null, briefing = null, user = null, settings = null } = {}) {
+  const st = stationLabels(weather?.station, esc);
+  const acLabel = settings?.aircraftLabel || cr.costs.rates.aircraftLabel || '';
+  const score = readinessScore(cr);
+  const proj = projectCheckride(cr, entries);
+  const bars = progressBars(cr);
+  const gates = cockpitGates(cr, entries);
+  const tiles = acsTiles(cr.acs);
+  const timeline = logbookTimeline(cr, entries, proj.date);
+  const briefObj = briefing || instructorBriefing(cr);
+  const focus = briefObj.focus || [];
+  const brief = briefObj.spoken || briefObj.text || '';
+  const briefAgo = minutesAgoLabel(briefObj.updatedAt);
+  const p = cr.costs.projection;
+  const days =
+    proj.date != null
+      ? Math.max(0, Math.round((new Date(proj.date) - new Date()) / 86400000))
+      : null;
+
+  const wx = weather || {
+    demo: true,
+    goNoGo: { decision: 'UNKNOWN', reasons: ['Weather loading…'], advisory: '' },
+    metar: null,
+    taf: null,
+  };
+  const go = wx.goNoGo || {};
+  const metarRaw = wx.metar?.raw || '—';
+  const tafRaw = wx.taf?.raw || '—';
+
+  // Show a compact set of ACS tiles (first 5 with data priority: in_progress, mastered, pending)
+  const tileOrder = [...tiles].sort((a, b) => {
+    const rank = { in_progress: 0, mastered: 1, pending: 2 };
+    return (rank[a.status] ?? 3) - (rank[b.status] ?? 3);
+  });
+  const showTiles = tileOrder.slice(0, 5);
+
+  const barHtml = bars
+    .map((b) => {
+      if (b.key === 'written') {
+        return `<div class="pbar"><div class="pbar-h"><span>${esc(b.label)}</span><span class="mono ${b.pass ? 'ok' : 'dim'}">${b.pass ? 'PASS' : '—'}</span></div>
+        <div class="bar"><b data-st="width:${b.pct}%"></b></div></div>`;
+      }
+      const val =
+        b.unit === 'HRS'
+          ? `${b.actual} / ${b.required} ${b.unit}`
+          : `${b.actual} / ${b.required}`;
+      return `<div class="pbar"><div class="pbar-h"><span>${esc(b.label)}</span><span class="mono">${esc(val)}</span></div>
+      <div class="bar"><b data-st="width:${b.pct}%"></b></div></div>`;
+    })
+    .join('');
+
+  const tileHtml = showTiles
+    .map(
+      (t) => `<div class="tile ${esc(t.status)}">
+      <div class="tile-top"><span class="mono c">${esc(t.area)}</span><span class="pill">${esc(t.label)}</span></div>
+      <div class="tile-title">${esc(t.title)}</div>
+      <div class="tile-n mono">${t.proficient}/${t.total}</div>
+    </div>`
+    )
+    .join('');
+
+  const tlHtml = timeline.nodes
+    .map((n, i) => {
+      const hrs = n.hours != null ? `${n.hours} HRS` : '—';
+      const when = n.date ? fmtShort(n.date) : n.target ? 'TARGET' : '—';
+      return `<div class="tl-n ${n.done ? 'done' : n.target ? 'target' : ''}">
+        <div class="tl-dot"></div>
+        <div class="tl-lab">${esc(n.label)}</div>
+        <div class="tl-hrs mono">${esc(hrs)}</div>
+        <div class="tl-dt">${esc(when)}</div>
+      </div>${i < timeline.nodes.length - 1 ? '<div class="tl-line"></div>' : ''}`;
+    })
+    .join('');
+
+  const briefItems =
+    focus
+      .map(
+        (f, i) =>
+          `<div class="fi"><span class="n">0${i + 1}</span><div><div>${esc(f.text)} <span class="tag">${esc(f.code)}</span></div><div class="s">${esc(f.sub)}</div></div></div>`
+      )
+      .join('') || '<div class="dim">Log a flight to generate your briefing.</div>';
+
+  const remHrs =
+    p.remainingDualHours != null || p.remainingSoloHours != null
+      ? Math.round(((p.remainingDualHours || 0) + (p.remainingSoloHours || 0)) * 10) / 10
+      : null;
+  const rate = cr.costs.rates?.aircraftRate || 0;
+  const remNote =
+    remHrs != null && rate
+      ? `≈ ${remHrs} HRS @ $${rate}/HR`
+      : p.basis
+        ? esc(String(p.basis).slice(0, 48))
+        : '';
+
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#03060f">
+<title>Cockpit — PilotLog</title>
+${FAVICON_LINKS}
+<link rel="stylesheet" href="${pageCssHref('dashboard')}">
+<link rel="stylesheet" href="${UTILITY_CSS_HREF}">
+</head><body>
+<svg width="0" height="0" class="u-position-absolute"><defs>
 <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <linearGradient id="fuelg" x1="0" x2="1"><stop offset="0" stop-color="#34f5a0"/><stop offset=".55" stop-color="#fbbf24"/><stop offset="1" stop-color="#f472d0"/></linearGradient>
 </defs></svg>
@@ -566,13 +572,13 @@ ${renderNav(esc, { active: 'dashboard', demo, user, timeZone: settings?.timeZone
   <div class="col">
     <section class="wx glass" id="wx">
       <div class="wx-h">
-        <span class="eyebrow">Live Weather · ${st.icao}</span>${weather?.needsSetup ? `<a class="mono" style="font-size:10px" href="/cockpit/settings#airport">SET HOME AIRPORT →</a>` : ''}
+        <span class="eyebrow">Live Weather · ${st.icao}</span>${weather?.needsSetup ? `<a class="u-font-size-10px mono" href="/cockpit/settings#airport">SET HOME AIRPORT →</a>` : ''}
         <span class="wx-meta mono dim"><span id="utcClock">— Z</span>
           <button type="button" class="icon-btn" id="wxRefresh" title="Refresh weather" aria-label="Refresh weather">↻</button>
         </span>
       </div>
       ${renderConditions(esc, wx, { briefHref: `/cockpit/brief${demoQ(demo, user)}` })}
-      <div class="eyebrow" style="margin-top:6px">METAR</div>
+      <div class="u-margin-top-6px eyebrow">METAR</div>
       <div class="raw" id="metar">${esc(metarRaw)}</div>
       <div class="eyebrow">TAF</div>
       <div class="raw" id="taf">${esc(tafRaw)}</div>
@@ -603,100 +609,8 @@ ${renderNav(esc, { active: 'dashboard', demo, user, timeZone: settings?.timeZone
   </section>
 </div>
 </div>
-<script type="module">
-const ORIGIN = ${JSON.stringify(st.origin)};
-const AIRCRAFT_TYPE = ${JSON.stringify(settings?.aircraftType || '')};
-const GATE_STATE = ${JSON.stringify({ gates: gates.gates, current: gates.current }).replace(/</g, '\\u003c')};
-const BRIEF_TEXT = ${JSON.stringify(brief).replace(/</g, '\\u003c')};
-
-(function(){
-  const el=document.querySelector('.g-pct'),to=+el.dataset.count,t0=performance.now()+200,d=1400;
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){el.firstChild.nodeValue=to;return}
-  (function f(t){const k=Math.max(0,Math.min(1,(t-t0)/d)),e=1-Math.pow(1-k,3);el.firstChild.nodeValue=Math.round(to*e);if(k<1)requestAnimationFrame(f)})(t0);
-})();
-(function(){
-  const c=document.getElementById('clock');
-  const u=document.getElementById('utcClock');
-  function tick(){
-    const n=new Date();
-    try{ if(c){const parts=new Intl.DateTimeFormat('en-US',{timeZone:c.dataset.tz||undefined,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZoneName:'short'}).formatToParts(n);const g=(t)=>(parts.find(p=>p.type===t)||{}).value||'';c.textContent=g('hour')+':'+g('minute')+':'+g('second')+' '+g('timeZoneName');} }
-    catch{ if(c) c.textContent=n.toISOString().slice(11,19)+' Z'; }
-    if(u) u.textContent=n.toISOString().slice(11,16)+'Z';
-  }
-  tick();setInterval(tick,1000);
-})();
-
-document.getElementById('wxRefresh')?.addEventListener('click',()=>{
-  const q=new URLSearchParams(location.search); q.set('refresh','1');
-  location.search=q.toString();
-});
-document.getElementById('briefRefresh')?.addEventListener('click',()=>location.reload());
-
-(function(){
-  const btn=document.getElementById('voiceBtn');
-  const wave=document.getElementById('voiceWave');
-  if(!btn || !('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return;
-  btn.hidden=false;
-  let speaking=false;
-  function setTalk(on){
-    speaking=on; btn.classList.toggle('talk',on); wave.classList.toggle('on',on);
-  }
-  btn.addEventListener('click',()=>{
-    if(speaking){ speechSynthesis.cancel(); setTalk(false); return; }
-    const u=new SpeechSynthesisUtterance(BRIEF_TEXT);
-    u.rate=1; u.pitch=1;
-    u.onend=u.onerror=()=>setTalk(false);
-    setTalk(true); speechSynthesis.cancel(); speechSynthesis.speak(u);
-  });
-})();
-
-// Illustrated journey is the default and stays visible. 3D terrain is opt-in only (no auto-swap).
-(function(){
-  const hero=document.getElementById('hero');
-  const canvas=document.getElementById('synth3d');
-  const hud=document.getElementById('hud3d');
-  const load=document.getElementById('heroLoad');
-  const bJ=document.getElementById('viewJourney');
-  const b3=document.getElementById('view3d');
-  if(!hero||!canvas||!bJ||!b3) return;
-  // The 3D scene is mounted once on first opt-in and kept (paused while hidden) for later toggles.
-  let handle=null, mounted=false, token=0;
-  function press(view){ bJ.setAttribute('aria-pressed', String(view==='journey')); b3.setAttribute('aria-pressed', String(view==='3d')); }
-  function showJourney(note){
-    token++;
-    hero.dataset.view='journey';
-    canvas.classList.remove('on'); canvas.hidden=true; if(hud) hud.hidden=true;
-    if(load){ load.hidden=!note; load.textContent=note||''; if(note) setTimeout(()=>{ load.hidden=true; },1800); }
-    press('journey');
-  }
-  async function show3d(){
-    if(hero.dataset.view==='3d') return;
-    const my=++token;
-    hero.dataset.view='3d'; press('3d');
-    canvas.hidden=false;
-    if(mounted){ canvas.classList.add('on'); hero.classList.add('webgl-on'); if(hud) hud.hidden=false; return; }
-    if(load){ load.textContent='PREPARING 3D VIEW…'; load.hidden=false; }
-    try{
-      const t=document.createElement('canvas');
-      const gl=t.getContext('webgl')||t.getContext('experimental-webgl');
-      if(!gl) throw new Error('no webgl');
-      const { mountSynth3d }=await import('/js/cockpit-synth3d.js');
-      if(my!==token) return;
-      handle=handle||mountSynth3d(canvas, GATE_STATE, ORIGIN, AIRCRAFT_TYPE);
-      await handle.ready;
-      mounted=true;
-      if(my!==token) return;
-      canvas.classList.add('on'); hero.classList.add('webgl-on'); if(hud) hud.hidden=false;
-      if(load) load.hidden=true;
-    }catch(err){
-      console.warn('[cockpit] 3D view unavailable:', err);
-      handle=null;
-      if(my===token) showJourney('3D VIEW UNAVAILABLE');
-    }
-  }
-  bJ.addEventListener('click',()=>showJourney());
-  b3.addEventListener('click',()=>{ show3d(); });
-})();
-</script>
+<script type="application/json" id="cockpitBoot">${JSON.stringify({ ORIGIN: st.origin, AIRCRAFT_TYPE: settings?.aircraftType || '', GATE_STATE: { gates: gates.gates, current: gates.current }, BRIEF_TEXT: brief }).replace(/</g, '\\u003c')}</script>
+<script src="${DYNSTYLE_SRC}"></script>
+<script type="module" src="/js/cockpit/dashboard.js"></script>
 </body></html>`;
 }

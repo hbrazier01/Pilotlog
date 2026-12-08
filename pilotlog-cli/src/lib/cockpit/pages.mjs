@@ -4,15 +4,18 @@
  * Markup in Logbook, Training and ACS uses classes only (no style= attributes, no on*= handlers); the page CSS is appended
  * to the shell stylesheet and the ACS client code is an external module (/js/acs-status.js).
  */
-import { shellStart, shellEnd, demoQ } from './chrome.mjs';
+import { shellStart, shellEnd, demoQ, registerPageCss } from './chrome.mjs';
 import { entryTotals } from './entries.mjs';
 import { ACS_STATUSES } from '../checkride/acs.mjs';
 import { SYLLABUS, lessonHref } from '../training/syllabus.mjs';
 
-/** Shell start with extra page CSS appended to the shared stylesheet. */
-function shellWith(css, opts) {
-  return shellStart(opts).replace('</style>', `${css}</style>`);
+/** Shell start; the page's own stylesheet (registered below) is linked after the shared one. */
+function shellWith(cssName, opts) {
+  return shellStart({ ...opts, css: [cssName] });
 }
+registerPageCss('logbook', () => LOGBOOK_CSS);
+registerPageCss('training', () => TRAINING_CSS);
+registerPageCss('acs', () => ACS_CSS);
 
 const SP_CSS = `
 .sp{padding:20px}.sp h1{font-size:26px;margin:6px 0 8px;letter-spacing:-.01em}.sp .lead{margin-bottom:14px}
@@ -99,27 +102,10 @@ export function renderLogbookPage(esc, { demo = false, entries = [], user = null
   <span id="saveMsg" class="dim mono lb-msg"></span>
 </form>`;
 
-  const script = demo
-    ? ''
-    : `
-document.getElementById('addEntry')?.addEventListener('submit',async(ev)=>{
-  ev.preventDefault();
-  const fd=new FormData(ev.target); const body=Object.fromEntries(fd.entries());
-  ['totalTime','dual','solo','night','xc'].forEach(k=>{if(body[k]==='') delete body[k]; else body[k]=Number(body[k]);});
-  const r=await fetch('/api/cockpit/entries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const j=await r.json().catch(()=>({}));
-  const m=document.getElementById('saveMsg');
-  if(!r.ok){m.textContent=j.error||'Save failed';return;}
-  m.textContent='Saved'; location.reload();
-});
-document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{
-  if(!confirm('Delete this flight?'))return;
-  const r=await fetch('/api/cockpit/entries/'+encodeURIComponent(b.dataset.del),{method:'DELETE'});
-  if(r.ok) location.reload(); else alert('Delete failed');
-}));`;
+
 
   return (
-    shellWith(LOGBOOK_CSS, { title: 'Logbook', active: 'logbook', demo, escapeHtml: esc, user, timeZone: settings?.timeZone }) +
+    shellWith('logbook', { title: 'Logbook', active: 'logbook', demo, escapeHtml: esc, user, timeZone: settings?.timeZone }) +
     `<section class="glass sp">
   <div class="lb-head">
     <div><div class="eyebrow">Logbook</div><h1>Flight entries</h1></div>
@@ -143,7 +129,7 @@ document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',as
   ${form}
   <p class="dim note">Entries feed Dashboard readiness, timeline, and ACS progress. <a href="/cockpit${q}">Back to Dashboard</a></p>
 </section>` +
-    shellEnd(script)
+    shellEnd({ scripts: demo ? [] : ['/js/cockpit/logbook.js'] })
   );
 }
 
@@ -177,7 +163,7 @@ export function renderTrainingPage(esc, { demo = false, cr = null, briefing = nu
     </article>`).join('');
 
   return (
-    shellWith(TRAINING_CSS, { title: 'Training', active: 'training', demo, escapeHtml: esc, user, timeZone: settings?.timeZone }) +
+    shellWith('training', { title: 'Training', active: 'training', demo, escapeHtml: esc, user, timeZone: settings?.timeZone }) +
     `<section class="glass sp">
   <div class="eyebrow">Training syllabus</div>
   <h1>Lesson plan</h1>
@@ -250,7 +236,7 @@ export function renderAcsPage(esc, { demo = false, cr = null, user = null, setti
 
   const started = prof + intro;
   return (
-    shellWith(ACS_CSS, { title: 'ACS', active: 'acs', demo, escapeHtml: esc, user, timeZone: settings?.timeZone }) +
+    shellWith('acs', { title: 'ACS', active: 'acs', demo, escapeHtml: esc, user, timeZone: settings?.timeZone }) +
     `<section class="glass sp" id="acsPage" data-total="${total}">
   <div class="eyebrow">${esc(cr?.acs?.standard || 'FAA-S-ACS-6C')}${demo ? ' · SAMPLE (read-only)' : ''}</div>
   <h1>Airman Certification Standards</h1>
@@ -264,8 +250,8 @@ export function renderAcsPage(esc, { demo = false, cr = null, user = null, setti
   <div class="ax-msg" id="axMsg" role="status" aria-live="polite"></div>
   ${html || '<p class="dim">No ACS data.</p>'}
 </section>
-<script type="module" src="/js/acs-status.js"></script>` +
-    shellEnd()
+` +
+    shellEnd({ scripts: ['/js/acs-status.js'] })
   );
 }
 
@@ -281,18 +267,18 @@ export function renderResourcesPage(esc, { demo = false, user = null, settings =
   ];
   const cards = links
     .map(
-      (l) => `<a class="glass" href="${esc(l.href)}" target="_blank" rel="noopener" style="display:block;padding:16px;background:rgba(0,0,0,.22)">
-      <div style="font-weight:650;color:var(--txt)">${esc(l.title)} ↗</div>
-      <div class="dim" style="margin-top:4px;font-size:12px">${esc(l.note)}</div>
+      (l) => `<a class="u-display-block-padding-16px-background-rg-40528a glass" href="${esc(l.href)}" target="_blank" rel="noopener">
+      <div class="u-font-weight-650-color-var-txt">${esc(l.title)} ↗</div>
+      <div class="u-margin-top-4px-font-size-12px dim">${esc(l.note)}</div>
     </a>`
     )
     .join('');
   return (
     shellStart({ title: 'Resources', active: 'resources', demo, escapeHtml: esc, user, timeZone: settings?.timeZone }) +
-    `<section class="glass" style="padding:20px">
+    `<section class="u-padding-20px glass">
   <div class="eyebrow">Resources</div>
-  <h1 style="font-size:26px;margin:6px 0 14px">FAA references</h1>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">${cards}</div>
+  <h1 class="u-font-size-26px-margin-6px-0-14px">FAA references</h1>
+  <div class="u-display-grid-grid-template-columns-repea-1c8e5a">${cards}</div>
 </section>` +
     shellEnd()
   );

@@ -76,13 +76,15 @@ function renderGrade(g) {
   }
   const colm = g.score === 100 ? 'var(--gr)' : g.score >= 60 ? 'var(--am)' : '#fb7185';
   const vm = g.kind === 'call' ? (g.passed ? 'Clean initial call.' : `Call missing ${g.missing.length} item${g.missing.length > 1 ? 's' : ''}.`) : g.verdict;
-  $('gmini').innerHTML = `<div class="ring" style="--p:${g.score};--rc:${colm}"><span style="color:${colm}">${g.score}</span></div><div><div class="gm-t">${esc(vm)}</div>${g.missing.length ? `<div class="gm-m">✕ ${esc(g.missing.map((m) => m.label).join(' · '))}</div>` : ''}${g.ideal ? `<div class="gm-m" style="color:var(--cy)">Model: ${esc(g.ideal)}</div>` : ''}<a href="#grade">Full check ↓</a></div>`;
+  $('gmini').innerHTML = `<div class="ring" data-st="--p:${g.score};--rc:${colm}"><span data-st="color:${colm}">${g.score}</span></div><div><div class="gm-t">${esc(vm)}</div>${g.missing.length ? `<div class="gm-m">✕ ${esc(g.missing.map((m) => m.label).join(' · '))}</div>` : ''}${g.ideal ? `<div class="gm-m" data-st="color:var(--cy)">Model: ${esc(g.ideal)}</div>` : ''}<a href="#grade">Full check ↓</a></div>`;
   const col = g.score === 100 ? 'var(--gr)' : g.score >= 60 ? 'var(--am)' : '#fb7185';
   const verdict = g.kind === 'call' ? (g.passed ? 'Clean initial call.' : `Call missing ${g.missing.length} item${g.missing.length > 1 ? 's' : ''}.`) : g.verdict;
   $('grade').innerHTML = `<h3>${g.kind === 'call' ? 'INITIAL CALL CHECK' : 'READBACK CHECK'}</h3>
-  <div class="score"><div class="ring" style="--p:${g.score};--rc:${col}"><span style="color:${col}">${g.score}</span></div><div class="verdict">${esc(verdict)}</div></div>
+  <div class="score"><div class="ring" data-st="--p:${g.score};--rc:${col}"><span data-st="color:${col}">${g.score}</span></div><div class="verdict">${esc(verdict)}</div></div>
   <ul class="chk">${g.results.map((r) => `<li class="${r.ok ? 'ok' : 'no'}"><span class="m">${r.ok ? '✓' : '✕'}</span><div><div class="l">${esc(r.label)}</div>${r.ok ? '' : `<div class="w">${esc(r.why)}</div>`}</div></li>`).join('')}</ul>
   ${g.ideal ? `<div class="ideal"><span class="eyebrow">Model readback</span>${esc(g.ideal)}</div>` : ''}`;
+  // Strict CSP: computed colours/angles travel as data-st and are applied through the CSSOM (no style="" attributes).
+  window.plApplyDataStyles?.($('gmini')); window.plApplyDataStyles?.($('grade'));
 }
 
 function start(id) {
