@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/rules/jsapi_reqs"
+
+// Values
+pub fn kernel_version() -> String
+
+pub fn req_eval(Int32, Int32) -> FixedArray[Int32]
+
+pub fn reqs_eval(FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

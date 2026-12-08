@@ -1,0 +1,248 @@
+{
+  "schema": "pilotlog-moonbit-receipt/1",
+  "subject": "MoonBit rules kernel, slice 3: 61.109(a)-style solo / cross-country requirements",
+  "label": "Prototype computation, not an FAA determination.",
+  "recorded_at_utc": "2026-12-08T04:19:47.398Z",
+  "toolchain": {
+    "moon": [
+      "moon 0.1.20261126 (ccd306a 2026-11-26)",
+      "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "moonrun 0.1.20261126 (ccd306a 2026-11-26)"
+    ],
+    "z3": "Z3 version 4.13.4 - 64 bit",
+    "node": "v24.22.1"
+  },
+  "commands": [
+    "scripts/build-moonbit-requirements.sh",
+    "moon test --target js|wasm-gc|native --deny-warn",
+    "moon prove (math-int prelude)",
+    "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
+    "moon build --target js --release",
+    "npm test"
+  ],
+  "verdict": {
+    "math_int_prelude": {
+      "result": "success",
+      "valid": 16,
+      "invalid": 0,
+      "timeout": 0,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    },
+    "machine_int_prelude": {
+      "result": "proof_failure",
+      "valid": 317,
+      "invalid": 0,
+      "timeout": 4,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    }
+  },
+  "proven": [
+    {
+      "function": "prefix64",
+      "property": "running sums of a 64-entry column: res[0] = 0, res[i+1] = res[i] + a[i] (the inductive chunk sum), 0 <= res[i] <= 1,000,000 * i",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "prefix_dxc",
+      "property": "running sums of the cross-country flight training amount per entry, exactly min(XC, dual) when the entry has both dual and XC time, else 0 (spec predicate is_dxc, as the JS oracle defines it)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "prefix_sxc",
+      "property": "running sums of the solo cross-country amount per entry: min(XC, solo) when the entry has solo and XC time, else the entry's own solo-XC field (is_sxc)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "prefix_ndual",
+      "property": "running sums of night flight training: min(night, dual) when the entry has both (is_ndual)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "prefix_gate2",
+      "property": "running sums of a count that only counts on entries with night AND dual time: night takeoffs, night full stops (is_gate2)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "prefix_gate1",
+      "property": "running sums of a count that only counts on entries with solo time: towered full stops (is_gate1)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "prefix_instr",
+      "property": "running sums of instrument time: actual + simulated, capped at the flight's total when it is > 0 (is_instr)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_inc_le_col",
+      "property": "if every per-entry increment of a running sum is <= the matching entry of a column, the sum is <= the column's sum",
+      "math_int": "proved",
+      "machine_int": "not proven (1 goal timed out)"
+    },
+    {
+      "function": "lemma_inc_le_col2",
+      "property": "same, for an increment bounded by the sum of two columns",
+      "math_int": "proved",
+      "machine_int": "not proven (1 goal timed out)"
+    },
+    {
+      "function": "checked_chunk",
+      "property": "end to end for a chunk: returns 19 sums (the 12 raw column sums and the qualifying sums: dual XC, solo XC, night dual, instrument, night takeoffs, night full stops, towered full stops) and proves each qualifying sum <= the amounts it is drawn from (dual XC <= dual and XC, night training <= night and dual, instrument <= actual + simulated, gated counts <= raw counts, ...)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "first_night_xc",
+      "property": "bounded first-qualifying-flight search, sound, complete and first-index: returns -1 => NO entry has night + dual + XC time with distance strictly over the minimum; k >= 0 => entry k does and no earlier entry does",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "first_long_solo_xc",
+      "property": "bounded first-qualifying-flight search for the long solo cross-country: -1 => NO entry has solo + XC time, distance >= minimum, full-stop points >= minimum and a leg strictly longer than the minimum leg; k >= 0 => entry k does and no earlier entry does",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "req_met",
+      "property": "met <=> actual >= required",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "req_deficit",
+      "property": "deficit = 0 when met, else exactly required - actual",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "req_pct",
+      "property": "percent complete is the nearest whole percent of actual / required (halves up), 100 once met, 0..100 (characterized with integer inequalities: 2 * required * pct <= 200 * actual + required < 2 * required * (pct + 1))",
+      "math_int": "proved",
+      "machine_int": "not proven (2 goals timed out)"
+    },
+    {
+      "function": "lemma_req_monotone",
+      "property": "logging more never un-meets a requirement and never grows the deficit (a1 <= a2 => met stays met, deficit(a2) <= deficit(a1))",
+      "math_int": "proved",
+      "machine_int": "proved"
+    }
+  ],
+  "tested": [
+    "JS glue (moonbit/rules/jsapi_reqs): column split, range checks that guard every kernel precondition (15 x 64 values, 4 parameters, prep <= dual) and result packing (MoonBit tests on js, wasm-gc, native + Node tests)",
+    "Differential vs. the production JS evaluate61109a (the oracle, kept as evaluate61109aJs): actual, met, deficit and percent of all 15 requirements, the flights behind the night XC and long solo XC, metCount and allMet, on 6,000 seeded random logbooks (0 to 220 entries, 1 to 4 chunks; aliases, string numbers, missing and invalid dates, future dates, custom minimums, testDate before / after as-of) and on 8,000 more logbooks tuned to land exactly on, one tenth (or one count) below and one above each requirement, plus an exhaustive single-entry sweep and the exact boundaries of every distance / points / leg threshold",
+    "Which flights count and the checkride-prep window (the 2-calendar-month rule, as-of filter, missing / invalid dates) are decided in JS, compared against the oracle and its prepWindowStart on random dates, month overrides and window edges: tested, not proven",
+    "Combining chunks in JS: logbooks of 0, 1, 63, 64, 65, 127, 128, 129, 192, 193 and 600 entries; chunk count; first qualifying flight across a chunk boundary; result independent of entry order (shuffled)",
+    "Monotonicity through the adapter: adding a flight never lowers an actual, never un-meets a requirement, never grows a deficit, never lowers a percent (3,000 random cases). Percent monotonicity is only tested here: Z3 4.13.4 does not close that nonlinear step, so it is not in lemma_req_monotone",
+    "Documented differences from the oracle, pinned by tests: exact-half percents (kernel rounds half up, JS float rounding can land one lower), and met=false at exactly the minimum in JS when float sums fall a hair short (see Not covered)",
+    "Off-grid values (e.g. 1.25 h) and refused input (negative, above range)",
+    "Flag + shadow compare: PILOTLOG_ENABLE_MB_KERNEL is off unless exactly \"true\"; the evaluate61109a response is identical with it on or off (the wrapper only calls the shadow compare and returns the JS result); shadow mismatches are logged only when NODE_ENV !== production",
+    "Receipt integrity: this receipt's sha256 values match the committed files (test/moonbit-requirements.test.mjs fails on drift)"
+  ],
+  "not_covered": [
+    "Regulatory meaning: this is a prototype computation, not an FAA determination; \"met\" here means a logged amount reached a number in a table, nothing about eligibility, endorsements, aircraft category or what an examiner will accept",
+    "FINDING in the JS oracle (not fixed here, behavior unchanged): evaluate61109a decides met on a floating-point running sum of hours, so a logbook that adds up to exactly the minimum in tenths can display \"actual 3.0 of 3.0, deficit 0\" yet met=false (for example 1 + 0.2 + 1.4 + 0.4 sums to 2.9999999999999996). The kernel sums whole tenths and says met=true. The shadow compare and the tests treat exactly that case (rounded actual equal to the minimum, deficit 0, JS met=false) as a known difference",
+    "Percent: JS computes Math.round(actual / required * 100) in floating point; at an exact half (e.g. 19.9 of 20 h) the JS result can be one lower than the kernel's exact round-half-up. Accepted by the shadow compare only when the kernel is exactly 1 higher and the percent is exactly a half",
+    "Rounding: each logged hour is rounded to a tenth in JS (tested, not proven); distances to a tenth of a nautical mile. Entries with finer values can differ from the oracle (which rounds only the final sum) by up to 0.05 h per such entry; the shadow compare allows exactly that slack and compares only actuals when any entry is off-grid",
+    "Which flights count: the as-of filter, the checkride-prep window (2 calendar months before the test month), flight categories, and any entry the caller decides not to pass are JS decisions (tested, not proven)",
+    "Negative values and values above range: the kernel refuses them (status invalid, nothing computed) while the oracle would add them",
+    "Only the 61.109(a) private-pilot airplane single-engine table (PPL_ASEL_MINIMUMS) as the oracle encodes it; other certificates / ratings (61.129, 61.159, 61.65), the 61.109 aeronautical-experience exceptions, and the full-stop point semantics of a long cross-country beyond what the oracle checks (distance, points, one leg) are not covered",
+    "Other consumers of evaluate61109a (handoff summary, replay mission map, checkride countdown): unchanged; the wrapper returns the JS result",
+    "Machine-integer (Int32 overflow) proofs: lemma_inc_le_col, lemma_inc_le_col2, req_pct do not prove under the machine-int prelude (Z3 4.13.4 times out); they are math-int proven, and every value the kernel handles is far below Int32 limits (<= 64,000,000; the percent step is 200 * actual + required <= 2,001,000,000 < 2^31 given the glue's input caps)",
+    "The JS glue and adapter are not machine-proven; moonc's JS code generation and Why3/Z3 themselves are trusted",
+    "Browser execution (the module is plain ES and runs in Node in CI; no page uses it yet)"
+  ],
+  "sources": [
+    {
+      "path": "moonbit/rules/moon.mod",
+      "sha256": "95d9eef4caf842de6dfc97cc51fcfc34040686e6a4e9f797ee5aae83e656a1c4",
+      "bytes": 68
+    },
+    {
+      "path": "moonbit/rules/reqs/moon.pkg",
+      "sha256": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+      "bytes": 21
+    },
+    {
+      "path": "moonbit/rules/reqs/reqs_spec.mbtp",
+      "sha256": "3d2675e183bd191f62b62ddb10a532e2dcf5a8d32ed475ee2e2d12049ac39994",
+      "bytes": 3648
+    },
+    {
+      "path": "moonbit/rules/reqs/reqs.mbt",
+      "sha256": "33789d398c1fa48b3f8e52528a257a1d2a91842baccdf48b4e07c3ae592bb674",
+      "bytes": 16992
+    },
+    {
+      "path": "moonbit/rules/reqs/reqs_wbtest.mbt",
+      "sha256": "e9d3dc01627fae81eb69ab547be8dfe2f4bce4ff9cc9d053f46c0eea2c526e19",
+      "bytes": 1997
+    },
+    {
+      "path": "moonbit/rules/jsapi_reqs/moon.pkg",
+      "sha256": "87a69938162d034db715dcedadd31b3092bdcfd174885fd3f43824f7ad1268ea",
+      "bytes": 124
+    },
+    {
+      "path": "moonbit/rules/jsapi_reqs/api.mbt",
+      "sha256": "2710dd5ec411c4bfc6bacc405609869f17afd159810fc80a978fb75025884a77",
+      "bytes": 3692
+    },
+    {
+      "path": "moonbit/rules/jsapi_reqs/api_wbtest.mbt",
+      "sha256": "958a1a3d094e2f94103008992e02d1783c602df58736f6f6b870936adf09695d",
+      "bytes": 1960
+    },
+    {
+      "path": "public/js/rules/requirements.js",
+      "sha256": "5a1677d7bf3e868da1ae24d40ae7fe9a72e3427ce03766a9f11f18918db53f4f",
+      "bytes": 8126
+    },
+    {
+      "path": "pilotlog-cli/src/lib/rules/mbRequirements.mjs",
+      "sha256": "d9b1331c35a73aaeb5eb00b414b9f4b4fdf95cb1065a2431ef70fa1da371ce7e",
+      "bytes": 4307
+    },
+    {
+      "path": "test/moonbit-requirements.test.mjs",
+      "sha256": "c81ed8170da8db66373e1f46803f3db398a100f7c13c77446d9e9e1b46010ba0",
+      "bytes": 25476
+    },
+    {
+      "path": "scripts/build-moonbit-requirements.sh",
+      "sha256": "064dd5c86568aceaca029666d965ba6a40e67817b88a9008fd0b2c6eb9110bf0",
+      "bytes": 1776
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "public/js/rules/requirements-kernel.mbt.js",
+      "sha256": "cc2a4fe208f3b658059f1f5fafc5ae7d27edfef0c396d3102119bfad87e11c74",
+      "bytes": 13427,
+      "gzip9_bytes": 1920,
+      "shipped": true
+    }
+  ],
+  "measured_not_shipped": [
+    {
+      "target": "wasm-gc",
+      "sha256": "231e02f666dddc4956f2452edde8be16c05b863fb6f7c46db6026d534f3efdd1",
+      "bytes": 2643,
+      "gzip9_bytes": 1240,
+      "shipped": false,
+      "note": "size comparison only; would need CSP wasm-unsafe-eval"
+    }
+  ]
+}

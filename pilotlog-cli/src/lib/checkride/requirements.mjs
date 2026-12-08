@@ -20,6 +20,8 @@
  *   checkridePrep       true if the flight was dual prep for the practical test
  */
 
+import { mbKernelEnabled, shadowCompareRequirements } from '../rules/mbRequirements.mjs';
+
 const n = (v) => Number(v) || 0;
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -72,7 +74,16 @@ function flag(key, label, cite, met, note) {
  * evaluate61109a(entries, { asOf, testDate, minimums })
  * entries: logbook entries already merged with checkride flight details.
  */
-export function evaluate61109a(entries, { asOf, testDate, minimums } = {}) {
+export function evaluate61109a(entries, opts = {}) {
+  const result = evaluate61109aJs(entries, opts);
+  // MoonBit requirements kernel shadow compare (PILOTLOG_ENABLE_MB_KERNEL=true; off by default).
+  // Never changes the result; mismatches are logged outside production only.
+  if (mbKernelEnabled()) shadowCompareRequirements(entries, opts, result).catch(() => {});
+  return result;
+}
+
+/** The JS reference implementation (the oracle for the MoonBit kernel); evaluate61109a wraps it. */
+export function evaluate61109aJs(entries, { asOf, testDate, minimums } = {}) {
   const m = { ...PPL_ASEL_MINIMUMS, ...minimums };
   const asOfDate = new Date(asOf || Date.now());
   const test = testDate ? new Date(testDate) : asOfDate;

@@ -22,7 +22,8 @@ kernels, one slice at a time.
 3. **Hash-bound receipt.** Each kernel lists, per function, what `moon prove` machine-checked, what is
    only tested, and what is not covered, with sha256 of every source and the shipped artifact. The
    receipt test in CI fails on drift. Receipts: [moonbit-wb-receipt.md](moonbit-wb-receipt.md),
-   [moonbit-rules-receipt.md](moonbit-rules-receipt.md), [moonbit-totals-receipt.md](moonbit-totals-receipt.md).
+   [moonbit-rules-receipt.md](moonbit-rules-receipt.md), [moonbit-totals-receipt.md](moonbit-totals-receipt.md),
+   [moonbit-requirements-receipt.md](moonbit-requirements-receipt.md).
 4. **Integers and bounded windows.** The `moon prove` prelude has no floating point, and recursive spec
    functions can't yet carry `proof_decrease` plus contracts. So kernels use integer units (tenths of
    an hour, integer day numbers) and fixed-size windows whose sums are stated by their defining
@@ -88,7 +89,7 @@ Map `status` to the card ('current' / 'needs_attention' / 'not_current'), show `
 `label`, and keep the record summary's current JS path as the shadow until the flag flips. Add one
 differential test in the record-summary suite that runs both on the same fixtures.
 
-## Slice 2: logbook totals in tenths of an hour (this PR)
+## Slice 2: logbook totals in tenths of an hour (shipped, PR #50)
 
 Total, dual, solo, PIC, night, cross-country, actual and simulated instrument time, plus day and
 night landings, approaches, holds and intercepts: the totals the readiness bars and the student
@@ -149,18 +150,69 @@ const t = totalsSummary(studentEntries, { profile: 'api' });
 Use profile `cockpit` to match the cockpit's `entryTotals` (PIC falls back to solo). Keep the current JS
 totals as the shadow until the flag flips, with one differential test in the record-summary suite.
 
-## Slice 3: solo and cross-country requirements
+## Slice 3: solo and cross-country requirements (this PR)
 
-61.109-style aeronautical experience for the private pilot record: solo time, solo cross-country,
-the long solo cross-country (distance, full-stop points, longest leg), night and tower operations.
+A 61.109(a)-style check for the private pilot airplane record: total, dual, solo, dual and solo
+cross-country, night training, night takeoffs and full stops, instrument, checkride prep, towered
+full stops, plus two event requirements: one night cross-country over the minimum distance and one
+long solo cross-country (distance, full-stop points, longest leg). For each requirement: logged
+amount, met, deficit and percent. It is arithmetic over what the pilot logged, not an eligibility
+decision.
 
-- **Proof strategy.** Builds on the slice 2 totals (same 64-entry chunks and recurrence sums). Each requirement is a predicate over the totals plus a
-  bounded "best qualifying flight" search (like `first_violation` in the W&B kernel: proven to return a
-  flight that meets the predicate, or none). Deficits are proven non-negative and zero exactly when
-  the requirement is met; monotonicity (more qualifying flights never increase a deficit).
-- **Limits.** Distances, airports and full-stop points are what the pilot logged; route geometry is
-  not modeled. Endorsement validity and instructor sign-off stay outside the kernel. Calendar windows
-  (for example 2 calendar months before the practical test) use integer day numbers converted in JS.
+| | |
+|---|---|
+| Kernel | `moonbit/rules/reqs` (proven), `moonbit/rules/jsapi_reqs` (glue) |
+| Artifact | `public/js/rules/requirements-kernel.mbt.js` (13.1 KB raw, 1.9 KB gzipped) |
+| JS API | `public/js/rules/requirements.js`: `requirementsSummary(entries, { asOf, testDate, minimums })` |
+| Oracle | `evaluate61109a` (`pilotlog-cli/src/lib/checkride/requirements.mjs`). The original body is kept as the exported `evaluate61109aJs`; `evaluate61109a` calls it and, only with the flag on, a shadow compare, then returns the JS result unchanged |
+| Flag | same `PILOTLOG_ENABLE_MB_KERNEL`; shadow compare in `pilotlog-cli/src/lib/rules/mbRequirements.mjs` |
+| Rebuild | `./scripts/build-moonbit-requirements.sh` |
+| Receipt | [moonbit-requirements-receipt.md](moonbit-requirements-receipt.md) |
+| Tests | `test/moonbit-requirements.test.mjs` |
+
+**What is proven.** On a 64-entry chunk, in integers (tenths of an hour, tenths of a nautical mile,
+counts): every per-entry qualifying amount is exactly what the oracle defines (dual XC is
+min(XC, dual), solo XC is min(XC, solo) or the entry's own solo-XC field, night training is
+min(night, dual), instrument is actual + simulated capped at the flight's total, night takeoffs and
+full stops count only on night + dual entries, tower stops only on solo entries), and each
+qualifying sum is at most the amounts it is drawn from. The night XC and the long solo XC are
+bounded first-qualifying-flight searches: proven sound, complete and first-index (`-1` means no
+entry qualifies; `k` means entry `k` qualifies and no earlier one does). The requirement
+arithmetic is proven: met iff actual >= required, deficit is 0 exactly when met and otherwise
+required - actual, the percent is the nearest whole percent (halves up, 100 once met), and logging
+more never un-meets a requirement or grows a deficit.
+
+**Tested, not proven (JS).** Which flights count (the as-of filter, entries without a valid date),
+the checkride-prep window (2 calendar months before the test month), combining chunks, rounding
+logged values to tenths, and percent monotonicity (Z3 4.13.4 does not close that nonlinear step;
+met and deficit monotonicity are proven).
+
+**Two documented differences from the JS oracle** (found by the tuned differential tests; neither
+changes any response):
+
+1. *Float sums decide `met` in JS.* `evaluate61109a` tests `actual >= required` on a floating-point
+   running sum, so a logbook that adds up to exactly the minimum can show "3.0 of 3.0, deficit 0" with
+   `met: false` (for example 1 + 0.2 + 1.4 + 0.4 = 2.9999999999999996). The kernel adds whole tenths
+   and says `met: true`. This looks like an oracle bug; fixing it changes responses, so it is left for a
+   separate, reviewed change. The shadow compare treats exactly that case as known.
+2. *Exact-half percents.* JS rounds `actual / required * 100` in floating point, so at an exact half (19.9 of
+   20 h is 99.5%) it can land one lower than the kernel's exact round-half-up. The shadow compare
+   accepts only that case.
+
+**Not covered.** Only the PPL-ASEL table as the oracle encodes it. Route geometry, airports and
+endorsements are not modeled. Distances are what the pilot logged. Other certificates and ratings
+come later.
+
+### Wiring the student record
+
+```js
+import { requirementsSummary } from '/js/rules/requirements.js';   // server: '../../public/js/rules/requirements.js'
+const r = requirementsSummary(studentEntries, { asOf, testDate });
+// r.requirements.<key> = { required, actual, unit, met, deficit, pct }; r.metCount / r.totalCount / r.allMet
+// r.nightXCEntry / r.longSoloXCEntry: index of the first qualifying flight (or null); r.label: the prototype label
+```
+
+Keep `evaluate61109a` as the shadow until the flag flips, with one differential test in the record-summary suite.
 
 ## Slice 4: ACS progress for the decentralized-school student record
 

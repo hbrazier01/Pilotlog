@@ -1,0 +1,109 @@
+///|
+/// Prototype computation, not an FAA determination. Logic specs for the 61.109(a)-style
+/// solo / cross-country requirements kernel. Exact integers only: hours in tenths of an hour,
+/// distances in tenths of a nautical mile, counts as-is. A chunk is 64 logbook entries; the JS
+/// adapter splits any logbook into chunks, decides which flights count (date filter, checkride
+/// prep window) and combines the chunk results.
+
+///|
+predicate fld_ok(a : FixedArray[Int]) {
+  a.length() == 64 && (∀ i : Int, i >= 0 && i < 64 → 0 <= a[i] && a[i] <= 1000000)
+}
+
+///|
+/// p is the running sum of a: p[0] = 0, p[i + 1] = p[i] + a[i].
+predicate is_prefix64(a : FixedArray[Int], p : FixedArray[Int]) {
+  a.length() == 64 &&
+  p.length() == 65 &&
+  p[0] == 0 &&
+  (∀ i : Int, i >= 0 && i < 64 → p[i + 1] == p[i] + a[i])
+}
+
+///|
+/// Per-entry qualifying amounts, exactly as the JS oracle (evaluate61109a) defines them.
+/// Cross-country flight training: min(XC, dual) when the entry has both dual and XC time.
+predicate is_dxc(r : Int, d : Int, x : Int) {
+  (d > 0 && x > 0 && x <= d && r == x) ||
+  (d > 0 && x > 0 && x > d && r == d) ||
+  (!(d > 0 && x > 0) && r == 0)
+}
+
+///|
+/// Solo cross-country: min(XC, solo) when the entry has both; otherwise the entry's own
+/// "solo XC" field c (the oracle's soloXC fallback).
+predicate is_sxc(r : Int, s : Int, x : Int, c : Int) {
+  (s > 0 && x > 0 && x <= s && r == x) ||
+  (s > 0 && x > 0 && x > s && r == s) ||
+  (!(s > 0 && x > 0) && r == c)
+}
+
+///|
+/// Night flight training: min(night, dual) when the entry has both night and dual time.
+predicate is_ndual(r : Int, n : Int, d : Int) {
+  (n > 0 && d > 0 && n <= d && r == n) ||
+  (n > 0 && d > 0 && n > d && r == d) ||
+  (!(n > 0 && d > 0) && r == 0)
+}
+
+///|
+/// A count that only counts on entries with night AND dual time (night takeoffs / full stops).
+predicate is_gate2(r : Int, c : Int, g1 : Int, g2 : Int) {
+  (g1 > 0 && g2 > 0 && r == c) || (!(g1 > 0 && g2 > 0) && r == 0)
+}
+
+///|
+/// A count that only counts on entries with solo time (towered full stops).
+predicate is_gate1(r : Int, c : Int, g : Int) {
+  (g > 0 && r == c) || (!(g > 0) && r == 0)
+}
+
+///|
+/// Instrument time: actual + simulated, capped at the flight's total time when that is > 0.
+predicate is_instr(r : Int, ai : Int, si : Int, t : Int) {
+  (t > 0 && ai + si <= t && r == ai + si) ||
+  (t > 0 && ai + si > t && r == t) ||
+  (t == 0 && r == ai + si)
+}
+
+///|
+/// Entry i is a night cross-country flight over the minimum distance (strictly more).
+predicate is_nxc(n : Int, d : Int, x : Int, dist : Int, mind : Int) {
+  n > 0 && d > 0 && x > 0 && dist > mind
+}
+
+///|
+/// Entry i is a long solo cross-country: solo + XC, distance at least the minimum, at least
+/// the required full-stop points, and a leg strictly longer than the minimum leg.
+predicate is_lsx(
+  s : Int,
+  x : Int,
+  dist : Int,
+  pts : Int,
+  leg : Int,
+  mind : Int,
+  minp : Int,
+  minl : Int,
+) {
+  s > 0 && x > 0 && dist >= mind && pts >= minp && leg > minl
+}
+
+///|
+/// Percent of a requirement, rounded to the nearest whole percent (halves up), capped at 100.
+/// 2 * required * pct <= 200 * actual + required < 2 * required * (pct + 1) below the minimum.
+predicate is_pct(res : Int, required : Int, actual : Int) {
+  required > 0 &&
+  (
+    (actual >= required && res == 100) ||
+    (
+      actual < required &&
+      2 * required * res <= 200 * actual + required &&
+      200 * actual + required < 2 * required * (res + 1)
+    )
+  )
+}
+
+///|
+predicate is_deficit(res : Int, required : Int, actual : Int) {
+  (actual >= required && res == 0) ||
+  (actual < required && res == required - actual)
+}
