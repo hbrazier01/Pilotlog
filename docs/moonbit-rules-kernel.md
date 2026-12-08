@@ -22,7 +22,7 @@ kernels, one slice at a time.
 3. **Hash-bound receipt.** Each kernel lists, per function, what `moon prove` machine-checked, what is
    only tested, and what is not covered, with sha256 of every source and the shipped artifact. The
    receipt test in CI fails on drift. Receipts: [moonbit-wb-receipt.md](moonbit-wb-receipt.md),
-   [moonbit-rules-receipt.md](moonbit-rules-receipt.md).
+   [moonbit-rules-receipt.md](moonbit-rules-receipt.md), [moonbit-totals-receipt.md](moonbit-totals-receipt.md).
 4. **Integers and bounded windows.** The `moon prove` prelude has no floating point, and recursive spec
    functions can't yet carry `proof_decrease` plus contracts. So kernels use integer units (tenths of
    an hour, integer day numbers) and fixed-size windows whose sums are stated by their defining
@@ -35,7 +35,7 @@ kernels, one slice at a time.
 
 Toolchain (pinned in [moonbit-wb.md](moonbit-wb.md)): moon 0.1.20261126, moonc v1.0.0-rc1, Z3 4.13.4.
 
-## Slice 1: 90-day day/night passenger currency (this PR)
+## Slice 1: 90-day day/night passenger currency (shipped, PR #49)
 
 14 CFR 61.57(a) / (b)-style logic: at least three takeoffs and landings in the preceding 90 days for
 day, and three to a full stop at night for night.
@@ -88,25 +88,73 @@ Map `status` to the card ('current' / 'needs_attention' / 'not_current'), show `
 `label`, and keep the record summary's current JS path as the shadow until the flag flips. Add one
 differential test in the record-summary suite that runs both on the same fixtures.
 
-## Slice 2: totals
+## Slice 2: logbook totals in tenths of an hour (this PR)
 
-Total, dual, solo, PIC, night, cross-country, instrument and landing totals for the record summary
-and readiness bars.
+Total, dual, solo, PIC, night, cross-country, actual and simulated instrument time, plus day and
+night landings, approaches, holds and intercepts: the totals the readiness bars and the student
+record summary show. It is arithmetic over what the pilot logged; a total never says that a
+requirement is met.
 
-- **Proof strategy.** Integer tenths of an hour. Per-entry fields are bounded; the kernel sums a
-  fixed-size chunk (for example 64 entries) with the recurrence-style running sum, proven equal to
-  the chunk sum and non-negative, with category invariants per entry (solo + dual <= total, night <=
-  total, XC <= total) proven to carry over to the totals. The JS adapter folds an unbounded logbook as
-  a sequence of chunks; that fold is tested.
-- **Limits.** Arbitrary-length logbooks are only tested (the chunk fold is not proven). Rounding from
-  decimal hours to tenths is adapter-side and tested. Totals across aircraft categories are not split.
+| | |
+|---|---|
+| Kernel | `moonbit/rules/totals` (proven), `moonbit/rules/jsapi_totals` (glue) |
+| Artifact | `public/js/rules/totals-kernel.mbt.js` (7.7 KB raw, 1.3 KB gzipped) |
+| JS API | `public/js/rules/totals.js`: `totalsSummary(entries, { profile })` |
+| Oracles | `computeTotals` (`pilotlog-cli/src/readApi.mjs`, profile `api`) and `entryTotals` (`pilotlog-cli/src/lib/cockpit/entries.mjs`, profile `cockpit`) |
+| Flag | same `PILOTLOG_ENABLE_MB_KERNEL`; shadow compare in `pilotlog-cli/src/lib/rules/mbTotals.mjs`, called after the JS totals are computed |
+| Rebuild | `./scripts/build-moonbit-totals.sh` |
+| Receipt | [moonbit-totals-receipt.md](moonbit-totals-receipt.md) |
+| Tests | `test/moonbit-totals.test.mjs` |
+
+**Chunks.** A chunk is 64 entries; every column is a fixed-size array of integers (hours in tenths,
+counts as-is, each 0..1,000,000). The JS adapter splits any logbook into chunks (the last one padded with
+all-zero entries), runs the kernel on each and adds the results. The chunk fold and the rounding of
+logged hours to tenths are tested, not proven.
+
+**Proof strategy.** Same recurrence-style sum as slice 1 (`p[0] = 0, p[i+1] = p[i] + a[i]`) over 64
+entries, so "the chunk total is the sum of the entries" is a postcondition. Entry rules are a
+predicate `entry_ok` (0 <= total <= 24 h, no negative field, dual + solo <= total, PIC <= total,
+night <= total, XC <= total, actual + simulated instrument <= total). `first_invalid` is proven to
+return -1 only when every entry satisfies it and otherwise the first entry that does not. Small
+lemmas prove that per-entry inequalities sum up (`sum(a) <= sum(c)`, `sum(a) + sum(b) <= sum(c)`),
+and `checked_chunk` proves end to end that for a chunk of rule-abiding entries the eight totals
+obey the same rules and stay under 64 x 24 h. Totals are monotone in every entry.
+
+**What the existing JS enforces.** Less than expected: `computeTotals` and `entryTotals` add whatever
+is logged. The only guards are in the cockpit entry form (`sanitizeEntry`: total time 0-24 h, every
+number 0-100,000, rounded to a tenth). The kernel takes those as its bounds and adds the category rules
+above as a report (`rulesOk`, `firstInvalid`), but never changes a sum because of them, so the
+differential test against the oracles stays exact. Whether to enforce the category rules at entry
+time is a product decision for later.
+
+**Limits.** Tested, not proven: rounding to tenths (off-grid hours such as 1.25 can differ from the
+oracles, which round only the final sum, by up to 0.05 h per such entry; the shadow compare allows
+exactly that), the chunk fold, order independence, logbooks of any length. Refused: negative values
+and values above 100,000 h (the kernel returns `invalid`; the oracles would add them). Not covered:
+which entries count (training-device time, dates, superseded entries), per-aircraft or per-period
+totals, and the other totals code (handoff `summarizeHours`, `evaluate61109a`, the progression engine).
+Under the machine-integer prelude four of the eight functions time out (the proofs through the
+quantified entry predicate), so overflow is covered by the input caps and tests there; see the receipt.
+
+### Wiring the student record
+
+```js
+import { totalsSummary } from '/js/rules/totals.js';   // server: '../../public/js/rules/totals.js'
+const t = totalsSummary(studentEntries, { profile: 'api' });
+// t.hours: { total, dual, solo, pic, night, xc, actualInstrument, simulatedInstrument }
+// t.counts: { dayLandings, nightLandings, approaches, holds, intercepts }
+// t.rulesOk / t.firstInvalid: entry-rule report; t.label: 'Prototype computation, not an FAA determination.'
+```
+
+Use profile `cockpit` to match the cockpit's `entryTotals` (PIC falls back to solo). Keep the current JS
+totals as the shadow until the flag flips, with one differential test in the record-summary suite.
 
 ## Slice 3: solo and cross-country requirements
 
 61.109-style aeronautical experience for the private pilot record: solo time, solo cross-country,
 the long solo cross-country (distance, full-stop points, longest leg), night and tower operations.
 
-- **Proof strategy.** Builds on slice 2 totals. Each requirement is a predicate over the totals plus a
+- **Proof strategy.** Builds on the slice 2 totals (same 64-entry chunks and recurrence sums). Each requirement is a predicate over the totals plus a
   bounded "best qualifying flight" search (like `first_violation` in the W&B kernel: proven to return a
   flight that meets the predicate, or none). Deficits are proven non-negative and zero exactly when
   the requirement is met; monotonicity (more qualifying flights never increase a deficit).
