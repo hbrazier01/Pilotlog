@@ -1,6 +1,24 @@
 # Find a CFI: profiles and matching (preview)
 
-**Status: prototype.** It's behind `PILOTLOG_ENABLE_CFI_PREVIEW`, which is off by default; every route returns 404 until it's set to `true` or `1`. Nothing links to it from the cockpit nav.
+**Status: prototype.** The full preview is behind `PILOTLOG_ENABLE_CFI_PREVIEW`, which is off by default (on only when set to exactly `true` or `1`). With the flag off, the three preview pages are still viewable with `?demo=1`, using the same pattern as `/cockpit/wb` (PR #46). See [Demo access](#demo-access-with-the-flag-off). Nothing links to it from the cockpit nav.
+
+## Demo access (with the flag off)
+
+| Request | Flag off | Flag on |
+| --- | --- | --- |
+| `/cfi?demo=1`, `/cfi/demo-c?demo=1`, `/cfi/me?demo=1` | **200**, fictional SAMPLE data only | 200 |
+| `/cfi/chrome.css?demo=1` (stylesheet for those pages) | **200** | 200 |
+| The same `/cfi*` URLs without `?demo=1` (or with `demo=0`, `demo=true`, ...) | 404 | 200 |
+| `/api/cfi/*`, even with `?demo=1` | 404 | 200 |
+
+- **Sample data only.** In demo-only mode the routes build a synthetic context from the shared SAMPLE logbook (`sampleContext()`). They never call `loadContext`, so no logbook, settings or session is read. A signed-in accounts-v2 student who opens a demo URL sees SAMPLE, not their own record. The SAMPLE banner says "(demo only). Everything on this page is fictional sample data."
+- **Not indexed.** Demo pages send `X-Robots-Tag: noindex, nofollow` and include `<meta name="robots" content="noindex,nofollow">`, the same as `/cockpit/wb`. The 404 responses carry the same `X-Robots-Tag`.
+- **Stylesheet.** When the flag is off the pages link `/cfi/chrome.css?demo=1`. With the flag on, the link is unchanged (`/cfi/chrome.css`).
+- **Links.** Internal `/cfi` links keep `?demo=1`. The cockpit nav has no CFI link.
+- **Requests** stay in the browser tab's `sessionStorage`, as before.
+- The non-demo behavior (the real logbook share card and the JSON APIs) stays behind the flag, which stays off in production.
+
+Live demo URLs: `https://pilotlog.digitalaviationpool.com/cfi?demo=1`, `https://pilotlog.digitalaviationpool.com/cfi/demo-c?demo=1`, `https://pilotlog.digitalaviationpool.com/cfi/me?demo=1`.
 
 PilotLog is heading toward an unbundled network. A student finds an independent CFI and an aircraft separately, owners rent directly, and Midnight provides verifiable trust. PilotLog is the software in between and doesn't run a school or club. This preview covers the student → CFI side.
 
@@ -20,7 +38,7 @@ PilotLog is heading toward an unbundled network. A student finds an independent 
 
 ## Instructor view: student pipeline (`/cfi/me`)
 
-Holland frames PilotLog as a decentralized flight school: CFIs join schools to get a student funnel. So the instructor's landing view, **`/cfi/me`**, leads with a **student pipeline**, and profile editing is the second tab. It has its own route rather than a tab on `/cfi/:id`, so the student-facing profile and request flow stay unchanged. `/cfi/me` is registered before `/cfi/:id`. The instructor-side inbox on `/cfi/:id` links to it ("Open student pipeline"). Like every `/cfi` route, it returns 404 unless `PILOTLOG_ENABLE_CFI_PREVIEW` is set.
+Holland frames PilotLog as a decentralized flight school: CFIs join schools to get a student funnel. So the instructor's landing view, **`/cfi/me`**, leads with a **student pipeline**, and profile editing is the second tab. It has its own route rather than a tab on `/cfi/:id`, so the student-facing profile and request flow stay unchanged. `/cfi/me` is registered before `/cfi/:id`. The instructor-side inbox on `/cfi/:id` links to it ("Open student pipeline"). Like the other preview pages, it is served without the flag only as `/cfi/me?demo=1` (SAMPLE only).
 
 **Pipeline** (`public/js/cfi/pipeline.js`, pure and shared by the page and the tests):
 
@@ -73,6 +91,7 @@ Two things rule a match out:
 - **Requests** live in the browser tab's `sessionStorage`, under an opaque per-student scope. Nothing is sent to an instructor or a server. There's no messaging, no payments and no new account types.
 - **Midnight proof:** a labeled **PROTOTYPE stub**. The request carries a SHA-256 commitment over the shared fields, computed in the browser. It isn't a zero-knowledge proof, isn't on chain, and isn't verified by anyone.
 - **No FAA-compliance claims.** Endorsements and signatures aren't part of this preview. The record card is the student's own logbook data as entered.
+- **Room to extend (not built).** The shared student record and the request card built from it are plain JSON objects. Later additions can go in as optional fields without changing what existing cards show: policy-clause booking gating, co-owner seats, and a progress view for the student's chosen CFI. None of these is built in this preview.
 
 ## Security
 
@@ -90,12 +109,14 @@ connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; fram
 ## Run it locally
 
 ```
-PILOTLOG_ENABLE_CFI_PREVIEW=true PORT=8788 node pilotlog-cli/src/readApi.mjs
-open http://localhost:8788/cfi?demo=1
-# instructor view: http://localhost:8788/cfi/me?demo=1
+PORT=8788 node pilotlog-cli/src/readApi.mjs      # flag off: demo access only
+open 'http://localhost:8788/cfi?demo=1'
+open 'http://localhost:8788/cfi/demo-c?demo=1'
+open 'http://localhost:8788/cfi/me?demo=1'
+# full preview: PILOTLOG_ENABLE_CFI_PREVIEW=true PORT=8788 node pilotlog-cli/src/readApi.mjs
 ```
 
-Tests: `node --test test/cfi-match-preview.test.mjs test/cfi-pipeline.test.mjs`. The accounts-v2 isolation test runs when `PILOTLOG_TEST_DATABASE_URL` is set.
+Tests: `node --test test/cfi-match-preview.test.mjs test/cfi-pipeline.test.mjs test/cfi-demo-gating.test.mjs`. `test/cfi-demo-gating.test.mjs` covers: the three demo pages return 200 with the flag off (unset, `false`, `0`), with the noindex header and meta and the `?demo=1` stylesheet; every `/cfi*` route without `?demo=1` is 404 with the flag off, and the APIs stay closed even with `?demo=1`; a file-logbook entry doesn't appear in demo mode; no CFI link in the nav; and with accounts v2, a signed-in student on a demo URL sees only SAMPLE. The accounts-v2 isolation test runs when `PILOTLOG_TEST_DATABASE_URL` is set.
 
 ## Owner-side aircraft listing: what's needed next
 

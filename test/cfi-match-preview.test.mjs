@@ -243,14 +243,15 @@ async function serveLegacy(env, entries = E) {
   return { base: 'http://127.0.0.1:' + srv.address().port, close: () => new Promise((r) => srv.close(r)) };
 }
 
-test('flag: PILOTLOG_ENABLE_CFI_PREVIEW defaults off; every /cfi route 404s when off', async () => {
+test('flag: PILOTLOG_ENABLE_CFI_PREVIEW defaults off; every non-demo /cfi route 404s when off', async () => {
   assert.equal(cfiPreviewEnabled({}), false);
   assert.equal(cfiPreviewEnabled({ PILOTLOG_ENABLE_CFI_PREVIEW: 'yes' }), false);
   assert.equal(cfiPreviewEnabled({ PILOTLOG_ENABLE_CFI_PREVIEW: 'TRUE' }), true);
   assert.equal(cfiPreviewEnabled({ PILOTLOG_ENABLE_CFI_PREVIEW: '1' }), true);
   const s = await serveLegacy({});
   try {
-    for (const p of ['/cfi', '/cfi?demo=1', '/cfi/demo-a?demo=1', '/cfi/chrome.css', '/api/cfi/instructors', '/api/cfi/match?airport=KAPA', '/api/cfi/record?demo=1&fields=total']) {
+    // Demo-only pages (?demo=1) are covered in cfi-demo-gating.test.mjs; everything else is 404 while the flag is off.
+    for (const p of ['/cfi', '/cfi/demo-a', '/cfi/me', '/cfi/chrome.css', '/api/cfi/instructors', '/api/cfi/match?airport=KAPA', '/api/cfi/record?fields=total']) {
       const r = await fetch(s.base + p); assert.equal(r.status, 404, p); await r.arrayBuffer();
     }
   } finally { await s.close(); }

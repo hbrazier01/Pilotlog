@@ -143,9 +143,7 @@ async function serve(env) {
   return { base: 'http://127.0.0.1:' + srv.address().port, close: () => new Promise((r) => srv.close(r)) };
 }
 
-test('GET /cfi/me: 404 when flag off; flag on = instructor landing with Pipeline tab first, strict CSP, ?as= picks instructor', async () => {
-  let s = await serve({});
-  try { const r = await fetch(s.base + '/cfi/me?demo=1'); assert.equal(r.status, 404); } finally { await s.close(); }
+test('GET /cfi/me: flag on = instructor landing with Pipeline tab first, strict CSP, ?as= picks instructor', async () => {
   s = await serve(ON);
   try {
     let r = await fetch(s.base + '/cfi/me?demo=1');

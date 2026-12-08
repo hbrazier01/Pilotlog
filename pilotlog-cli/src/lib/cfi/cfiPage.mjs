@@ -27,6 +27,8 @@ export const CFI_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'same-origin',
+  // Same as /cockpit/wb (PR #46): preview pages are never indexed.
+  'X-Robots-Tag': 'noindex, nofollow',
 });
 
 export const SAMPLE_WINDOWS = Object.freeze(['wed-eve', 'sat-am', 'sun-am']);
@@ -173,14 +175,17 @@ export const cfiStylesheet = () => chromeCss() + cfiCss();
 const badge = (esc, t, cls = '') => '<span class="cf-b' + (cls ? ' ' + cls : '') + '">' + esc(t) + '</span>';
 const money = (v) => '$' + Number(v || 0).toFixed(0) + '/hr';
 
-function head(esc, title) {
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<meta name="theme-color" content="#03060f">\n<meta name="robots" content="noindex">\n<title>' + esc(title) + ' — PilotLog</title>\n' + FAVICON_LINKS + '\n<link rel="stylesheet" href="/cfi/chrome.css">\n</head><body>\n<div class="page">\n';
+function head(esc, title, ctx = {}) {
+  // Flag off: only ?demo=1 is served, so the stylesheet link must carry ?demo=1 too.
+  const css = '/cfi/chrome.css' + (ctx.demoOnly ? '?demo=1' : '');
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<meta name="theme-color" content="#03060f">\n<meta name="robots" content="noindex,nofollow">\n<title>' + esc(title) + ' — PilotLog</title>\n' + FAVICON_LINKS + '\n<link rel="stylesheet" href="' + css + '">\n</head><body>\n<div class="page">\n';
 }
 
 function prototypeFlags(esc, ctx) {
   const signedIn = !!ctx.user?.account?.signedIn;
   const sample = ctx.demo
-    ? '<div class="cf-flag am" role="note"><i>!</i><span><b>SAMPLE</b> student record. ' + (ctx.user?.account ? '<a href="/signin">Sign in</a> to build the card from your own logbook.' : 'Open without ?demo=1 to use your own logbook.') + '</span></div>'
+    ? '<div class="cf-flag am" role="note"><i>!</i><span><b>SAMPLE</b> student record' + (ctx.demoOnly ? ' (demo only). Everything on this page is fictional sample data.'
+      : '. ' + (ctx.user?.account ? '<a href="/signin">Sign in</a> to build the card from your own logbook.' : 'Open without ?demo=1 to use your own logbook.')) + '</span></div>'
     : '<div class="cf-flag gr" role="note"><i>✓</i><span>Your record card is built from ' + (signedIn ? 'your own' : 'this') + ' PilotLog logbook. Only the fields you tick are put on the card.</span></div>';
   return '<div class="cf-flag mg" role="note"><i>!</i><span><b>PROTOTYPE PREVIEW.</b> ' + esc(DIRECTORY_NOTE) + ' Requests stay in this browser tab: nothing is sent to anyone, there are no payments, and any Midnight proof shown is a labeled stub. Not an FAA verification of any instructor, rating or record.</span></div>' + sample;
 }
@@ -237,7 +242,7 @@ export function renderCfiListPage(esc, { ctx = {}, instructors = [], summary, qu
   const ranked = matchCfis(instructors, q);
   const card = pickShared(summary, DEFAULT_SHARE);
   const opt = (list, cur, any) => '<option value="">' + esc(any) + '</option>' + list.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('');
-  return head(esc, 'Find a CFI (preview)') + nav(esc, ctx)
+  return head(esc, 'Find a CFI (preview)', ctx) + nav(esc, ctx)
     + '\n<header class="glass cf-head"><div class="eyebrow">Network · Preview</div><h1 class="cf-title">FIND A CFI</h1>'
     + '<p class="cf-lead">Find an independent flight instructor by airport, aircraft, schedule and goal, then share only the parts of your PilotLog record you choose. You arrange the aircraft separately with its owner. PilotLog is the software in between, not a flight school or club.</p>'
     + prototypeFlags(esc, ctx) + '</header>\n'
@@ -264,7 +269,7 @@ export function renderCfiProfilePage(esc, { ctx = {}, cfi, summary, query } = {}
   const q = query || defaultQuery(ctx);
   const dq = demoQ(ctx.demo, ctx.user);
   const m = scoreCfi(cfi, q);
-  return head(esc, cfi.name + ' (preview)') + nav(esc, ctx)
+  return head(esc, cfi.name + ' (preview)', ctx) + nav(esc, ctx)
     + '\n<header class="glass cf-head"><div class="eyebrow">Instructor profile · Preview</div>'
     + '<div class="cf-top"><div class="cf-who"><span class="cf-av" aria-hidden="true">' + esc(cfi.initials) + '</span><div><h1 class="cf-title">' + esc(cfi.name.toUpperCase()) + '</h1>'
     + '<div class="cf-sub">Independent instructor · based at ' + esc(cfi.homeAirport) + (cfi.airports.length ? ' · also teaches at ' + esc(cfi.airports.join(', ')) : '') + '</div></div></div>'
@@ -296,7 +301,7 @@ export function renderCfiProfilePage(esc, { ctx = {}, cfi, summary, query } = {}
 }
 
 export function renderCfiNotFound(esc, ctx = {}) {
-  return head(esc, 'Instructor not found') + nav(esc, ctx)
+  return head(esc, 'Instructor not found', ctx) + nav(esc, ctx)
     + '<header class="glass cf-head"><div class="eyebrow">Find a CFI · Preview</div><h1 class="cf-title">NOT FOUND</h1><p class="cf-lead">No preview instructor has that id.</p>'
     + '<a class="cf-back" href="/cfi' + esc(demoQ(ctx.demo, ctx.user)) + '">← All instructors</a></header></div>\n<script type="module" src="/js/play/clock.js"><\/script>\n</body></html>';
 }
@@ -344,13 +349,13 @@ function editForm(esc, cfi) {
 export function renderCfiMePage(esc, { ctx = {}, cfi, instructors = [] } = {}) {
   const dq = demoQ(ctx.demo, ctx.user);
   const asOpt = instructors.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === cfi.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('');
-  return head(esc, 'Instructor view · Student pipeline (preview)') + nav(esc, ctx)
+  return head(esc, 'Instructor view · Student pipeline (preview)', ctx) + nav(esc, ctx)
     + '\n<header class="glass cf-head"><div class="eyebrow">Instructor view · Preview</div>'
     + '<div class="cf-top"><div class="cf-who"><span class="cf-av" aria-hidden="true">' + esc(cfi.initials) + '</span><div><h1 class="cf-title">STUDENT PIPELINE</h1>'
     + '<div class="cf-sub">Viewing as <b id="cfAsName">' + esc(cfi.name) + '</b> · independent instructor · based at <span id="cfAsHome">' + esc(cfi.homeAirport) + '</span></div></div></div>'
     + '<div class="cf-as"><label class="cf-lbl" for="cfAs">Preview as</label><select id="cfAs">' + asOpt + '</select></div></div>'
     + '<div class="cf-flag mg" role="note"><i>!</i><span><b>PROTOTYPE PREVIEW.</b> CFIs join a PilotLog school network to reach students. This is the instructor\'s landing view: incoming student requests first, profile second. '
-    + 'Students and instructors here are fictional. Accept / Decline only change this tab; nothing is sent to anyone, and there are no payments. Not an FAA verification of any instructor, rating or record.</span></div>'
+    + 'Students and instructors here are fictional. Accept / Decline only change this tab; nothing is sent to anyone, and there are no payments. Not an FAA verification of any instructor, rating or record.' + (ctx.demoOnly ? ' <b>Demo only:</b> everything on this page is fictional sample data.' : '') + '</span></div>'
     + cfiTabs(esc, 'pipeline', dq) + '</header>\n'
     + '<main id="cfi" data-page="me" data-cfi="' + esc(cfi.id) + '" data-demo="' + (ctx.demo ? '1' : '0') + '">\n'
     + '<div id="cf-panel-pipeline" role="tabpanel" aria-labelledby="cf-tab-pipeline" data-panel="pipeline">'
