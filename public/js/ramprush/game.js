@@ -73,6 +73,8 @@ function act(kind, id = selectedId, arg = null) {
   else if (kind === 'release') r = M.release(state, ac.id);
   else r = { ok: false, code: 'UNKNOWN', msg: 'Unknown action' };
   feedback(r, ac); updatePanel(true); updateHud();
+  // A player action can end the shift (third strike, GPU drive-off); tick() skips finished shifts, so show the debrief here.
+  if (state.done) showDebrief();
   return r;
 }
 
