@@ -1,0 +1,99 @@
+/**
+ * Regression tests for the readiness tenths fix (same pattern as the evaluate61109a fix, PR #53):
+ * computeTrainingProgressDomain and computeRequiredHoursDomain sum integer tenths (each logged value
+ * rounded per entry with Math.round(x * 10)), and every met / not-met decision and displayed number
+ * comes from those integers. Before, float sums made a logbook that adds up to exactly the minimum
+ * (1 + 0.2 + 1.4 + 0.4 = 2.9999999999999996) look short.
+ * Prototype computation, not an FAA determination.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { computeTrainingProgressDomain, computeRequiredHoursDomain, computeReadiness } from '../pilotlog-cli/src/lib/readiness.mjs';
+
+const ASOF = '2026-10-13T12:00:00Z';
+const CURRENT = { status: 'current', problem: null, nextAction: null, flightPlan: null, effort: null, priority: null };
+const entriesOf = (field, parts) => parts.map((h, i) => ({ date: '2026-09-0' + (i + 1), [field]: h }));
+
+test('training progress: 0.1 + 0.2 + 31.9 + 7.8 = 39.99999999999999 in floating point is exactly 40 h and current', () => {
+  const parts = [0.1, 0.2, 31.9, 7.8];
+  assert.equal(parts.reduce((a, b) => a + b, 0), 39.99999999999999);
+  assert.deepEqual(computeTrainingProgressDomain(entriesOf('totalTime', parts), ASOF), CURRENT);
+});
+
+test('training progress: one tenth below 40 h needs attention and says 39.9 of 40, 0.1 h to go', () => {
+  const r = computeTrainingProgressDomain(entriesOf('totalTime', [0.1, 0.2, 31.9, 7.7]), ASOF);
+  assert.equal(r.status, 'needs_attention');
+  assert.equal(r.problem, '39.9 of 40 required hours logged (100% complete).');
+  assert.equal(r.nextAction, 'Log 0.1 more hours to meet the FAA minimum.');
+  assert.equal(r.effort, '0.1 hours remaining');
+});
+
+test('training progress: the 1 + 0.2 + 1.4 + 0.4 style sum; percent agrees with the displayed hours', () => {
+  assert.equal(1 + 0.2 + 1.4 + 0.4, 2.9999999999999996);
+  const r = computeTrainingProgressDomain(entriesOf('totalTime', [1, 0.2, 1.4, 0.4]), ASOF);
+  assert.equal(r.status, 'needs_attention');
+  assert.equal(r.problem, '3.0 of 40 required hours logged (8% complete).'); // 3 / 40 = 7.5 % -> 8
+  // 19.9 of 40 = 49.75 % -> 50
+  assert.equal(computeTrainingProgressDomain(entriesOf('totalTime', [19.9]), ASOF).problem, '19.9 of 40 required hours logged (50% complete).');
+});
+
+const CATS = [
+  { field: 'dualReceived', min: 20, label: 'dual instruction', exact: [0.1, 0.1, 16.4, 3.4], short: [0.1, 0.1, 16.4, 3.3] },
+  { field: 'solo', min: 10, label: 'solo', exact: [0.1, 0.1, 8.1, 1.7], short: [0.1, 0.1, 8.1, 1.6] },
+  { field: 'crossCountry', min: 3, label: 'cross-country', exact: [1, 0.2, 1.4, 0.4], short: [1, 0.2, 1.4, 0.3] },
+];
+// a logbook that meets the other two categories, so only the category under test decides
+const filler = (skip) => CATS.filter((c) => c.field !== skip).map((c) => ({ date: '2026-09-10', [c.field]: c.min }));
+
+for (const c of CATS) {
+  test('required hours: ' + c.field + ' at exactly ' + c.min + ' h (' + c.exact.join(' + ') + ' = ' + c.exact.reduce((a, b) => a + b, 0) + ' in floating point) is current', () => {
+    assert.ok(c.exact.reduce((a, b) => a + b, 0) < c.min, 'floating-point sum is short');
+    assert.deepEqual(computeRequiredHoursDomain([...entriesOf(c.field, c.exact), ...filler(c.field)], ASOF), CURRENT);
+  });
+  test('required hours: ' + c.field + ' one tenth below ' + c.min + ' h needs attention and says 0.1h ' + c.label, () => {
+    const r = computeRequiredHoursDomain([...entriesOf(c.field, c.short), ...filler(c.field)], ASOF);
+    assert.equal(r.status, 'needs_attention');
+    assert.equal(r.problem, 'Still need: 0.1h ' + c.label + '.');
+    assert.equal(r.effort, '0.1h ' + c.label);
+  });
+}
+
+test('consistency: status and every displayed number follow the per-entry tenths (4,000 random logbooks, off-grid values included)', () => {
+  let seed = 99; const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const v = () => { const k = rnd(); return k < 0.5 ? Math.round(rnd() * 150) / 10 : k < 0.8 ? Math.round(rnd() * 1500) / 100 : rnd() * 15; };
+  const ticks = (log, f) => log.reduce((s, e) => s + Math.round((Number(e[f]) || 0) * 10), 0);
+  const text = (t) => (t / 10).toFixed(1);
+  for (let i = 0; i < 4000; i++) {
+    const log = Array.from({ length: Math.floor(rnd() * 20) }, () => ({ date: '2026-09-01', totalTime: v(), dualReceived: v(), solo: v(), crossCountry: v() }));
+    const tp = computeTrainingProgressDomain(log, ASOF);
+    const tt = ticks(log, 'totalTime');
+    if (tt >= 400) assert.deepEqual(tp, CURRENT, '#' + i);
+    else {
+      assert.equal(tp.status, 'needs_attention');
+      assert.ok(tp.problem.startsWith(text(tt) + ' of 40 required hours logged ('), '#' + i + ' ' + tp.problem);
+      assert.equal(tp.nextAction, 'Log ' + text(400 - tt) + ' more hours to meet the FAA minimum.');
+      const pct = Number(/\((\d+)% complete\)/.exec(tp.problem)[1]);
+      assert.ok(Math.abs(pct - 100 * tt / 400) <= 0.5 + 1e-9, '#' + i + ' pct ' + pct);
+    }
+    const rh = computeRequiredHoursDomain(log, ASOF);
+    const want = [];
+    for (const [f, min, label] of [['dualReceived', 200, 'dual instruction'], ['solo', 100, 'solo'], ['crossCountry', 30, 'cross-country']]) {
+      const a = ticks(log, f);
+      if (a < min) want.push(text(min - a) + 'h ' + label);
+    }
+    if (want.length === 0) assert.deepEqual(rh, CURRENT, '#' + i);
+    else { assert.equal(rh.status, 'needs_attention'); assert.equal(rh.problem, 'Still need: ' + want.join(', ') + '.'); }
+  }
+});
+
+test('response shape unchanged: domain objects and computeReadiness keep the same keys', () => {
+  const keys = ['status', 'problem', 'nextAction', 'flightPlan', 'effort', 'priority'];
+  const log = [{ date: '2026-09-01', totalTime: 1.2, dualReceived: 1.2 }];
+  assert.deepEqual(Object.keys(computeTrainingProgressDomain(log, ASOF)), [...keys, 'title', 'why', 'outcome', 'ctaType', 'ctaLabel']);
+  assert.deepEqual(Object.keys(computeTrainingProgressDomain([{ totalTime: 40 }], ASOF)), keys);
+  assert.deepEqual(Object.keys(computeRequiredHoursDomain(log, ASOF)), [...keys, 'title', 'why', 'outcome', 'ctaType', 'ctaLabel']);
+  assert.deepEqual(Object.keys(computeRequiredHoursDomain([{ dualReceived: 20, solo: 10, crossCountry: 3 }], ASOF)), keys);
+  const r = computeReadiness({ pilotPhase: 'student_ppl' }, log, [], [], ASOF);
+  assert.deepEqual(Object.keys(r), ['asOf', 'phase', 'label', 'summary', 'domains']);
+  assert.deepEqual(Object.keys(r.domains), ['trainingProgress', 'requiredHours', 'soloReadiness', 'instructorRequiredItems']);
+});
