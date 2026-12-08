@@ -2,7 +2,7 @@
   "schema": "pilotlog-moonbit-receipt/1",
   "subject": "MoonBit rules kernel, slice 4: ACS progress for the student record",
   "label": "Prototype computation, not an FAA determination.",
-  "recorded_at_utc": "2026-12-08T04:42:57.071Z",
+  "recorded_at_utc": "2026-12-08T06:21:53.458Z",
   "toolchain": {
     "moon": [
       "moon 0.1.20261126 (ccd306a 2026-11-26)",
@@ -16,6 +16,7 @@
     "scripts/build-moonbit-acs.sh",
     "moon test --target js|wasm-gc|native --deny-warn",
     "moon prove (math-int prelude)",
+    "node scripts/moonbit-mlw-audit.mjs moonbit/rules/acs/acs.proof.mlw",
     "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
     "moon build --target js --release",
     "npm test"
@@ -23,7 +24,7 @@
   "verdict": {
     "math_int_prelude": {
       "result": "success",
-      "valid": 83,
+      "valid": 91,
       "invalid": 0,
       "timeout": 0,
       "oom": 0,
@@ -33,14 +34,21 @@
     },
     "machine_int_prelude": {
       "result": "proof_failure",
-      "valid": 193,
+      "valid": 213,
       "invalid": 0,
-      "timeout": 19,
+      "timeout": 21,
       "oom": 0,
       "step_limit": 0,
       "unknown": 0,
       "failure": 0
     }
+  },
+  "whyml_audit": {
+    "tool": "scripts/moonbit-mlw-audit.mjs",
+    "snapshot": "moonbit/rules/acs/acs.proof.mlw",
+    "findings": 0,
+    "compiler_bug": "moon 0.1.20261126 emits a parenthesized right operand of && without its parentheses (A && (B || C) becomes A /\\ B \\/ C, which Why3 reads as (A /\\ B) \\/ C; A && (B → C) becomes (A /\\ B) -> C)",
+    "note": "Before this PR the emitted WhyML had 3 findings: is_pct (as in slice 3) and the two implications in figs_ok, which made the per-area statement of area_slot / checked_acs an implication chain weaker than written. Both implications (comp_means_all, all_means_comp) and the disjunction (pct_cases) are now their own predicates and re-proved; checked_acs needed three extra proof_assert steps (no runtime code changed; the compiled JS is byte-identical)"
   },
   "proven": [
     {
@@ -77,13 +85,13 @@
       "function": "area_slot",
       "property": "one area: proficient, introduced and task counts are within the area (proficient + introduced <= tasks, tasks = hi - lo), complete flag exactly as above, percent exact",
       "math_int": "proved",
-      "machine_int": "not proven (2 goals timed out)"
+      "machine_int": "not proven (3 goals timed out)"
     },
     {
       "function": "checked_acs",
       "property": "end to end for any table of up to 64 tasks in up to 16 non-empty areas: the three status counts add up to the tasks; every area slot is consistent (counts within the area, complete exactly when all tasks proficient, exact integer percent); unused area slots are 0; the complete-area count equals the number of areas exactly when every area is complete",
       "math_int": "proved",
-      "machine_int": "not proven (7 goals timed out)"
+      "machine_int": "not proven (8 goals timed out)"
     },
     {
       "function": "mask_figures",
@@ -145,13 +153,13 @@
     },
     {
       "path": "moonbit/rules/acs/acs_spec.mbtp",
-      "sha256": "51be5b3a2e8d61a33a7e1a04572b37718fd22e24c8129b5c89e3d31231316e28",
-      "bytes": 2881
+      "sha256": "1c7694547016e2d0a88e56606c41d206add4dd8ea044d30e295e4877e2324d8d",
+      "bytes": 3485
     },
     {
       "path": "moonbit/rules/acs/acs.mbt",
-      "sha256": "fb3a6ce40dc9cfb88a25aba2329180e1534d0ee9f74f5d86da494aba863fd2df",
-      "bytes": 11852
+      "sha256": "a3f127ce62a604f1953efd50c0bd8f46ddd2fd4ebeb31bf0e27b1a44ea133518",
+      "bytes": 12561
     },
     {
       "path": "moonbit/rules/acs/acs_wbtest.mbt",
@@ -215,8 +223,18 @@
     },
     {
       "path": "scripts/build-moonbit-acs.sh",
-      "sha256": "252e2c4a3a704db348993cd21ef91b9f3f8f481bfb09fab0cf1657310922c6fa",
-      "bytes": 1702
+      "sha256": "78ebe1ce99e63cddf9fc320e6c506b6003499811fd363414c7e731d70772ba58",
+      "bytes": 2010
+    },
+    {
+      "path": "moonbit/rules/acs/acs.proof.mlw",
+      "sha256": "6f2cae7763602b9f125a30a2969d44ee208690167c7a2a097ff04c6a9c1ac8b7",
+      "bytes": 79711
+    },
+    {
+      "path": "scripts/moonbit-mlw-audit.mjs",
+      "sha256": "50fa2ce828a308ec5d822f39d70c036a84a90e0ebfca1c6d1354e68e58dff10f",
+      "bytes": 2684
     }
   ],
   "artifacts": [

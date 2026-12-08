@@ -22,8 +22,9 @@ for t in js wasm-gc native; do moon test --target "$t" --deny-warn; done
 rm -rf _build/verif
 env -u MOON_PROVE_PRELUDE_OVERRIDE moon prove ready || true
 cp _build/verif/ready/ready.proof.json "$REPORTS/math.json"
-# WhyML precedence audit (see scripts/moonbit-mlw-audit.mjs): every spec reads as written.
-node "$ROOT/scripts/moonbit-mlw-audit.mjs" --json _build/verif/ready/*.mlw > "$REPORTS/audit.json" || true
+# Committed WhyML snapshot (audited in CI) and the precedence audit (scripts/moonbit-mlw-audit.mjs): a finding fails the build.
+cp _build/verif/ready/*.mlw "$MOD/ready/ready.proof.mlw"
+node "$ROOT/scripts/moonbit-mlw-audit.mjs" --json "$MOD/ready/ready.proof.mlw" > "$REPORTS/audit.json"
 rm -rf _build/verif
 MOON_PROVE_PRELUDE_OVERRIDE="$(dirname "$(command -v moon)")/../lib/prelude_proof_machine_int" moon prove ready || true
 cp _build/verif/ready/ready.proof.json "$REPORTS/machine.json"

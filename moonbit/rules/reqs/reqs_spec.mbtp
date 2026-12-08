@@ -90,16 +90,27 @@ predicate is_lsx(
 ///|
 /// Percent of a requirement, rounded to the nearest whole percent (halves up), capped at 100.
 /// 2 * required * pct <= 200 * actual + required < 2 * required * (pct + 1) below the minimum.
+/// moon 0.1.20261126 emits a parenthesized right operand of && without its parentheses
+/// (A && (B || C) becomes A /\ B \/ C), so each disjunction / implication here is its own predicate.
 predicate is_pct(res : Int, required : Int, actual : Int) {
-  required > 0 &&
-  (
-    (actual >= required && res == 100) ||
-    (
-      actual < required &&
-      2 * required * res <= 200 * actual + required &&
-      200 * actual + required < 2 * required * (res + 1)
-    )
-  )
+  required > 0 && pct_cases(res, required, actual)
+}
+
+///|
+predicate pct_full(res : Int, required : Int, actual : Int) {
+  actual >= required && res == 100
+}
+
+///|
+predicate pct_part(res : Int, required : Int, actual : Int) {
+  actual < required &&
+  2 * required * res <= 200 * actual + required &&
+  200 * actual + required < 2 * required * (res + 1)
+}
+
+///|
+predicate pct_cases(res : Int, required : Int, actual : Int) {
+  pct_full(res, required, actual) || pct_part(res, required, actual)
 }
 
 ///|

@@ -2,7 +2,7 @@
   "schema": "pilotlog-moonbit-receipt/1",
   "subject": "MoonBit rules kernel, slice 5: checkride readiness (composition of the currency, totals, 61.109(a) and ACS kernels)",
   "label": "Prototype computation, not an FAA determination.",
-  "recorded_at_utc": "2026-12-08T06:02:12.584Z",
+  "recorded_at_utc": "2026-12-08T06:25:30.897Z",
   "toolchain": {
     "moon": [
       "moon 0.1.20261126 (ccd306a 2026-11-26)",
@@ -16,7 +16,7 @@
     "scripts/build-moonbit-readiness.sh",
     "moon test --target js|wasm-gc|native --deny-warn",
     "moon prove ready (math-int prelude)",
-    "node scripts/moonbit-mlw-audit.mjs _build/verif/ready/*.mlw",
+    "node scripts/moonbit-mlw-audit.mjs moonbit/rules/ready/ready.proof.mlw",
     "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove ready",
     "moon build --target js --release",
     "npm test"
@@ -34,9 +34,9 @@
     },
     "machine_int_prelude": {
       "result": "proof_failure",
-      "valid": 379,
+      "valid": 378,
       "invalid": 0,
-      "timeout": 30,
+      "timeout": 31,
       "oom": 0,
       "step_limit": 0,
       "unknown": 0,
@@ -45,9 +45,7 @@
   },
   "whyml_audit": {
     "tool": "scripts/moonbit-mlw-audit.mjs",
-    "files": [
-      "pkg_8_pilotlog_5_rules_5_ready.mlw"
-    ],
+    "snapshot": "moonbit/rules/ready/ready.proof.mlw",
     "findings": 0,
     "note": "moon 0.1.20261126 emits A && (B || C) as A /\\ B \\/ C (Why3 reads (A /\\ B) \\/ C); every disjunction in this slice's specs is its own predicate, and the emitted WhyML has no such pattern"
   },
@@ -56,7 +54,7 @@
       "function": "pct_of",
       "property": "nearest whole percent of c out of t, halves up, 100 once c >= t, always 0..100 (2 * t * pct <= 200 * c + t < 2 * t * (pct + 1) below t)",
       "math_int": "proved",
-      "machine_int": "not proven (1 goal timed out)"
+      "machine_int": "proved"
     },
     {
       "function": "deficit",
@@ -116,7 +114,7 @@
       "function": "pick_slot",
       "property": "the summary pick: a candidate with the smallest priority code, the FIRST such in phase order (what a stable sort by priority puts first), -1 exactly when there is none",
       "math_int": "proved",
-      "machine_int": "not proven (13 goals timed out)"
+      "machine_int": "not proven (12 goals timed out)"
     },
     {
       "function": "lemma_pick_transfer",
@@ -182,7 +180,7 @@
       "function": "checked_ready",
       "property": "end to end, for any phase table and any inputs in range: phase guard; every domain's status and priority as above; the three student domains exactly as their predicates; the summary pick (first smallest priority among candidates, -1 iff none) and the count (running candidate counts, 0 iff no pick); the gate summary",
       "math_int": "proved",
-      "machine_int": "not proven (5 goals timed out)"
+      "machine_int": "not proven (8 goals timed out)"
     },
     {
       "function": "lemma_student_monotone",
@@ -215,7 +213,7 @@
     "Logbook values off the tenth grid are rounded per entry (as the panel's own tenths sums); negative or oversize values are refused by the totals kernel, where the panel would add them",
     "The panel's text wording is rebuilt in the adapter from the figures; only the figures are proven",
     "No response is switched to the kernel; the milestones feed is not built",
-    "Machine-integer (Int32 overflow) proofs: pct_of, cand_counts, pick_slot, assemble, checked_ready, lemma_student_monotone do not prove under the machine-int prelude (Z3 4.13.4 times out); they are math-int proven, and every value stays far below the Int32 limit (inputs <= 100,000,000; 200 * c + t is only computed below t <= 1,000)",
+    "Machine-integer (Int32 overflow) proofs: cand_counts, pick_slot, assemble, checked_ready, lemma_student_monotone do not prove under the machine-int prelude (Z3 4.13.4 times out); they are math-int proven, and every value stays far below the Int32 limit (inputs <= 100,000,000; 200 * c + t is only computed below t <= 1,000)",
     "The JS glue and adapter are not machine-proven; moonc's JS code generation and Why3/Z3 themselves are trusted (see the WhyML audit for one emitter issue this slice works around)"
   ],
   "sources": [
@@ -276,13 +274,18 @@
     },
     {
       "path": "scripts/build-moonbit-readiness.sh",
-      "sha256": "d37bf0230ab9a53f8273feab1d525fc8f8c79be115b4c4b70bf0900d3fcf28e0",
-      "bytes": 1995
+      "sha256": "3241ccc829332eabef1800385f058628c71a8d7c5f37128091673975794db367",
+      "bytes": 2085
     },
     {
       "path": "scripts/moonbit-mlw-audit.mjs",
       "sha256": "50fa2ce828a308ec5d822f39d70c036a84a90e0ebfca1c6d1354e68e58dff10f",
       "bytes": 2684
+    },
+    {
+      "path": "moonbit/rules/ready/ready.proof.mlw",
+      "sha256": "3a31f092823de9adf350974a15be70daf96c0e5f1042cf4e98807dc0d869a4b4",
+      "bytes": 208534
     }
   ],
   "artifacts": [

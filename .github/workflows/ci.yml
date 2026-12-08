@@ -43,6 +43,11 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - name: WhyML precedence audit (committed moon prove output; fails on A && (B || C) emitted without parentheses)
+        run: |
+          files=$(git ls-files 'moonbit/**/*.proof.mlw')
+          test -n "$files"
+          node scripts/moonbit-mlw-audit.mjs $files
       - name: Backfill dry run against an empty schema (smoke)
         run: |
           DATABASE_URL="$PILOTLOG_TEST_DATABASE_URL" PILOTLOG_ACCOUNTS_V2=true node --input-type=module -e "

@@ -2,7 +2,7 @@
   "schema": "pilotlog-moonbit-receipt/1",
   "subject": "MoonBit rules kernel, slice 3: 61.109(a)-style solo / cross-country requirements",
   "label": "Prototype computation, not an FAA determination.",
-  "recorded_at_utc": "2026-12-08T04:19:47.398Z",
+  "recorded_at_utc": "2026-12-08T06:20:55.725Z",
   "toolchain": {
     "moon": [
       "moon 0.1.20261126 (ccd306a 2026-11-26)",
@@ -16,6 +16,7 @@
     "scripts/build-moonbit-requirements.sh",
     "moon test --target js|wasm-gc|native --deny-warn",
     "moon prove (math-int prelude)",
+    "node scripts/moonbit-mlw-audit.mjs moonbit/rules/reqs/reqs.proof.mlw",
     "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
     "moon build --target js --release",
     "npm test"
@@ -41,6 +42,13 @@
       "unknown": 0,
       "failure": 0
     }
+  },
+  "whyml_audit": {
+    "tool": "scripts/moonbit-mlw-audit.mjs",
+    "snapshot": "moonbit/rules/reqs/reqs.proof.mlw",
+    "findings": 0,
+    "compiler_bug": "moon 0.1.20261126 emits a parenthesized right operand of && without its parentheses (A && (B || C) becomes A /\\ B \\/ C, which Why3 reads as (A /\\ B) \\/ C; A && (B → C) becomes (A /\\ B) -> C)",
+    "note": "Before this PR the emitted WhyML had 1 finding: is_pct (required > 0 bound only the first case). The disjunction is now its own predicate (pct_cases) and re-proved"
   },
   "proven": [
     {
@@ -177,8 +185,8 @@
     },
     {
       "path": "moonbit/rules/reqs/reqs_spec.mbtp",
-      "sha256": "3d2675e183bd191f62b62ddb10a532e2dcf5a8d32ed475ee2e2d12049ac39994",
-      "bytes": 3648
+      "sha256": "64ebca19944a8f73bc374cf243c99fb70696fd5642272024a0a851ac2c6c9cc2",
+      "bytes": 4112
     },
     {
       "path": "moonbit/rules/reqs/reqs.mbt",
@@ -222,8 +230,18 @@
     },
     {
       "path": "scripts/build-moonbit-requirements.sh",
-      "sha256": "064dd5c86568aceaca029666d965ba6a40e67817b88a9008fd0b2c6eb9110bf0",
-      "bytes": 1776
+      "sha256": "faf4d4f275bb3d26405689ca8495b3bbad63f4515a35859e5a9f5845c4d0094d",
+      "bytes": 2089
+    },
+    {
+      "path": "moonbit/rules/reqs/reqs.proof.mlw",
+      "sha256": "6fb4e2a56ad3d113aff58ccb786a6d348f67c9e15bc1dcb490bfd0284f139467",
+      "bytes": 105092
+    },
+    {
+      "path": "scripts/moonbit-mlw-audit.mjs",
+      "sha256": "50fa2ce828a308ec5d822f39d70c036a84a90e0ebfca1c6d1354e68e58dff10f",
+      "bytes": 2684
     }
   ],
   "artifacts": [

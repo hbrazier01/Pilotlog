@@ -45,12 +45,35 @@ predicate is_complete(a : FixedArray[Int], lo : Int, hi : Int, flag : Int) {
 
 ///|
 /// Percent of c out of t, rounded to the nearest whole percent (halves up), 100 once c == t.
+/// moon 0.1.20261126 emits a parenthesized right operand of && without its parentheses
+/// (A && (B || C) becomes A /\ B \/ C), so each disjunction / implication here is its own predicate.
 predicate is_pct(res : Int, t : Int, c : Int) {
-  t > 0 &&
-  (
-    (c >= t && res == 100) ||
-    (c < t && 2 * t * res <= 200 * c + t && 200 * c + t < 2 * t * (res + 1))
-  )
+  t > 0 && pct_cases(res, t, c)
+}
+
+///|
+predicate pct_full(res : Int, t : Int, c : Int) {
+  c >= t && res == 100
+}
+
+///|
+predicate pct_part(res : Int, t : Int, c : Int) {
+  c < t && 2 * t * res <= 200 * c + t && 200 * c + t < 2 * t * (res + 1)
+}
+
+///|
+predicate pct_cases(res : Int, t : Int, c : Int) {
+  pct_full(res, t, c) || pct_part(res, t, c)
+}
+
+///|
+predicate comp_means_all(comp : Int, c2 : Int, sz : Int) {
+  comp == 1 → c2 == sz
+}
+
+///|
+predicate all_means_comp(comp : Int, c2 : Int, sz : Int) {
+  c2 == sz → comp == 1
 }
 
 ///|
@@ -77,8 +100,8 @@ predicate figs_ok(
   0 <= c1 &&
   c2 + c1 <= sz &&
   is_complete(a, lo, hi, comp) &&
-  (comp == 1 → c2 == sz) &&
-  (c2 == sz → comp == 1) &&
+  comp_means_all(comp, c2, sz) &&
+  all_means_comp(comp, c2, sz) &&
   is_pct(pct, sz, c2)
 }
 
