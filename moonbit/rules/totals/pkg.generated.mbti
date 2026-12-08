@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pilotlog/rules/totals"
+
+// Values
+pub fn checked_chunk(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn first_invalid(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Int32
+
+pub fn lemma_sum_cap(FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_sum_le(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_sum_le2(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn lemma_sum_monotone(FixedArray[Int32], FixedArray[Int32], FixedArray[Int32], FixedArray[Int32]) -> Unit
+
+pub fn prefix64(FixedArray[Int32]) -> FixedArray[Int32]
+
+pub fn sum64(FixedArray[Int32], FixedArray[Int32]) -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

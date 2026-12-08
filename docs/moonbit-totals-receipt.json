@@ -1,0 +1,209 @@
+{
+  "schema": "pilotlog-moonbit-receipt/1",
+  "subject": "MoonBit rules kernel, slice 2: logbook totals in tenths of an hour",
+  "label": "Prototype computation, not an FAA determination.",
+  "recorded_at_utc": "2026-12-08T04:03:51.617Z",
+  "toolchain": {
+    "moon": [
+      "moon 0.1.20261126 (ccd306a 2026-11-26)",
+      "moonc v1.0.0-rc1+3c0520448 (2026-11-26)",
+      "moonrun 0.1.20261126 (ccd306a 2026-11-26)"
+    ],
+    "z3": "Z3 version 4.13.4 - 64 bit",
+    "node": "v24.22.1"
+  },
+  "commands": [
+    "scripts/build-moonbit-totals.sh",
+    "moon test --target js|wasm-gc|native --deny-warn",
+    "moon prove (math-int prelude)",
+    "MOON_PROVE_PRELUDE_OVERRIDE=~/.moon/lib/prelude_proof_machine_int moon prove",
+    "moon build --target js --release",
+    "npm test"
+  ],
+  "verdict": {
+    "math_int_prelude": {
+      "result": "success",
+      "valid": 8,
+      "invalid": 0,
+      "timeout": 0,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    },
+    "machine_int_prelude": {
+      "result": "proof_failure",
+      "valid": 137,
+      "invalid": 0,
+      "timeout": 12,
+      "oom": 0,
+      "step_limit": 0,
+      "unknown": 0,
+      "failure": 0
+    }
+  },
+  "proven": [
+    {
+      "function": "prefix64",
+      "property": "running sums of a 64-entry column: res[0] = 0 and res[i+1] = res[i] + a[i] for every entry (the inductive definition of the chunk sum), 0 <= res[i] <= 1,000,000 * i",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "sum64",
+      "property": "an independently accumulated column total equals the chunk sum a[0] + ... + a[63] (= res[64]), and 0 <= total <= 64,000,000",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "first_invalid",
+      "property": "returns -1 or a valid index; -1 => EVERY entry satisfies the entry rules (0 <= total <= 24 h, no negative field, dual + solo <= total, PIC <= total, night <= total, XC <= total, actual + simulated instrument <= total); k >= 0 => entry k breaks a rule and every earlier entry satisfies them (k is the first)",
+      "math_int": "proved",
+      "machine_int": "not proven (2 goals timed out)"
+    },
+    {
+      "function": "lemma_sum_le",
+      "property": "if a[i] <= c[i] for every entry then sum(a) <= sum(c)",
+      "math_int": "proved",
+      "machine_int": "not proven (1 goal timed out)"
+    },
+    {
+      "function": "lemma_sum_le2",
+      "property": "if a[i] + b[i] <= c[i] for every entry then sum(a) + sum(b) <= sum(c) (e.g. dual + solo <= total)",
+      "math_int": "proved",
+      "machine_int": "not proven (1 goal timed out)"
+    },
+    {
+      "function": "lemma_sum_cap",
+      "property": "if every entry is <= 24 h (240 tenths) the chunk total is <= 15,360 tenths (64 x 24 h)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "lemma_sum_monotone",
+      "property": "sums are monotone: if every entry of a is <= the matching entry of b, sum(a) <= sum(b) (adding hours to any entry never lowers a total)",
+      "math_int": "proved",
+      "machine_int": "proved"
+    },
+    {
+      "function": "checked_chunk",
+      "property": "end to end for a chunk whose entries all satisfy the entry rules: returns the eight proven column sums and proves the entry rules carry into the totals: dual + solo <= total, PIC <= total, night <= total, XC <= total, actual + simulated instrument <= total, total <= 15,360 tenths, no total negative",
+      "math_int": "proved",
+      "machine_int": "not proven (8 goals timed out)"
+    }
+  ],
+  "tested": [
+    "JS glue (moonbit/rules/jsapi_totals): column split, range checks that guard every kernel precondition (13 x 64 values, each 0..1,000,000) and result packing (MoonBit tests on js, wasm-gc, native + Node tests)",
+    "Differential vs. the production JS totals, both of them: computeTotals (pilotlog-cli/src/readApi.mjs, the real function text extracted from the file, so the oracle is the code production runs) and entryTotals (pilotlog-cli/src/lib/cockpit/entries.mjs) plus an independent naive reference: every hour column the oracle has (computeTotals has no solo column, solo is checked against the naive reference) and every count on 6,000 seeded random logbooks (0 to 300 entries, so 1 to 5 chunks, including exact multiples of 64) with 0 mismatches",
+    "Combining chunks in JS: logbooks of 0, 1, 63, 64, 65, 127, 128, 129 and 1,000 entries; chunk boundaries; the chunked answer equals one unchunked integer sum; result independent of entry order (shuffled)",
+    "Entry rules in the adapter path: first_invalid index and invalidChunks vs. a naive per-entry check on random logbooks seeded with violations in any chunk; when no entry breaks a rule, the totals satisfy dual + solo <= total, PIC / night / XC <= total, instrument <= total (also proven for a chunk)",
+    "Rounding (hours to tenths per entry, off-grid values such as 1.25 h, string and missing values) and the documented divergences from the oracles, pinned by tests",
+    "Monotonicity through the adapter: adding hours or a flight never lowers any total (3,000 random cases)",
+    "Unbounded logbooks: any number of entries reduces to 64-entry chunks in JS (tested up to 1,000 entries)",
+    "Flag + shadow compare: PILOTLOG_ENABLE_MB_KERNEL is off unless exactly \"true\"; entryTotals output is identical with it on or off; shadow mismatches are logged only when NODE_ENV !== production",
+    "Receipt integrity: this receipt's sha256 values match the committed files (test/moonbit-totals.test.mjs fails on drift)"
+  ],
+  "not_covered": [
+    "Regulatory meaning: this is a prototype computation, not an FAA determination; a total says nothing about whether a requirement or currency is met",
+    "The existing production JS does NOT enforce entry rules on sums (computeTotals and entryTotals add whatever is logged; only the cockpit entry form limits total time to 0-24 h and each field to 0-100,000). The kernel reports rule breaks (rulesOk, firstInvalid) but never changes a sum because of them; the shadow compare therefore compares sums only",
+    "Rounding: each logged value is rounded to a tenth of an hour in JS (tested, not proven). Entries with 2-decimal hours (for example imported 1.25 h) can differ from the oracle, which rounds only the final sum, by up to 0.05 h per such entry; the shadow compare allows exactly that slack",
+    "Negative values and values above 100,000 h / 1,000,000 counts: the kernel refuses them (status invalid, nothing computed) while the oracles would add them. Non-numeric values count as 0 in the adapter; the oracle computeTotals turns the whole total into NaN",
+    "Which entries belong in a total (training-device vs. aircraft time, entries after a date, deleted or superseded entries), category rules for ratings, and per-aircraft or per-period totals: callers decide that before the entries reach the kernel",
+    "Other totals code (handoff summarizeHours, checkride evaluate61109a, build-pilot-report, progression engine): not touched; later slices",
+    "Exact decimal accuracy of the final hours display (tenths / 10 as a JS float); the chunk results are exact integers",
+    "Machine-integer (Int32 overflow) proofs: first_invalid, lemma_sum_le, lemma_sum_le2, checked_chunk do not prove under the machine-int prelude (Z3 4.13.4 times out); they are math-int proven, and every value the kernel handles is far below Int32 limits (<= 64,000,000)",
+    "The JS glue and adapter are not machine-proven; moonc's JS code generation and Why3/Z3 themselves are trusted",
+    "Browser execution (the module is plain ES and runs in Node in CI; no page uses it yet)"
+  ],
+  "sources": [
+    {
+      "path": "moonbit/rules/moon.mod",
+      "sha256": "95d9eef4caf842de6dfc97cc51fcfc34040686e6a4e9f797ee5aae83e656a1c4",
+      "bytes": 68
+    },
+    {
+      "path": "moonbit/rules/totals/moon.pkg",
+      "sha256": "4c101234ff3b8c290853b7332e06fba85c21443c3c8f8d6877fbcc1a23ee640a",
+      "bytes": 21
+    },
+    {
+      "path": "moonbit/rules/totals/totals_spec.mbtp",
+      "sha256": "0c01525b0e9df0ae68246bfaa286014dc3dbc0022ce18c4274fab04ae806bcc8",
+      "bytes": 2124
+    },
+    {
+      "path": "moonbit/rules/totals/totals.mbt",
+      "sha256": "434ebc05177f9e5c83e1e0cb216f85db08da87da8de11d329f587ea6263642a4",
+      "bytes": 7885
+    },
+    {
+      "path": "moonbit/rules/totals/totals_wbtest.mbt",
+      "sha256": "0b0cbe1adb65c94000d46f1c56c7ad613af6607e75dabc975b1c84f0c78007b7",
+      "bytes": 1052
+    },
+    {
+      "path": "moonbit/rules/jsapi_totals/moon.pkg",
+      "sha256": "441733193a6b9a84159d7eb37f4b0ba7e854430da6d56b31904943b7b91084d5",
+      "bytes": 126
+    },
+    {
+      "path": "moonbit/rules/jsapi_totals/api.mbt",
+      "sha256": "6b65ef34db31ad79465a8bd1777f2081d74738c35a503c3cbc4b2486ccc5eff8",
+      "bytes": 2590
+    },
+    {
+      "path": "moonbit/rules/jsapi_totals/api_wbtest.mbt",
+      "sha256": "86bfcdca366cdfa7964280d4455e25d8f32609a60f7c5fb123e39e45a78e1c19",
+      "bytes": 1458
+    },
+    {
+      "path": "public/js/rules/totals.js",
+      "sha256": "df09678abf28f840e804265907f6114b32065c8b1d3553a4084dc106e9646350",
+      "bytes": 6187
+    },
+    {
+      "path": "pilotlog-cli/src/lib/rules/mbTotals.mjs",
+      "sha256": "c9d733e1a286e7cab1fda452ff6a3f962c838a3a5fae317e014aed8bac5e3fd5",
+      "bytes": 2775
+    },
+    {
+      "path": "pilotlog-cli/src/lib/cockpit/entries.mjs",
+      "sha256": "9a31af2c919da6692d0e6de097e0c833b3a8868f18dc0fa8d6c9c99b5e2bd7e6",
+      "bytes": 4462
+    },
+    {
+      "path": "pilotlog-cli/src/readApi.mjs",
+      "sha256": "a674d1c9c6a66d67e58469f1377010e84a60c56d5f1474bfe082eec17152daff",
+      "bytes": 398087
+    },
+    {
+      "path": "test/moonbit-totals.test.mjs",
+      "sha256": "b54ab66b59bf5b04724f0d7be59b2e66e82c934d49297190338f08f298e91c0d",
+      "bytes": 18685
+    },
+    {
+      "path": "scripts/build-moonbit-totals.sh",
+      "sha256": "3376deb37ff34cf7a7dd9c98a686d235db2e5c8d42fd92296c0ce266d37fe898",
+      "bytes": 1743
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "public/js/rules/totals-kernel.mbt.js",
+      "sha256": "e2168171e79491353a15d97d4666d8545547ebd3c1ecb5d6238ba554fd02be0b",
+      "bytes": 7658,
+      "gzip9_bytes": 1277,
+      "shipped": true
+    }
+  ],
+  "measured_not_shipped": [
+    {
+      "target": "wasm-gc",
+      "sha256": "7756d3acced46be4a745656df1fb8da7abd26e758b4a47f6b20b081c2daa60d0",
+      "bytes": 1593,
+      "gzip9_bytes": 855,
+      "shipped": false,
+      "note": "size comparison only; would need CSP wasm-unsafe-eval"
+    }
+  ]
+}
