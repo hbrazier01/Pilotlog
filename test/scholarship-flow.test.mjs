@@ -1203,3 +1203,33 @@ pgTest('correction details: the CFI sees old and new values for an eligibility-c
     assert.equal((await s.call('sponsor', 'GET', '/scholarship/entries/' + prior.id)).status, 404);
   } finally { await s.close(); }
 }));
+
+pgTest('rule wording: the award page Rule line and the new-award form sentence follow the chosen option and the configured percentage (20 and 12.5), in every view', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const text = (h) => h.replaceAll('&#39;', "'");
+    const FE = (pct) => "The student's first-ever solo during the award period earns " + pct + '%';
+    const ANY = (pct) => 'A solo flight during the award period earns ' + pct + '%';
+    const form = text(await (await s.call('sponsor', 'GET', '/scholarship/new')).text());
+    assert.ok(form.includes(FE(20)), 'form shows the first-ever sentence');
+    assert.ok(form.includes('id="scRuleSentence"'));
+    assert.ok(!form.includes('Completed first solo earns'), 'old percent label is gone');
+    assert.ok(form.includes('Percent of the award (%)'));
+    assert.ok(!/<script(?![^>]*\ssrc=)|\sstyle=|\son[a-z]+=/i.test(form), 'strict CSP');
+    const cases = [
+      [{ soloRule: 'first_ever_solo', percent: '12.5' }, FE('12.5'), ANY('12.5')],
+      [{ soloRule: 'any_solo', percent: '12.5' }, ANY('12.5'), FE('12.5')],
+      [{ soloRule: 'any_solo', percent: '20' }, ANY(20), FE(20)],
+      [{}, FE(20), ANY(20)],
+    ];
+    for (const [over, want, notWant] of cases) {
+      const a = await createAward(s, over);
+      for (const who of ['sponsor', 'student', 'cfiAssigned']) {
+        const h = text(await (await s.call(who, 'GET', '/scholarship/awards/' + a.id)).text());
+        assert.ok(h.includes('<dt>Rule</dt><dd>' + want), who + ' ' + JSON.stringify(over) + ' should show: ' + want);
+        assert.ok(!h.includes(notWant), who + ' should not show the other rule sentence');
+        assert.ok(!h.includes('Completed first solo earns'), 'old rule label is gone');
+      }
+    }
+  } finally { await s.close(); }
+}));

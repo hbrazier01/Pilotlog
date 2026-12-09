@@ -164,6 +164,15 @@ On the award page, in the student, assigned-CFI and sponsor views alike:
 
 **Money format (decision).** Whole-dollar amounts are shown without the cents ($1,000, $5,000, $875); any amount with cents keeps them ($906.31). One formatter, `formatMoney` in `public/js/scholarship/terms.js`, is used for every displayed dollar figure in the scholarship pages (award amount, installment, hub list, new-award preview, evidence rows), so the two cases are consistent. The two-decimal `formatCents` is unchanged for anything else.
 
+## Rule wording
+
+The award page's **Rule** line (in the student, assigned-CFI and sponsor views) and the new-award form show the rule as one full sentence that matches the option the sponsor picked and uses the sponsor's configured percentage, never a hardcoded 20:
+
+- First-ever solo: "The student's first-ever solo during the award period earns {pct}%."
+- Any solo: "A solo flight during the award period earns {pct}%."
+
+The percentage is formatted naturally (20, 12.5, 12.25; no trailing ".0"). On the new-award form the percent field is labelled "Percent of the award (%)" (it no longer names one rule), and the sentence under the rule picker follows the selected option and the typed percentage (updated by the external script; the server renders the default sentence). One pure function, `ruleSentence` in `public/js/scholarship/terms.js`, builds it for both places.
+
 ## Assigned-CFI check (server side, `store.mjs` `confirmFirstSolo`)
 
 `POST /api/v2/scholarship/awards/:id/confirm` with `{ entryId, ruleId?, attestFirstEver? }`.

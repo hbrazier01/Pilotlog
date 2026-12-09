@@ -10,7 +10,7 @@ export const ENTRY_ID_RE = /^[0-9a-f]{16}$/;
 export const MILESTONES = Object.freeze({
   first_solo: Object.freeze({
     key: 'first_solo',
-    label: 'Completed first solo',
+    label: 'First-solo milestone',
     evidence: 'One logbook entry with solo time above 0, dated inside the award period, confirmed by the assigned CFI. Which solo counts depends on the rule the sponsor chose.',
   }),
 });
@@ -77,6 +77,16 @@ export function formatCents(cents) {
  */
 export function formatMoney(cents) {
   return formatCents(cents).replace(/\.00$/, '');
+}
+
+/**
+ * The award's rule as one sentence, matching the option the sponsor picked and using the configured percentage
+ * (never a hardcoded 20): "The student's first-ever solo during the award period earns 20%." / "A solo flight during
+ * the award period earns 12.5%." Pure; shared by the server pages and the new-award form preview.
+ */
+export function ruleSentence(soloRule, percentBp) {
+  const subject = soloRule === 'any_solo' ? 'A solo flight during the award period' : "The student's first-ever solo during the award period";
+  return subject + ' earns ' + formatBp(percentBp) + '.';
 }
 
 export function formatBp(bp) {

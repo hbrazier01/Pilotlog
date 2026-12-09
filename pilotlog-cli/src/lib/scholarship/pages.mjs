@@ -5,7 +5,7 @@
  * "Payable" is a recorded state; these pages never offer to pay anything.
  */
 import { shellStart, shellEnd, registerPageCss } from "../cockpit/chrome.mjs";
-import { MILESTONES, SOLO_RULES, DEFAULT_SOLO_RULE, STATE_LABELS, formatMoney, formatBp, installmentCents, qualifyingEntriesForRule, soloTenths } from "../../../../public/js/scholarship/terms.js";
+import { SOLO_RULES, DEFAULT_SOLO_RULE, STATE_LABELS, formatMoney, formatBp, ruleSentence, parsePercentToBp, installmentCents, qualifyingEntriesForRule, soloTenths } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_JS = "/js/scholarship/scholarship.js";
 
@@ -100,6 +100,8 @@ export function renderNewAward(esc, { user, cfis = [], payees = [], defaults = {
   const opt = (rows) => rows.map((r) => '<option value="' + esc(r.id) + '">' + esc(r.name) + "</option>").join("");
   const field = (label, name, attrs = "") => "<label>" + esc(label) + '<input name="' + name + '" ' + attrs + "></label>";
   const chosen = defaults.soloRule && SOLO_RULES[defaults.soloRule] ? defaults.soloRule : DEFAULT_SOLO_RULE;
+  let initialBp = 2000;
+  try { initialBp = parsePercentToBp(String(defaults.percent || '20')); } catch { /* keep the default */ }
   const radio = (key) => '<label><input type="radio" name="soloRule" value="' + key + '"' + (key === chosen ? " checked" : "") + '><span>' + esc(SOLO_RULES[key].label)
     + (key === DEFAULT_SOLO_RULE ? " (default)" : "") + '<span class="dim">' + esc(SOLO_RULES[key].evidence) + "</span></span></label>";
   return head(esc, "New scholarship award", user)
@@ -112,9 +114,10 @@ export function renderNewAward(esc, { user, cfis = [], payees = [], defaults = {
     + field("Award ends", "endsOn", 'type="date" value="' + esc(defaults.endsOn || "") + '" required') + "</div>"
     + '<label>Payee (school)<select name="payeeId" required>' + opt(payees) + "</select></label>"
     + '<div class="sc-row">' + field("Award amount (USD)", "amount", 'inputmode="decimal" value="' + esc(defaults.amount || "5000") + '" required')
-    + field("Completed first solo earns (%)", "percent", 'inputmode="decimal" value="' + esc(defaults.percent || "20") + '" required') + "</div>"
+    + field("Percent of the award (%)", "percent", 'inputmode="decimal" value="' + esc(defaults.percent || "20") + '" required') + "</div>"
     + '<fieldset class="sc-radio" id="scRulePicker"><legend>Which solo earns the installment?</legend>' + radio("first_ever_solo") + radio("any_solo") + "</fieldset>"
     + '<input type="hidden" name="milestone" value="first_solo">'
+    + '<p id="scRuleSentence" data-rule-sentence>' + esc(ruleSentence(chosen, initialBp)) + '</p>'
     + '<p>Installment from these terms: <span class="sc-preview" id="scPreview">—</span></p>'
     + '<p class="dim">You don\'t pick the student by email. After you create the award you get a single-use invite code to give to the student, who redeems it while signed in.</p>'
     + '<div class="sc-actions"><button class="btn" type="submit" id="scCreate">Create award and invite code</button><a class="btn ghost" href="/scholarship">Cancel</a></div>'
@@ -189,7 +192,7 @@ export function renderAward(esc, { user, view }) {
   const terms = kv(esc, [
     ["Sponsor", names[award.sponsorId] || "—"], ["Recipient", recipientName], ["Assigned CFI", names[award.cfiId] || "—"],
     ["Award period", award.startsOn + " to " + award.endsOn], ["Award amount", formatMoney(award.amountCents)],
-    ["Payee", payee ? payee.name : "—"], ["Rule", rule ? MILESTONES.first_solo.label + " earns " + formatBp(rule.percentBp) : "—"],
+    ["Payee", payee ? payee.name : "—"], ["Rule", rule ? ruleSentence(soloRule, rule.percentBp) : "—"],
     ["Which solo counts", SOLO_RULES[soloRule].label],
   ]);
   const pair = (o, label) => (o && o.id ? ' <a href="/scholarship/awards/' + esc(o.id) + '" data-award-link>' + esc(label) + "</a>" : "");

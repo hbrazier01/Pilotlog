@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
-  parseDollarsToCents, parsePercentToBp, installmentCents, formatCents, formatMoney, formatBp, entryQualifies, qualifyingEntries,
+  parseDollarsToCents, parsePercentToBp, installmentCents, formatCents, formatMoney, formatBp, ruleSentence, entryQualifies, qualifyingEntries,
   installmentState, soloTenths, STATE_LABELS, SOLO_RULES, DEFAULT_SOLO_RULE, hasEarlierSolo, conflictEntries, undatedSoloEntries, hasSoloBeforePeriod, entryQualifiesForRule, qualifyingEntriesForRule,
 } from '../public/js/scholarship/terms.js';
 import { newInviteCode, normalizeInviteCode, hashInviteCode } from '../pilotlog-cli/src/lib/scholarship/store.mjs';
@@ -211,4 +211,13 @@ test('display money: whole dollars drop the cents, anything else keeps them ($1,
   assert.equal(formatMoney(50), '$0.50');
   assert.equal(formatMoney(100000000), '$1,000,000');
   assert.equal(formatCents(100000), '$1,000.00', 'the two-decimal formatter is unchanged');
+});
+
+test('rule sentence: a full sentence matching the option the sponsor picked, with the configured percentage (20, 12.5, no trailing .0)', () => {
+  assert.equal(ruleSentence('first_ever_solo', 2000), "The student's first-ever solo during the award period earns 20%.");
+  assert.equal(ruleSentence('any_solo', 2000), 'A solo flight during the award period earns 20%.');
+  assert.equal(ruleSentence('first_ever_solo', 1250), "The student's first-ever solo during the award period earns 12.5%.");
+  assert.equal(ruleSentence('any_solo', 1250), 'A solo flight during the award period earns 12.5%.');
+  assert.equal(ruleSentence('first_ever_solo', 1225), "The student's first-ever solo during the award period earns 12.25%.");
+  assert.equal(ruleSentence(undefined, 3500), "The student's first-ever solo during the award period earns 35%.", 'no rule given = the default, first-ever');
 });

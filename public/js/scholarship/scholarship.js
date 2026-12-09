@@ -4,7 +4,7 @@
 //   {entryId, ruleId, attestFirstEver}. Under the first-ever rule the buttons stay disabled until the CFI ticks the attestation.
 // - Redeem page: the signed-in student posts {code}.
 // Who confirms is decided by the server from the session cookie; nothing about the reviewer is sent from here.
-import { parseDollarsToCents, parsePercentToBp, installmentCents, formatMoney } from './terms.js';
+import { parseDollarsToCents, parsePercentToBp, installmentCents, formatMoney, ruleSentence } from './terms.js';
 
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -17,14 +17,21 @@ function say(el, text, kind) { if (el) { el.className = 'sc-msg' + (kind ? ' ' +
 const form = document.getElementById('scAwardForm');
 if (form) {
   const preview = document.getElementById('scPreview');
+  const sentence = document.getElementById('scRuleSentence');
   const msg = document.getElementById('scMsg');
   const update = () => {
     try {
       const c = parseDollarsToCents(form.elements.amount.value), bp = parsePercentToBp(form.elements.percent.value);
       preview.textContent = formatMoney(installmentCents(c, bp));
     } catch { preview.textContent = '—'; }
+    if (sentence) {
+      // The rule sentence follows the selected option and the typed percentage (never a hardcoded 20).
+      try { sentence.textContent = ruleSentence(form.querySelector('input[name=soloRule]:checked')?.value, parsePercentToBp(form.elements.percent.value)); }
+      catch { sentence.textContent = ''; }
+    }
   };
   form.addEventListener('input', update);
+  form.addEventListener('change', update);
   update();
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
