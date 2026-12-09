@@ -69,7 +69,7 @@ export function renderLogbookPage(esc, { demo = false, entries = [], user = null
   const rows = sorted
     .map(
       (e) => `<tr>
-      <td class="mono">${esc(e.date)}</td>
+      <td class="mono">${esc(e.date)}<span id="entry-${esc(e.id)}"></span></td>
       <td data-l="Route">${esc(e.from || '—')}→${esc(e.to || '—')}</td>
       <td class="mono" data-l="A/C">${esc(e.aircraftId || '—')}</td>
       <td class="mono" data-l="Total">${h1(e.totalTime)}</td>

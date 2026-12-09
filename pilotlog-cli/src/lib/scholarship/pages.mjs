@@ -37,6 +37,9 @@ registerPageCss("scholarship", () => [
   ".sc-card>p,.sc-card>.sc-attest{margin-top:10px}",
   ".sc-steps li{counter-increment:step;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--dim);font:600 13px var(--mono)}",
   ".sc-steps li::before{content:counter(step) '. ';}",
+  ".sc-state.conflict{color:#ff9db3;border-color:rgba(255,107,139,.55)}.sc-state.replaced{color:var(--dim);text-decoration:line-through}",
+  ".sc-amt.off{color:var(--dim);text-decoration:line-through}.sc-steps.off li{opacity:.45}",
+  ".sc-steps li.warn{color:#ff9db3;border-color:rgba(255,107,139,.55);background:rgba(255,107,139,.07)}",
   ".sc-steps li.done{color:var(--gr);border-color:rgba(52,245,160,.35)}",
   ".sc-steps li.now{color:var(--txt);border-color:var(--cy);background:rgba(34,211,238,.07)}",
   ".sc-attest{display:flex;gap:10px;align-items:flex-start;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.06);border-radius:12px;padding:10px 12px;font-size:13px;margin:10px 0}",
@@ -74,7 +77,7 @@ export function renderHub(esc, { user, roles = [], awards = [] }) {
     const list = awards.filter((a) => a.relation === rel);
     if (!list.length) return "";
     return '<section class="glass sc-card"><h2>' + esc(heading) + '</h2><ul class="sc-list">' + list.map((a) =>
-      '<li><span><b>' + esc(a.title) + '</b><br><span class="dim mono">' + esc(formatCents(a.amountCents)) + " · " + esc(a.startsOn) + " to " + esc(a.endsOn) + "</span></span>"
+      '<li><span><b>' + esc(a.title) + '</b>' + (a.status === "replaced" ? ' <span class="sc-state replaced" data-status="replaced">Replaced: not payable</span>' : a.replaces ? ' <span class="sc-state awaiting_cfi" data-status="replacement">Replacement</span>' : "") + '<br><span class="dim mono">' + esc(formatCents(a.amountCents)) + " · " + esc(a.startsOn) + " to " + esc(a.endsOn) + "</span></span>"
       + '<a class="btn sm" href="/scholarship/awards/' + esc(a.id) + '" data-award-link>Open</a></li>').join("") + "</ul></section>";
   };
   const body = group("sponsor", "Awards you sponsor") + group("recipient", "Your scholarship") + group("cfi", "Awards you confirm as CFI");
@@ -121,24 +124,41 @@ export function renderRedeem(esc, { user }) {
     + '<p class="dim">Your sponsor gave you a single-use code that looks like <span class="mono">SCH-XXXXX-XXXXX-XXXXX-XXXXX</span>. Redeeming it links this signed-in account to the award as the recipient. The sponsor never sees your logbook.</p>'
     + '<form class="sc-form" id="scRedeemForm" novalidate><label>Invite code<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required></label>'
     + '<div class="sc-actions"><button class="btn" type="submit" id="scRedeem">Redeem code</button><a class="btn ghost" href="/scholarship">Cancel</a></div>'
-    + '<p class="sc-msg" id="scMsg" role="status"></p></form></section></div>' + tail();
+    + '<p class="sc-msg" id="scMsg" role="status"></p></form>'
+    + '<div id="scRedeemConflict" hidden><div class="sc-note" role="alert"><b>Code accepted, but your logbook needs review.</b> This award pays for your first-ever solo, and your logbook already has a solo flight dated before the award starts. Review the entry below: if it was logged in error, correct it and the award re-checks itself. If it was a real solo, this award can\'t count a later one; ask your sponsor for a replacement award. Your sponsor sees only that your current record doesn\'t meet the rule, not which flight.</div>'
+    + '<ul class="sc-list" id="scRedeemConflictList"></ul><div class="sc-actions"><a class="btn" id="scRedeemOpen" href="/scholarship">Open my award</a></div></div></section></div>' + tail();
 }
 
 function stateBadge(esc, state) {
   return '<span class="sc-state ' + esc(state) + '" id="scState" data-state="' + esc(state) + '">' + esc(STATE_LABELS[state]) + "</span>";
 }
 
-/** The three-step progress list the sponsor (and everyone else) sees. */
+/** The three-step progress list. A conflict marks step 1 as blocked; a replaced award shows all steps as off. */
 function steps(esc, state) {
   const order = ["pending", "awaiting_cfi", "payable"];
-  const at = order.indexOf(state);
-  return '<ol class="sc-steps" id="scSteps" data-state="' + esc(state) + '">' + order.map((k, i) =>
-    '<li data-step="' + k + '" class="' + (state === "payable" || i < at ? "done" : i === at ? "now" : "") + '"' + (i === at ? ' aria-current="step"' : "") + ">" + esc(STATE_LABELS[k]) + "</li>").join("") + "</ol>";
+  const at = state === "conflict" ? 0 : order.indexOf(state);
+  const off = state === "replaced";
+  return '<ol class="sc-steps' + (off ? " off" : "") + '" id="scSteps" data-state="' + esc(state) + '">' + order.map((k, i) =>
+    '<li data-step="' + k + '" class="' + (off ? "" : state === "payable" || i < at ? "done" : i === at ? (state === "conflict" ? "now warn" : "now") : "") + '"'
+    + (!off && i === at ? ' aria-current="step"' : "") + ">" + esc(STATE_LABELS[k]) + "</li>").join("") + "</ol>";
+}
+
+const soloLine = (date, tenths) => (date || "no date") + ", solo " + hours(tenths);
+const when = (iso) => utc(iso);
+
+function historyHtml(esc, corrections, names) {
+  if (!corrections.length) return "";
+  return '<section class="glass sc-card" id="scHistory"><h2>Logbook correction history</h2>'
+    + '<p class="dim">Append-only: every edit or deletion of a solo-relevant logbook entry since this award was issued, with the old values, the new values, who changed it and when. Eligibility is re-derived from the current logbook after every change.</p>'
+    + '<ul class="sc-list">' + corrections.map((c) => '<li data-correction="' + esc(c.entryId) + '"><span class="mono">' + esc(when(c.changedAt)) + " · " + esc(names[c.changedBy] || "student") + "<br>"
+      + "<b>" + esc(c.kind === "delete" ? "Deleted" : "Edited") + "</b> " + esc(soloLine(c.oldDate, c.oldSoloTenths)) + " → "
+      + esc(c.kind === "delete" ? "removed from the logbook" : soloLine(c.newDate, c.newSoloTenths)) + "</span></li>").join("") + "</ul></section>";
 }
 
 export function renderAward(esc, { user, view }) {
-  const { relation, award, rule, soloRule, installment: inst, state, priorSolo, invite, payee, entries, names } = view;
+  const { relation, award, rule, soloRule, installment: inst, state, conflict, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
   const firstEver = soloRule === "first_ever_solo";
+  const replaced = state === "replaced";
   const amount = rule ? installmentCents(award.amountCents, rule.percentBp) : 0;
   const recipientName = award.recipientId ? (names[award.recipientId] || "—") : "Invite code not redeemed yet";
   const terms = kv(esc, [
@@ -147,10 +167,21 @@ export function renderAward(esc, { user, view }) {
     ["Payee", payee ? payee.name : "—"], ["Rule", rule ? MILESTONES.first_solo.label + " earns " + formatBp(rule.percentBp) : "—"],
     ["Which solo counts", SOLO_RULES[soloRule].label],
   ]);
+  const pair = (o, label) => (o && o.id ? ' <a href="/scholarship/awards/' + esc(o.id) + '" data-award-link>' + esc(label) + "</a>" : "");
+  let notes = "";
+  if (replaced) {
+    notes += '<div class="sc-note" role="note" id="scReplaced"><b>Replaced.</b> This award was replaced on ' + esc(String(award.replacedAt || "").slice(0, 10))
+      + ". The rule is fixed when an award is issued, so changing it means issuing a replacement. This original is kept for the record and can never become payable."
+      + pair(replacedBy, "Open the replacement") + "</div>";
+  }
+  if (replaces && replaces.id) {
+    notes += '<p class="dim" id="scReplaces">Replaces <a href="/scholarship/awards/' + esc(replaces.id) + '" data-award-link>' + esc(replaces.title) + "</a> (replaced, not payable)."
+      + (relation === "sponsor" ? (award.recipientId ? " The recipient carried over from that award, so no new invite code was needed." : " The recipient hadn't redeemed that award's code, so a new invite code was issued and the old one stopped working.") : "") + "</p>";
+  }
   let instHtml = '<section class="glass sc-card" id="scInstallment" data-rule="' + esc(rule ? rule.id : "") + '" data-solo-rule="' + esc(soloRule) + '"><h2>Progress · ' + esc(MILESTONES.first_solo.label) + "</h2>"
-    + '<div class="sc-amt" id="scAmount">' + esc(formatCents(amount)) + "</div>"
+    + '<div class="sc-amt' + (replaced ? " off" : "") + '" id="scAmount">' + esc(formatCents(amount)) + "</div>"
     + '<p class="dim mono">' + esc(formatCents(award.amountCents)) + " × " + esc(rule ? formatBp(rule.percentBp) : "—") + " = " + esc(formatCents(amount)) + "</p>"
-    + "<p>" + stateBadge(esc, state) + "</p>" + steps(esc, state);
+    + "<p>" + stateBadge(esc, state) + "</p>" + steps(esc, state) + notes;
   if (inst) {
     const rows = [["Earned by", names[inst.earnedBy] || "—"]];
     if (relation !== "sponsor") rows.push(["Evidence: entry id", inst.entryId]);
@@ -158,8 +189,13 @@ export function renderAward(esc, { user, view }) {
     if (inst.soloRule === "first_ever_solo") rows.push(["First-ever solo attested by", (names[inst.attestedBy] || "—") + " at " + utc(inst.attestedAt)]);
     rows.push(["Payable amount", formatCents(inst.payableCents)], ["Payee", payee ? payee.name : "—"], ["Status", "Payable (recorded, not paid)"], ["Evidence commitment", inst.evidenceSha256]);
     instHtml += '<div class="sc-wrap">' + kv(esc, rows) + "</div>";
+  } else if (replaced) {
+    instHtml += '<p class="dim">Nothing more can happen on this award: it can\'t be confirmed, and no installment will be recorded for it.</p>';
   } else if (relation === "sponsor") {
     instHtml += '<p class="dim" id="scPrivacy">You see the progress state only. The student\'s logbook stays private; once the CFI confirms, you see the one qualifying flight\'s date and solo time.</p>';
+    if (state === "conflict") {
+      instHtml += '<div class="sc-note" role="note" id="scConflictSponsor">The recipient has been asked to review their record. This status updates by itself as soon as the record meets the rule. No flight details are shown here.</div>';
+    }
     if (!award.recipientId) {
       instHtml += '<div class="sc-note" role="note" id="scInviteStatus">The student hasn\'t redeemed the invite code yet.'
         + (invite && invite.state === "live" ? " The code you were shown is still valid until " + esc(String(invite.expiresAt).slice(0, 10)) + "." : " The last code has expired or was replaced.") + "</div>"
@@ -168,11 +204,18 @@ export function renderAward(esc, { user, view }) {
     }
   } else if (relation === "recipient") {
     const q = qualifyingEntriesForRule(entries, award, soloRule);
-    instHtml += q.length
-      ? '<p class="dim">Your logbook has a solo flight that fits this award. ' + esc(names[award.cfiId] || "Your CFI") + " confirms it" + (firstEver ? ", including that it was your first-ever solo" : "") + ".</p>"
-      : '<p class="dim">Log a flight with solo time dated ' + esc(award.startsOn) + " to " + esc(award.endsOn) + '. <a href="/cockpit/logbook">Open your logbook</a>.</p>';
-    if (priorSolo) instHtml += '<div class="sc-note" role="note" id="scPriorSolo">Your logbook already has a solo flight dated before this award started, so this award\'s first-ever rule can\'t be met. It stays at "' + esc(STATE_LABELS.pending) + '". The sponsor chooses the rule when the award is issued.</div>';
-    const outside = entries.filter((e) => soloTenths(e) > 0 && !(e.date >= award.startsOn && e.date <= award.endsOn)).length;
+    if (state === "conflict") {
+      instHtml += '<div class="sc-note" role="alert" id="scConflict"><b>Your logbook needs review for this award.</b> This award pays for your first-ever solo, but your logbook already has a solo flight dated before the award starts ('
+        + esc(award.startsOn) + "). Review "
+        + (conflict.length > 1 ? "these entries" : "this entry") + ": if it was logged in error, correct it and this award re-checks itself. If it was a real solo, this award can't count a later one; ask your sponsor to issue a replacement award for \"a solo flight during the award period\".</div>"
+        + '<ul class="sc-list" id="scConflictEntries">' + conflict.map((e) => '<li><span class="mono">' + esc(soloLine(e.date, e.soloTenths)) + '<br><span class="dim small">entry ' + esc(e.id) + "</span></span>"
+          + '<span><a class="btn sm" href="' + esc(e.reviewHref) + "?award=" + esc(award.id) + '" data-review-entry>Review entry</a> <a class="btn sm ghost" href="' + esc(e.logbookHref) + '">Open in logbook</a></span></li>').join("") + "</ul>";
+    } else {
+      instHtml += q.length
+        ? '<p class="dim">Your logbook has a solo flight that fits this award. ' + esc(names[award.cfiId] || "Your CFI") + " confirms it" + (firstEver ? ", including that it was your first-ever solo" : "") + ".</p>"
+        : '<p class="dim">Log a flight with solo time dated ' + esc(award.startsOn) + " to " + esc(award.endsOn) + '. <a href="/cockpit/logbook">Open your logbook</a>.</p>';
+    }
+    const outside = entries.filter((e) => soloTenths(e) > 0 && !(e.date >= award.startsOn && e.date <= award.endsOn) && !conflict.some((c) => c.id === e.id)).length;
     if (outside) instHtml += '<p class="dim small" id="scOutside">' + outside + " solo flight" + (outside > 1 ? "s are" : " is") + " outside the award period and do" + (outside > 1 ? "" : "es") + " not count.</p>";
   } else if (relation === "cfi") {
     const q = qualifyingEntriesForRule(entries, award, soloRule);
@@ -188,8 +231,9 @@ export function renderAward(esc, { user, view }) {
         instHtml += '<ul class="sc-list" id="scCandidates">' + q.map((e) => "<li><span class=\"mono\">" + esc(e.date) + " · solo " + esc(hours(soloTenths(e))) + (e.from ? " · " + esc(e.from) + (e.to && e.to !== e.from ? "→" + esc(e.to) : "") : "")
           + '<br><span class="dim small">entry ' + esc(e.id) + "</span></span>"
           + '<button class="btn sm" type="button" data-confirm-entry="' + esc(e.id) + '"' + (firstEver ? " disabled" : "") + ">" + (firstEver ? "Attest and confirm first-ever solo" : "Confirm solo flight") + "</button></li>").join("") + "</ul>";
-      } else if (priorSolo) {
-        instHtml += '<div class="sc-note" role="note" id="scPriorSolo">' + who + '\'s logbook shows a solo flight dated before this award started, so no flight can be attested as their first-ever solo. Nothing can be confirmed under this rule, and the award stays at "' + esc(STATE_LABELS.pending) + '".</div>'
+      } else if (state === "conflict") {
+        instHtml += '<div class="sc-note" role="note" id="scPriorSolo">' + who + '\'s logbook shows a solo flight dated before this award started, so no flight can be attested as their first-ever solo. There is no override: if it was logged in error the student corrects it (see the history below) and this page re-checks itself; if it was genuine, only a separately issued "a solo flight" award can count a later solo.</div>'
+          + '<ul class="sc-list" id="scConflictEntries">' + conflict.map((e) => '<li><span class="mono">' + esc(soloLine(e.date, e.soloTenths)) + "</span></li>").join("") + "</ul>"
           + '<p class="dim" id="scNoCandidates">No flight is available to confirm.</p>';
       } else {
         instHtml += '<p class="dim" id="scNoCandidates">No solo flight inside the award period yet.</p>';
@@ -198,11 +242,39 @@ export function renderAward(esc, { user, view }) {
     }
   }
   instHtml += "</section>";
+  let replaceHtml = "";
+  if (relation === "sponsor" && !replaced && !inst) {
+    const other = soloRule === "first_ever_solo" ? "any_solo" : "first_ever_solo";
+    const radio = (key) => '<label><input type="radio" name="replaceRule" value="' + key + '"' + (key === other ? " checked" : "") + "><span>" + esc(SOLO_RULES[key].label) + (key === soloRule ? " (current rule)" : "") + "</span></label>";
+    replaceHtml = '<section class="glass sc-card" id="scReplaceSection"><h2>Replace this award</h2>'
+      + '<p class="dim">The rule is locked when an award is issued. To change it, issue a replacement: this award is kept, marked replaced and linked to the new one, and can never become payable. Only the replacement can. Other terms are copied. '
+      + (award.recipientId ? "The recipient carries over, so no new code is needed." : "The recipient hasn't redeemed yet, so you get a new invite code and this award's code stops working.") + "</p>"
+      + '<form class="sc-form" id="scReplaceForm" novalidate><fieldset class="sc-radio"><legend>Rule for the replacement</legend>' + radio("first_ever_solo") + radio("any_solo") + "</fieldset>"
+      + '<div class="sc-actions"><button class="btn" type="submit" id="scReplace">Replace this award</button></div><p class="sc-msg" id="scReplaceMsg" role="status"></p></form>'
+      + '<div id="scReplaceResult" hidden><p id="scReplaceText"></p><p class="sc-code" id="scReplaceCode" hidden></p><div class="sc-actions"><a class="btn" id="scReplaceOpen" href="/scholarship">Open the replacement</a></div></div></section>';
+  }
   return head(esc, award.title, user)
-    + '<div class="sc-wrap" id="scAward" data-award="' + esc(award.id) + '" data-relation="' + esc(relation) + '">'
+    + '<div class="sc-wrap" id="scAward" data-award="' + esc(award.id) + '" data-relation="' + esc(relation) + '" data-status="' + esc(award.status) + '">'
     + '<section class="glass sc-card"><div class="eyebrow">' + esc(REL_LABEL[relation]) + " · Scholarship</div><h1>" + esc(award.title.toUpperCase()) + "</h1>"
     + terms + '<div class="sc-note" role="note">' + esc(PROTOTYPE) + "</div>"
-    + '<div class="sc-actions"><a class="btn ghost" href="/scholarship">All awards</a></div></section>' + instHtml + "</div>" + tail();
+    + '<div class="sc-actions"><a class="btn ghost" href="/scholarship">All awards</a></div></section>' + instHtml
+    + (relation === "sponsor" ? "" : historyHtml(esc, corrections, names)) + replaceHtml + "</div>" + tail();
+}
+
+export function renderEntryReview(esc, { user, entry, awards = [], back = "/scholarship" }) {
+  return head(esc, "Review a logbook entry", user)
+    + '<div class="sc-wrap"><section class="glass sc-card"><div class="eyebrow">Student · Logbook review</div><h1>REVIEW THIS ENTRY</h1>'
+    + '<p class="dim">If this flight was logged in error, correct it here. Every change to a solo-relevant entry is saved in an append-only history (old values, new values, who, when), and your scholarship awards re-check themselves right away. If it was a real flight, leave it alone.</p>'
+    + kv(esc, [["Entry", entry.id], ["Date", entry.date || "(none)"], ["Solo time", hours(entry.soloTenths)], ["Dual time", (entry.dual || 0).toFixed(1) + " h"]])
+    + (awards.length ? '<p class="dim">Active awards that re-check after a change: ' + esc(awards.map((a) => a.title).join(", ")) + ".</p>" : "")
+    + "</section>"
+    + '<section class="glass sc-card"><form class="sc-form" id="scEntryForm" data-entry="' + esc(entry.id) + '" data-back="' + esc(back) + '" novalidate>'
+    + '<div class="sc-row"><label>Flight date<input name="date" type="date" value="' + esc(entry.date) + '" required></label>'
+    + '<label>Solo hours<input name="solo" type="number" step="0.1" min="0" max="24" value="' + esc(String(entry.solo)) + '"></label></div>'
+    + '<label>Dual hours<input name="dual" type="number" step="0.1" min="0" max="24" value="' + esc(String(entry.dual)) + '"></label>'
+    + '<div class="sc-actions"><button class="btn" type="submit" id="scEntrySave">Save correction</button><a class="btn ghost" href="' + esc(back) + '">Back</a>'
+    + '<a class="btn ghost" href="/cockpit/logbook#entry-' + esc(entry.id) + '">Open in logbook</a></div>'
+    + '<p class="sc-msg" id="scMsg" role="status"></p></form></section></div>' + tail();
 }
 
 export function renderNotFound(esc, user) {

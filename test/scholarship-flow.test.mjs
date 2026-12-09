@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import pg from 'pg';
+import crypto from 'node:crypto';
 import { migrate } from '../pilotlog-cli/src/db.mjs';
 import { migrateAccountsV2 } from '../pilotlog-cli/src/lib/accounts/schemaV2.mjs';
 import { createSession } from '../pilotlog-cli/src/lib/accounts/sessions.mjs';
@@ -171,10 +172,10 @@ pgTest('end to end (default rule): issue -> invite code -> student redeems -> so
   } finally { await s.close(); }
 }));
 
-pgTest('a solo flight dated before the award period leaves the installment pending (and cannot be confirmed)', () => withSchema(async (pool) => {
+pgTest('a solo flight dated before the award period leaves an any-solo installment pending (and cannot be confirmed)', () => withSchema(async (pool) => {
   const s = await boot(pool);
   try {
-    const award = await createAward(s);
+    const award = await createAward(s, { soloRule: 'any_solo' });
     const early = await logFlight(s, { date: '2026-10-31', solo: 1.5 });
     const v = await view(s, 'student', award.id);
     assert.equal(v.body.installment.state, 'pending'); assert.deepEqual(v.body.qualifyingEntries, []);
@@ -452,10 +453,10 @@ pgTest('a student who soloed before the award: pending and refused under first-e
     // --- award A: default rule (first-ever) ---
     const a = await createAward(s);
     let st = await view(s, 'student', a.id);
-    assert.equal(st.body.installment.state, 'pending'); assert.equal(st.body.installment.label, 'Awaiting solo flight');
+    assert.equal(st.body.installment.state, 'conflict'); assert.equal(st.body.installment.label, "Current record doesn't meet this award's first-solo rule");
     assert.equal(st.body.priorSoloOnRecord, true); assert.deepEqual(st.body.qualifyingEntries, []);
-    assert.match(await (await s.call('student', 'GET', '/scholarship/awards/' + a.id)).text(), /first-ever rule can.t be met/);
-    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'pending', 'the sponsor sees only "Awaiting solo flight"');
+    assert.match(await (await s.call('student', 'GET', '/scholarship/awards/' + a.id)).text(), /Your logbook needs review/);
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'conflict', 'the sponsor sees only the conflict status');
     const cfi = await view(s, 'cfiAssigned', a.id);
     assert.deepEqual(cfi.body.qualifyingEntries, []); assert.equal(cfi.body.priorSoloOnRecord, true);
     // the UI does not let it go through: no confirm button, no attestation box
@@ -470,7 +471,7 @@ pgTest('a student who soloed before the award: pending and refused under first-e
     const priorTry = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: prior.id, attestFirstEver: true }));
     assert.equal(priorTry.status, 422); // dated before the award period
     assert.equal(await rowCount(pool, a.id), 0);
-    assert.equal((await view(s, 'student', a.id)).body.installment.state, 'pending');
+    assert.equal((await view(s, 'student', a.id)).body.installment.state, 'conflict');
     // --- award B: same student, same period, rule "a solo flight" ---
     const b = await createAward(s, { soloRule: 'any_solo' });
     st = await view(s, 'student', b.id);
@@ -685,3 +686,335 @@ test('no code path looks a recipient up by email (only the operator script and t
   }
   for (const f of ['scholarship.js', 'terms.js']) assert.ok(!/recipientEmail/.test(fs.readFileSync(path.join(ROOT, 'public/js/scholarship', f), 'utf8')), f);
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Conflict at redemption, correction (append-only history), automatic re-check, replacement (turn 2)
+// ---------------------------------------------------------------------------------------------------------------------
+const CONFLICT_LABEL = "Current record doesn't meet this award's first-solo rule";
+const putEntry = async (s, who, id, patch) => s.json(await s.call(who, 'PUT', '/api/cockpit/entries/' + id, patch));
+const corrections = async (pool) => (await pool.query('SELECT * FROM scholarship_entry_corrections ORDER BY id')).rows;
+const page = async (s, who, p) => (await s.call(who, 'GET', p)).text();
+
+pgTest('conflict at redemption: the student is told which entry needs review; the sponsor sees only the status, never the flight; no override', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const prior = await logFlight(s, { date: '2026-09-15', solo: 1.0, remarks: 'sample prior solo' });
+    const inPeriod = await logFlight(s, { date: '2026-12-05', solo: 1.1 });
+    const a = await createAward(s, undefined, null);
+    const red = await redeemCall(s, 'student', a.inviteCode);
+    // what the student sees at redemption: the entry's date, solo time and where to review it
+    assert.equal(red.status, 200); assert.equal(red.body.soloRule, 'first_ever_solo');
+    assert.deepEqual(red.body.conflict, [{ id: prior.id, date: '2026-09-15', soloTenths: 10, reviewHref: '/scholarship/entries/' + prior.id, logbookHref: '/cockpit/logbook#entry-' + prior.id }]);
+    // ... and on the award page
+    const stHtml = await page(s, 'student', '/scholarship/awards/' + a.id);
+    assert.match(stHtml, /id="scConflict"/); assert.match(stHtml, /Your logbook needs review/);
+    assert.ok(stHtml.includes('2026-09-15, solo 1.0 h'));
+    assert.ok(stHtml.includes('href="/scholarship/entries/' + prior.id + '?award=' + a.id + '"'));
+    assert.ok(stHtml.includes('/cockpit/logbook#entry-' + prior.id));
+    assert.ok(!stHtml.includes('entry ' + inPeriod.id), 'only the conflicting entry is listed');
+    const stJson = await view(s, 'student', a.id);
+    assert.equal(stJson.body.installment.state, 'conflict'); assert.equal(stJson.body.installment.label, CONFLICT_LABEL);
+    assert.deepEqual(stJson.body.conflict.entries.map((e) => e.id), [prior.id]);
+    // the review page is the student's own entry only
+    const rv = await s.call('student', 'GET', '/scholarship/entries/' + prior.id + '?award=' + a.id);
+    assert.equal(rv.status, 200); assert.match(await rv.text(), /id="scEntryForm"/);
+    const reviewHtml = await page(s, 'student', '/scholarship/entries/' + prior.id);
+    for (const h of [stHtml, reviewHtml]) assert.ok(!/<script(?![^>]*\ssrc=)|\sstyle=|\son[a-z]+=/i.test(h), 'strict CSP: no inline script, style or handlers');
+    assert.equal((await s.call('studentTwo', 'GET', '/scholarship/entries/' + prior.id)).status, 404);
+    assert.equal((await s.call('sponsor', 'GET', '/scholarship/entries/' + prior.id)).status, 404);
+    assert.equal((await s.call(null, 'GET', '/scholarship/entries/' + prior.id)).status, 401);
+    // what the sponsor sees: the recipient's name and the status, and nothing about the earlier flight
+    const sp = await view(s, 'sponsor', a.id);
+    assert.equal(sp.body.installment.state, 'conflict'); assert.equal(sp.body.installment.label, CONFLICT_LABEL);
+    assert.equal(sp.body.names[sp.body.award.recipientId], s.accts.student.name);
+    const wire = JSON.stringify(sp.body);
+    for (const secret of [prior.id, inPeriod.id, '2026-09-15', '2026-12-05', 'sample prior solo', '"conflict":', '"corrections"', 'priorSoloOnRecord', 'reviewHref', 'soloTenths']) {
+      assert.ok(!wire.includes(secret), 'sponsor JSON must not contain ' + secret);
+    }
+    assert.deepEqual(sp.body.qualifyingEntries, []);
+    const spHtml = await page(s, 'sponsor', '/scholarship/awards/' + a.id);
+    assert.ok(spHtml.includes(CONFLICT_LABEL.replaceAll("'", '&#39;')) || spHtml.includes(CONFLICT_LABEL));
+    for (const secret of [prior.id, inPeriod.id, '2026-09-15', '2026-12-05', 'sample prior solo', 'data-review-entry', 'id="scHistory"']) assert.ok(!spHtml.includes(secret), 'sponsor HTML must not contain ' + secret);
+    assert.ok(!(await page(s, 'sponsor', '/scholarship')).includes('2026-09-15'));
+    // no override: the CFI can't attest through it, and the API refuses
+    const refused = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: inPeriod.id, attestFirstEver: true }));
+    assert.equal(refused.status, 422); assert.equal(refused.body.code, 'prior_solo_on_record');
+    const cfiHtml = await page(s, 'cfiAssigned', '/scholarship/awards/' + a.id);
+    assert.ok(!cfiHtml.includes('data-confirm-entry') && !cfiHtml.includes('id="scAttest"'));
+    assert.match(cfiHtml, /There is no override/);
+    assert.equal(await rowCount(pool, a.id), 0);
+    // an any-solo award does not conflict, and the redemption response says so
+    const b = await createAward(s, { soloRule: 'any_solo' }, null);
+    const redB = await redeemCall(s, 'student', b.inviteCode);
+    assert.deepEqual(redB.body.conflict, []);
+    // nobody else gets the conflict (a redeem by a student with a clean logbook returns none)
+    const c = await createAward(s, undefined, null);
+    assert.deepEqual((await redeemCall(s, 'studentTwo', c.inviteCode)).body.conflict, []);
+  } finally { await s.close(); }
+}));
+
+pgTest('correction clears the conflict automatically, leaves an append-only history row, and the award reaches Payable through the normal CFI attestation', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const prior = await logFlight(s, { date: '2026-09-15', solo: 1.0, remarks: 'sample prior solo' });
+    const inPeriod = await logFlight(s, { date: '2026-12-05', solo: 1.1 });
+    const a = await createAward(s);
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'conflict');
+    // an unrelated edit (not date or solo time) is not a correction
+    assert.equal((await putEntry(s, 'student', prior.id, { remarks: 'typo fixed' })).status, 200);
+    assert.equal((await corrections(pool)).length, 0);
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'conflict');
+    // the student corrects the entry that was logged in error (it was a dual flight)
+    const fix = await putEntry(s, 'student', prior.id, { solo: 0, dual: 1.0 });
+    assert.equal(fix.status, 200, JSON.stringify(fix.body));
+    const hist = await corrections(pool);
+    assert.equal(hist.length, 1);
+    assert.deepEqual({ kind: hist[0].kind, entry: hist[0].entry_id, od: hist[0].old_date, ot: hist[0].old_solo_tenths, nd: hist[0].new_date, nt: hist[0].new_solo_tenths, by: hist[0].changed_by, student: hist[0].student_id },
+      { kind: 'edit', entry: prior.id, od: '2026-09-15', ot: 10, nd: '2026-09-15', nt: 0, by: s.accts.student.id, student: s.accts.student.id });
+    assert.ok(hist[0].changed_at instanceof Date);
+    assert.ok(!JSON.stringify(hist).includes('sample prior solo'), 'history copies only id, date and solo time');
+    // derived, not stored: the sponsor's status moved on its own, and nothing about it is stored on the award
+    const sp = await view(s, 'sponsor', a.id);
+    assert.equal(sp.body.installment.state, 'awaiting_cfi'); assert.equal(sp.body.installment.label, 'Flight logged, awaiting CFI confirmation');
+    const wire = JSON.stringify(sp.body);
+    for (const secret of [prior.id, '2026-09-15', '"corrections"', 'oldSoloTenths']) assert.ok(!wire.includes(secret), 'sponsor JSON must not contain ' + secret);
+    assert.ok(!(await page(s, 'sponsor', '/scholarship/awards/' + a.id)).includes('id="scHistory"'));
+    // the student's page: the conflict is gone and the history is shown
+    const st = await view(s, 'student', a.id);
+    assert.equal(st.body.installment.state, 'awaiting_cfi'); assert.deepEqual(st.body.conflict.entries, []);
+    assert.equal(st.body.corrections.length, 1); assert.equal(st.body.corrections[0].oldSoloTenths, 10); assert.equal(st.body.corrections[0].newSoloTenths, 0);
+    const stHtml = await page(s, 'student', '/scholarship/awards/' + a.id);
+    assert.ok(!stHtml.includes('id="scConflict"')); assert.match(stHtml, /id="scHistory"/); assert.match(stHtml, /2026-09-15, solo 1\.0 h → 2026-09-15, solo 0\.0 h/);
+    // the CFI sees the history too, and can now attest through the normal flow (attestation still required)
+    const cfi = await view(s, 'cfiAssigned', a.id);
+    assert.equal(cfi.body.corrections.length, 1); assert.deepEqual(cfi.body.qualifyingEntries.map((e) => e.id), [inPeriod.id]);
+    assert.equal((await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: inPeriod.id }))).body.code, 'attestation_required');
+    const ok = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: inPeriod.id, attestFirstEver: true }));
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal(ok.body.installment.attestedBy, s.accts.cfiAssigned.id);
+    assert.equal(await rowCount(pool, a.id), 1);
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'payable');
+    // the history is append-only: the database refuses to change or remove it
+    for (const sql of ["UPDATE scholarship_entry_corrections SET old_solo_tenths = 0", "DELETE FROM scholarship_entry_corrections", "TRUNCATE scholarship_entry_corrections"]) {
+      await assert.rejects(pool.query(sql), (e) => e.code === '23001' && /scholarship_append_only/.test(e.message), sql);
+    }
+    assert.equal((await corrections(pool)).length, 1);
+  } finally { await s.close(); }
+}));
+
+pgTest('correction by deleting the entry, and by moving its date, are recorded; a later edit that re-creates a conflict is caught again', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const prior = await logFlight(s, { date: '2026-09-15', solo: 0.8 });
+    const other = await logFlight(s, { date: '2026-10-01', solo: 0.5 });
+    const inPeriod = await logFlight(s, { date: '2026-12-05', solo: 1.1 });
+    const a = await createAward(s);
+    assert.equal((await view(s, 'student', a.id)).body.conflict.entries.length, 2);
+    // moving the date of one into the award period keeps it a solo, so that is the *qualifying* kind of flight, not a conflict
+    assert.equal((await putEntry(s, 'student', other.id, { date: '2026-12-06' })).status, 200);
+    let st = await view(s, 'student', a.id);
+    assert.deepEqual(st.body.conflict.entries.map((e) => e.id), [prior.id]); assert.equal(st.body.installment.state, 'conflict');
+    const del = await s.json(await s.call('student', 'DELETE', '/api/cockpit/entries/' + prior.id));
+    assert.equal(del.status, 200);
+    st = await view(s, 'student', a.id);
+    assert.equal(st.body.installment.state, 'awaiting_cfi'); assert.deepEqual(st.body.conflict.entries, []);
+    const hist = await corrections(pool);
+    assert.deepEqual(hist.map((h) => [h.kind, h.entry_id, h.old_date, h.old_solo_tenths, h.new_date, h.new_solo_tenths]),
+      [['edit', other.id, '2026-10-01', 5, '2026-12-06', 5], ['delete', prior.id, '2026-09-15', 8, null, null]]);
+    // a *new* solo logged before the award starts is a fresh conflict (the check re-runs on every read)
+    const late = await logFlight(s, { date: '2026-10-20', solo: 0.3 });
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'conflict');
+    assert.equal((await putEntry(s, 'student', late.id, { solo: 0 })).status, 200);
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'awaiting_cfi');
+    assert.equal((await corrections(pool)).length, 3);
+    // once confirmed, the confirmation is the record: later logbook edits do not flip a payable award back
+    const ok = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: inPeriod.id, attestFirstEver: true }));
+    assert.equal(ok.status, 201);
+    await logFlight(s, { date: '2026-08-01', solo: 2.0 });
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'payable');
+    // another student's edits never appear in this student's history
+    const two = await logFlight(s, { date: '2026-12-07', solo: 1.0 }, 'studentTwo');
+    await putEntry(s, 'studentTwo', two.id, { solo: 0 });
+    assert.equal((await view(s, 'student', a.id)).body.corrections.length, 3);
+  } finally { await s.close(); }
+}));
+
+const replaceCall = async (s, who, id, body = {}) => s.json(await s.call(who, 'POST', '/api/v2/scholarship/awards/' + id + '/replace', body));
+const confirmCall = async (s, award, entryId) => s.json(await s.call('cfiAssigned', 'POST', confirmUrl(award), { entryId }));
+const instIns = (awardId) => ["INSERT INTO scholarship_installments (id, award_id, rule_id, payable_cents, payee_id, earned_by_account_id, confirmed_by_account_id, entry_id, entry_date, entry_solo_tenths, evidence, evidence_salt, evidence_sha256, solo_rule)" +
+  " SELECT 'in_' || substr(md5(random()::text), 1, 16), a.id, r.id, 100000, a.payee_id, a.recipient_account_id, a.cfi_account_id, 'ffffffffffffffff', '2026-12-10', 14, '{}', $2, $3, r.solo_rule" +
+  " FROM scholarship_awards a JOIN scholarship_rules r ON r.award_id = a.id WHERE a.id = $1", [awardId, 'ab'.repeat(16), 'cd'.repeat(32)]];
+
+pgTest('replacing an award: the original is kept, marked replaced and linked; only the replacement can become payable; recipient carries over', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const flight = await logFlight(s, { date: '2026-12-05', solo: 1.1 });
+    const a = await createAward(s); // redeemed, first-ever
+    // guards: students, other sponsors and bad ids can't replace
+    assert.equal((await replaceCall(s, 'student', a.id, { soloRule: 'any_solo' })).status, 403);
+    assert.equal((await replaceCall(s, 'sponsor', 'aw_0000000000000000', { soloRule: 'any_solo' })).status, 404);
+    assert.equal((await replaceCall(s, 'sponsor', a.id, { soloRule: 'sometimes' })).status, 400);
+    assert.equal((await pool.query('SELECT status FROM scholarship_awards WHERE id = $1', [a.id])).rows[0].status, 'active');
+    const r = await replaceCall(s, 'sponsor', a.id, { soloRule: 'any_solo' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.replacesId, a.id); assert.equal(r.body.carriedOver, 'recipient'); assert.equal(r.body.inviteCode, null);
+    const rows = (await pool.query('SELECT id, status, replaced_by_award_id, replaces_award_id, replaced_at, recipient_account_id, amount_cents, cfi_account_id, payee_id FROM scholarship_awards ORDER BY created_at')).rows;
+    assert.equal(rows.length, 2, 'the original is kept, not deleted');
+    const [orig, repl] = rows;
+    assert.equal(orig.id, a.id); assert.equal(orig.status, 'replaced'); assert.equal(orig.replaced_by_award_id, r.body.id); assert.ok(orig.replaced_at);
+    assert.equal(repl.id, r.body.id); assert.equal(repl.status, 'active'); assert.equal(repl.replaces_award_id, a.id);
+    assert.equal(repl.recipient_account_id, orig.recipient_account_id); assert.equal(repl.amount_cents, orig.amount_cents); assert.equal(repl.cfi_account_id, orig.cfi_account_id);
+    assert.equal((await pool.query('SELECT solo_rule FROM scholarship_rules WHERE award_id = $1', [r.body.id])).rows[0].solo_rule, 'any_solo');
+    assert.equal((await pool.query('SELECT solo_rule FROM scholarship_rules WHERE award_id = $1', [a.id])).rows[0].solo_rule, 'first_ever_solo', 'the original keeps its locked rule');
+    const ev = async (id) => (await pool.query('SELECT event FROM scholarship_events WHERE award_id = $1 ORDER BY id', [id])).rows.map((x) => x.event);
+    assert.ok((await ev(a.id)).includes('award_replaced')); assert.ok((await ev(r.body.id)).includes('award_issued_as_replacement'));
+    // already replaced: can't replace twice
+    const again = await replaceCall(s, 'sponsor', a.id, { soloRule: 'first_ever_solo' });
+    assert.equal(again.status, 409); assert.equal(again.body.code, 'already_replaced');
+    // confirms on the original return a clear error and write nothing
+    for (const body of [{ entryId: flight.id, attestFirstEver: true }, { entryId: flight.id }]) {
+      const c = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), body));
+      assert.equal(c.status, 409); assert.equal(c.body.code, 'award_replaced'); assert.equal(c.body.replacedBy, r.body.id);
+      assert.match(c.body.error, /replaced by another award and can no longer be confirmed/);
+    }
+    assert.equal(await rowCount(pool, a.id), 0);
+    // the original is shown as replaced, non-payable, with a link to the replacement; never offers a confirm button
+    for (const who of ['sponsor', 'student', 'cfiAssigned']) {
+      const v = await view(s, who, a.id);
+      assert.equal(v.body.installment.state, 'replaced'); assert.equal(v.body.replacedBy.id, r.body.id);
+      const html = await page(s, who, '/scholarship/awards/' + a.id);
+      assert.match(html, /id="scReplaced"/); assert.ok(html.includes('href="/scholarship/awards/' + r.body.id + '"'));
+      assert.ok(!html.includes('data-confirm-entry') && !html.includes('id="scReplaceForm"') && !html.includes('id="scReissue"'));
+      const rv = await view(s, who, r.body.id);
+      assert.equal(rv.body.replaces.id, a.id);
+      assert.match(await page(s, who, '/scholarship/awards/' + r.body.id), /id="scReplaces"/);
+    }
+    assert.match(await page(s, 'sponsor', '/scholarship'), /Replaced: not payable/);
+    // the replacement goes through the normal flow; the original stays non-payable
+    const ok = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(r.body), { entryId: flight.id }));
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal((await view(s, 'sponsor', r.body.id)).body.installment.state, 'payable');
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'replaced');
+    assert.equal(await rowCount(pool, a.id), 0);
+    // a payable award can't be replaced
+    const late = await replaceCall(s, 'sponsor', r.body.id, { soloRule: 'first_ever_solo' });
+    assert.equal(late.status, 409); assert.equal(late.body.code, 'already_payable');
+    // the database refuses on its own (no app code): an installment on the replaced award, un-replacing, and deleting an award
+    await assert.rejects(pool.query(...instIns(a.id)), (e) => e.code === '23514' && /scholarship_award_not_active/.test(e.message));
+    await assert.rejects(pool.query("UPDATE scholarship_awards SET status = 'active' WHERE id = $1", [a.id]), (e) => /scholarship_award_replaced|scholarship_awards_replaced_ck/.test(e.message));
+    await assert.rejects(pool.query("UPDATE scholarship_awards SET replaced_by_award_id = NULL, status = 'active', replaced_at = NULL WHERE id = $1", [a.id]), (e) => /scholarship_award_replaced/.test(e.message));
+    await assert.rejects(pool.query("DELETE FROM scholarship_awards WHERE id = $1", [a.id]), (e) => /scholarship_append_only/.test(e.message));
+    await assert.rejects(pool.query("UPDATE scholarship_awards SET status = 'replaced', replaced_by_award_id = $2, replaced_at = now() WHERE id = $1", [r.body.id, a.id]), (e) => /scholarship_award_payable/.test(e.message));
+    assert.equal(await rowCount(pool, a.id), 0);
+  } finally { await s.close(); }
+}));
+
+pgTest('replacing an award whose code was never redeemed: the old code stops working, the replacement gets a new single-use code', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const a = await createAward(s, undefined, null);
+    const r = await replaceCall(s, 'sponsor', a.id, { soloRule: 'any_solo' });
+    assert.equal(r.status, 201); assert.equal(r.body.carriedOver, 'new_invite'); assert.match(r.body.inviteCode, /^SCH-/); assert.notEqual(r.body.inviteCode, a.inviteCode);
+    assert.equal((await redeemCall(s, 'student', a.inviteCode)).status, 400, 'the original code is revoked');
+    assert.equal((await pool.query('SELECT recipient_account_id FROM scholarship_awards WHERE id = $1', [a.id])).rows[0].recipient_account_id, null);
+    assert.equal((await reissueCall(s, a.id)).status, 409);
+    const ok = await redeemCall(s, 'student', r.body.inviteCode);
+    assert.equal(ok.status, 200); assert.equal(ok.body.id, r.body.id);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM scholarship_invites WHERE award_id = $1 AND redeemed_at IS NULL AND revoked_at IS NULL', [a.id])).rows[0].n, 0);
+    // a rule change shows up in the replacement's conflict check: first-ever -> any-solo clears a genuine prior solo for the new award
+    const prior = await logFlight(s, { date: '2026-09-15', solo: 1.0 });
+    await logFlight(s, { date: '2026-12-05', solo: 1.1 });
+    assert.equal((await view(s, 'student', r.body.id)).body.installment.state, 'awaiting_cfi');
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'replaced');
+    assert.equal((await view(s, 'student', a.id)).status, 404, 'the student was never a party to the original');
+    assert.ok(prior.id);
+  } finally { await s.close(); }
+}));
+const reissueCall = async (s, id) => s.json(await s.call('sponsor', 'POST', '/api/v2/scholarship/awards/' + id + '/invite', {}));
+
+pgTest('race: concurrent confirms vs a replace can never leave a replaced award payable (row lock in the app, triggers in the database)', () => withSchema(async (pool, url) => {
+  const s = await boot(pool);
+  try {
+    const flight = await logFlight(s, { date: '2026-12-05', solo: 1.1 });
+    let replacedWins = 0, confirmWins = 0;
+    for (let round = 0; round < 8; round++) {
+      const a = await createAward(s, { soloRule: 'any_solo' });
+      const calls = [];
+      for (let i = 0; i < 6; i++) calls.push(confirmCall(s, a, flight.id));
+      calls.splice(round % 4, 0, replaceCall(s, 'sponsor', a.id, { soloRule: 'any_solo' }));
+      const out = await Promise.all(calls);
+      const rep = out.find((x) => x.body.replacesId || x.body.code === 'already_payable' || x.body.code === 'already_replaced');
+      const confirms = out.filter((x) => x !== rep);
+      const orig = (await pool.query('SELECT status, replaced_by_award_id FROM scholarship_awards WHERE id = $1', [a.id])).rows[0];
+      const n = await rowCount(pool, a.id);
+      if (orig.status === 'replaced') {
+        replacedWins++;
+        assert.equal(rep.status, 201); assert.equal(n, 0, 'a replaced award has no installment');
+        assert.ok(confirms.every((x) => x.status === 409 && x.body.code === 'award_replaced'), JSON.stringify(confirms.map((x) => x.body)));
+      } else {
+        confirmWins++;
+        assert.equal(rep.status, 409); assert.equal(rep.body.code, 'already_payable'); assert.equal(n, 1);
+        assert.equal(confirms.filter((x) => x.status === 201).length, 1);
+      }
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM scholarship_installments i JOIN scholarship_awards w ON w.id = i.award_id WHERE w.status = 'replaced'")).rows[0].n, 0);
+    }
+    assert.equal(replacedWins + confirmWins, 8);
+  } finally { await s.close(); }
+
+  // The same guarantee with no app code at all: two raw connections, both orders.
+  const s2 = await boot(pool);
+  const mk = async () => { const c = new pg.Client({ connectionString: url }); await c.connect(); return c; };
+  try {
+    const flight = await logFlight(s2, { date: '2026-12-05', solo: 1.1 });
+    assert.ok(flight.id);
+    const flightAward = async () => { const a = await createAward(s2, { soloRule: 'any_solo' }); return a.id; };
+    const replacement = async (c, origId) => {
+      const o = (await c.query('SELECT * FROM scholarship_awards WHERE id = $1', [origId])).rows[0];
+      const nid = 'aw_' + crypto.randomBytes(8).toString('hex');
+      await c.query("INSERT INTO scholarship_awards (id, sponsor_account_id, recipient_account_id, cfi_account_id, payee_id, title, amount_cents, starts_on, ends_on, replaces_award_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        [nid, o.sponsor_account_id, o.recipient_account_id, o.cfi_account_id, o.payee_id, o.title, o.amount_cents, o.starts_on, o.ends_on, origId]);
+      return nid;
+    };
+    const pending = (p) => Promise.race([p.then(() => 'done', () => 'done'), new Promise((r) => setTimeout(() => r('waiting'), 400))]);
+    // (1) installment inserted first (uncommitted); a concurrent replace must wait, then be refused
+    {
+      const id = await flightAward(); const c1 = await mk(), c2 = await mk();
+      await c1.query('BEGIN'); await c1.query(...instIns(id));
+      await c2.query('BEGIN'); const nid = await replacement(c2, id);
+      const upd = c2.query("UPDATE scholarship_awards SET status = 'replaced', replaced_by_award_id = $2, replaced_at = now() WHERE id = $1", [id, nid]);
+      const outcome = upd.then(() => 'replaced', (e) => e.message);
+      assert.equal(await pending(upd), 'waiting', 'the replace waits for the in-flight installment');
+      await c1.query('COMMIT');
+      assert.match(await outcome, /scholarship_award_payable/);
+      await c2.query('ROLLBACK'); await c1.end(); await c2.end();
+      assert.equal((await pool.query('SELECT status FROM scholarship_awards WHERE id = $1', [id])).rows[0].status, 'active');
+      assert.equal(await rowCount(pool, id), 1);
+    }
+    // (2) replace first (uncommitted); a concurrent installment insert must wait, then be refused
+    {
+      const id = await flightAward(); const c1 = await mk(), c2 = await mk();
+      await c2.query('BEGIN'); const nid = await replacement(c2, id);
+      await c2.query("UPDATE scholarship_awards SET status = 'replaced', replaced_by_award_id = $2, replaced_at = now() WHERE id = $1", [id, nid]);
+      await c1.query('BEGIN');
+      const ins = c1.query(...instIns(id));
+      const outcome = ins.then(() => 'inserted', (e) => e.message);
+      assert.equal(await pending(ins), 'waiting', 'the installment waits for the in-flight replace');
+      await c2.query('COMMIT');
+      assert.match(await outcome, /scholarship_award_not_active/);
+      await c1.query('ROLLBACK'); await c1.end(); await c2.end();
+      assert.equal(await rowCount(pool, id), 0);
+    }
+  } finally { await s2.close(); }
+}));
+
+pgTest('migration rollback also removes the trigger on student_docs and the scholarship functions; re-apply restores them', () => withSchema(async (pool) => {
+  await migrateScholarship(pool);
+  const trig = async () => (await pool.query("SELECT count(*)::int AS n FROM pg_trigger WHERE tgname LIKE 'scholarship_%' AND NOT tgisinternal")).rows[0].n;
+  const fns = async () => (await pool.query("SELECT count(*)::int AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname LIKE 'scholarship_%' AND n.nspname = current_schema()")).rows[0].n;
+  assert.ok((await trig()) >= 6); assert.equal(await fns(), 5);
+  await rollbackScholarship(pool);
+  assert.equal(await trig(), 0); assert.equal(await fns(), 0);
+  assert.equal((await pool.query("SELECT to_regclass('student_docs') AS t")).rows[0].t !== null, true, 'student_docs itself is untouched');
+  await migrateScholarship(pool);
+  assert.ok((await trig()) >= 6); assert.equal(await fns(), 5);
+}));

@@ -12,7 +12,12 @@
  *                                                  (soloRule: first_ever_solo (default) | any_solo). There is no recipient
  *                                                  lookup: a recipientEmail in the body is never read.
  *   POST /api/v2/scholarship/awards/:id/invite     sponsor replaces an unredeemed invite code (returned once)
- *   POST /api/v2/scholarship/redeem                signed-in student redeems {code}; every failure gets the same 400
+ *   POST /api/v2/scholarship/awards/:id/replace    sponsor replaces an award (the rule is locked at issue, so this is how it
+ *                                                  changes): the original is kept, marked replaced and linked; terms copy over
+ *                                                  unless overridden; the recipient carries over if redeemed, else a new code
+ *   GET  /scholarship/entries/:id                  the student's own logbook entry: review / correct it (date, solo, dual)
+ *   POST /api/v2/scholarship/redeem                signed-in student redeems {code}; every failure gets the same 400; on
+ *                                                  success also returns conflict[] (solo entries before the award starts)
  *   POST /api/v2/scholarship/awards/:id/confirm    assigned CFI confirms {entryId, ruleId?, attestFirstEver?}; under
  *                                                  first_ever_solo attestFirstEver must be exactly true (else 422)
  *
@@ -23,7 +28,7 @@
 import { sameOriginWritesV2 } from "../accounts/http.mjs";
 import { STRICT_CSP } from "../cockpit/csp.mjs";
 import { createScholarshipStore, ScholarshipError } from "./store.mjs";
-import { renderHub, renderNewAward, renderAward, renderRedeem, renderNotFound, renderForbidden, renderSignInNeeded, viewerUser } from "./pages.mjs";
+import { renderHub, renderNewAward, renderAward, renderRedeem, renderEntryReview, renderNotFound, renderForbidden, renderSignInNeeded, viewerUser } from "./pages.mjs";
 import { installmentCents, qualifyingEntriesForRule, SOLO_RULES, STATE_LABELS } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_HEADERS = Object.freeze({
@@ -39,7 +44,7 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
   const wrap = (fn, json = false) => async (req, res) => {
     try { await fn(req, res); } catch (err) {
       if (err instanceof ScholarshipError) {
-        if (json) return res.status(err.status).set("Cache-Control", "no-store").json({ ok: false, error: err.message, code: err.code });
+        if (json) return res.status(err.status).set("Cache-Control", "no-store").json({ ok: false, error: err.message, code: err.code, ...(err.extra || {}) });
         return html(res, err.status, renderForbidden(esc, null, err.message));
       }
       console.error("[scholarship] " + req.method + " " + req.path + ": " + err.message);
@@ -70,6 +75,14 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     if (!actor(req)) return html(res, 401, renderSignInNeeded(esc));
     const w = await who(req);
     html(res, 200, renderRedeem(esc, { user: w.user }));
+  }));
+
+  app.get("/scholarship/entries/:id", wrap(async (req, res) => {
+    if (!actor(req)) return html(res, 401, renderSignInNeeded(esc));
+    const w = await who(req);
+    const found = await store.entryForReview(w.id, req.params.id);
+    if (!found) return html(res, 404, renderNotFound(esc, w.user));
+    html(res, 200, renderEntryReview(esc, { user: w.user, ...found, back: /^aw_[0-9a-f]{16}$/.test(String(req.query.award || "")) ? "/scholarship/awards/" + req.query.award : "/scholarship" }));
   }));
 
   app.get("/scholarship/awards/:id", wrap(async (req, res) => {
@@ -103,6 +116,19 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
       inviteExpiresAt: out.inviteExpiresAt, href: "/scholarship/awards/" + out.id });
   }, true));
 
+  app.post("/api/v2/scholarship/awards/:id/replace", guard, wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const id = actor(req);
+    if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
+    const b = req.body || {};
+    const out = await store.replaceAward(id, req.params.id, {
+      title: b.title, cfiAccountId: b.cfiAccountId, payeeId: b.payeeId, startsOn: b.startsOn, endsOn: b.endsOn,
+      amount: b.amount, percent: b.percent, soloRule: b.soloRule,
+    });
+    res.status(201).json({ ok: true, id: out.id, replacesId: out.replacesId, soloRule: out.soloRule, carriedOver: out.carriedOver,
+      inviteCode: out.inviteCode, inviteExpiresAt: out.inviteExpiresAt, href: "/scholarship/awards/" + out.id });
+  }, true));
+
   app.post("/api/v2/scholarship/awards/:id/invite", guard, wrap(async (req, res) => {
     res.set("Cache-Control", "no-store");
     const id = actor(req);
@@ -116,7 +142,8 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     const id = actor(req);
     if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
     const out = await store.redeemInvite(id, typeof req.body?.code === "string" ? req.body.code : "");
-    res.status(200).json({ ok: true, id: out.id, href: "/scholarship/awards/" + out.id });
+    // conflict: solo flights dated before the award starts (first-ever rule only), so the student hears about it right now
+    res.status(200).json({ ok: true, id: out.id, href: "/scholarship/awards/" + out.id, soloRule: out.soloRule, conflict: out.conflict });
   }, true));
 
   app.post("/api/v2/scholarship/awards/:id/confirm", guard, wrap(async (req, res) => {
@@ -139,22 +166,27 @@ const ruleInfo = (key) => ({ key, label: (SOLO_RULES[key] || SOLO_RULES.first_ev
 /**
  * JSON view. PRIVACY: the sponsor never receives logbook entries, entry ids, or any other flight. They get the recipient's
  * name (in names), a progress state, and, once confirmed, only the qualifying flight's date and solo time plus who
- * confirmed it and when, the amount and the payee. The student and the assigned CFI get the entries that satisfy the rule.
+ * confirmed it and when, the amount and the payee. During a first-ever conflict the sponsor gets the state
+ * "conflict" and nothing about which flight. The student and the assigned CFI get the entries that satisfy the rule, the
+ * conflicting entries and the correction history.
  */
 export function publicView(view) {
-  const { relation, award, rule, soloRule, installment: inst, state, priorSolo, invite, payee, entries, names } = view;
+  const { relation, award, rule, soloRule, installment: inst, state, conflict, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
   let record = inst;
   if (inst && relation === "sponsor") {
     // Only the qualifying flight's date + solo time. Not its entry id.
     const { entryId, ...rest } = inst; // eslint-disable-line no-unused-vars
     record = rest;
   }
+  const party = relation === "sponsor" ? {} : { conflict: { entries: conflict }, corrections };
   return {
     relation, award: { ...award }, payee, names,
     soloRule: ruleInfo(soloRule),
     rule: rule ? { id: rule.id, milestone: rule.milestone, percentBp: rule.percentBp, soloRule, installmentCents: installmentCents(award.amountCents, rule.percentBp) } : null,
     installment: { state, label: STATE_LABELS[state], record },
-    ...(relation === "sponsor" ? { invite } : { priorSoloOnRecord: priorSolo }),
+    replacedBy, replaces,
+    ...(relation === "sponsor" ? { invite } : { priorSoloOnRecord: conflict.length > 0 }),
+    ...party,
     qualifyingEntries: relation === "sponsor" ? [] : qualifyingEntriesForRule(entries, award, soloRule).map((e) => ({ id: e.id, date: e.date, solo: e.solo })),
   };
 }

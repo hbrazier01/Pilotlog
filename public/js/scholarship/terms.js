@@ -126,6 +126,17 @@ export function hasSoloBeforePeriod(entries, award) {
   });
 }
 
+/**
+ * The solo entries that make the first-ever rule impossible to meet: solo flights dated before the award starts (or with no
+ * usable date). Empty under any_solo. These are what the student is asked to review. Pure.
+ */
+export function conflictEntries(entries, award, soloRule = DEFAULT_SOLO_RULE) {
+  if (soloRule !== 'first_ever_solo') return [];
+  return (Array.isArray(entries) ? entries : [])
+    .filter((e) => e && soloTenths(e) > 0 && (!isIsoDate(String(e.date || '')) || String(e.date) < award.startsOn))
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id).localeCompare(String(b.id)));
+}
+
 /** Does this entry satisfy the chosen rule's flight test? (the CFI attestation is checked separately, on the server) */
 export function entryQualifiesForRule(entry, entries, award, soloRule = DEFAULT_SOLO_RULE) {
   const q = entryQualifies(entry, award);
@@ -147,13 +158,18 @@ export function qualifyingEntries(entries, award) {
 }
 
 /**
- * Progress state, derived. Only "payable" is stored (one row per rule, enforced by a UNIQUE constraint).
+ * Progress state, derived on every read (never stored, so it can't go stale when a logbook entry is corrected).
+ * Only the "payable" installment row is stored (one row per rule, enforced by a UNIQUE constraint).
+ *   replaced          the award was replaced by another one; it can never become payable
  *   payable           a confirmation row exists
+ *   conflict          first-ever rule, no confirmation yet, and the logbook shows a solo before the award starts
  *   awaiting_cfi      no confirmation yet, and the recipient's logbook has a flight that satisfies the chosen rule
- *   pending           no confirmation and no such flight (the label is "Awaiting solo flight")
+ *   pending           none of the above (the label is "Awaiting solo flight")
  */
-export function installmentState({ confirmation = null, entries = [], award, soloRule = DEFAULT_SOLO_RULE }) {
+export function installmentState({ confirmation = null, entries = [], award, soloRule = DEFAULT_SOLO_RULE, replaced = false }) {
   if (confirmation) return 'payable';
+  if (replaced) return 'replaced';
+  if (conflictEntries(entries, award, soloRule).length) return 'conflict';
   return qualifyingEntriesForRule(entries, award, soloRule).length ? 'awaiting_cfi' : 'pending';
 }
 
@@ -161,4 +177,6 @@ export const STATE_LABELS = Object.freeze({
   pending: 'Awaiting solo flight',
   awaiting_cfi: 'Flight logged, awaiting CFI confirmation',
   payable: 'Payable',
+  conflict: "Current record doesn't meet this award's first-solo rule",
+  replaced: "Replaced: can't become payable",
 });

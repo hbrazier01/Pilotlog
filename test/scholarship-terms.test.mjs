@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
   parseDollarsToCents, parsePercentToBp, installmentCents, formatCents, formatBp, entryQualifies, qualifyingEntries,
-  installmentState, soloTenths, STATE_LABELS, SOLO_RULES, DEFAULT_SOLO_RULE, hasEarlierSolo, hasSoloBeforePeriod, entryQualifiesForRule, qualifyingEntriesForRule,
+  installmentState, soloTenths, STATE_LABELS, SOLO_RULES, DEFAULT_SOLO_RULE, hasEarlierSolo, conflictEntries, hasSoloBeforePeriod, entryQualifiesForRule, qualifyingEntriesForRule,
 } from '../public/js/scholarship/terms.js';
 import { newInviteCode, normalizeInviteCode, hashInviteCode } from '../pilotlog-cli/src/lib/scholarship/store.mjs';
 import { canonicalJson, evidenceCommitment } from '../pilotlog-cli/src/lib/scholarship/store.mjs';
@@ -72,13 +72,13 @@ test('rule choice: the default is first-ever solo; the sponsor can pick "a solo 
   assert.equal(SOLO_RULES.any_solo.label, 'A solo flight during the award period');
   // no soloRule argument = the default rule
   const prior = [e('aaaaaaaaaaaaaaaa', '2026-09-15', 1.0), e('bbbbbbbbbbbbbbbb', '2026-12-05', 1.1)];
-  assert.equal(installmentState({ entries: prior, award: AWARD }), 'pending');
+  assert.equal(installmentState({ entries: prior, award: AWARD }), 'conflict');
 });
 
-test('first-ever rule: a student who soloed before the award stays pending; the same logbook qualifies under "a solo flight"', () => {
+test('first-ever rule: a student who soloed before the award is in conflict; the same logbook qualifies under "a solo flight"', () => {
   const prior = [e('aaaaaaaaaaaaaaaa', '2026-09-15', 1.0), e('bbbbbbbbbbbbbbbb', '2026-12-05', 1.1)];
   assert.equal(hasSoloBeforePeriod(prior, AWARD), true);
-  assert.equal(installmentState({ entries: prior, award: AWARD, soloRule: 'first_ever_solo' }), 'pending');
+  assert.equal(installmentState({ entries: prior, award: AWARD, soloRule: 'first_ever_solo' }), 'conflict');
   assert.deepEqual(qualifyingEntriesForRule(prior, AWARD, 'first_ever_solo'), []);
   const r = entryQualifiesForRule(prior[1], prior, AWARD, 'first_ever_solo');
   assert.equal(r.ok, false); assert.equal(r.code, 'prior_solo_on_record');
@@ -159,4 +159,22 @@ test('scholarship code never imports Mission Map (the two milestone rules stay s
     assert.ok(!/missionMap/i.test(s.replace(/\/\*[\s\S]*?\*\//g, '')), f);
   }
   assert.ok(!/missionMap/i.test(fs.readFileSync(new URL('../public/js/scholarship/terms.js', import.meta.url), 'utf8')));
+});
+
+test('conflict and replaced states: conflict is first-ever only, lists only solos before the award, and clears when the record is corrected; replaced always wins', () => {
+  const prior = [e('aaaaaaaaaaaaaaaa', '2026-09-15', 1.0), e('bbbbbbbbbbbbbbbb', '2026-12-05', 1.1), e('cccccccccccccccc', '2026-10-01', 0, { dual: 1.0 })];
+  assert.deepEqual(conflictEntries(prior, AWARD, 'first_ever_solo').map((x) => x.id), ['aaaaaaaaaaaaaaaa']);
+  assert.deepEqual(conflictEntries(prior, AWARD, 'any_solo'), [], 'no conflict under "a solo flight"');
+  assert.equal(installmentState({ entries: prior, award: AWARD, soloRule: 'first_ever_solo' }), 'conflict');
+  assert.equal(STATE_LABELS.conflict, "Current record doesn't meet this award's first-solo rule");
+  // correcting the entry (solo -> 0) clears it, derived from the record each time
+  const fixed = [e('aaaaaaaaaaaaaaaa', '2026-09-15', 0, { dual: 1.0 }), prior[1]];
+  assert.deepEqual(conflictEntries(fixed, AWARD, 'first_ever_solo'), []);
+  assert.equal(installmentState({ entries: fixed, award: AWARD, soloRule: 'first_ever_solo' }), 'awaiting_cfi');
+  // an entry moved to inside the award period stops being a conflict
+  assert.deepEqual(conflictEntries([e('aaaaaaaaaaaaaaaa', '2026-11-02', 1.0)], AWARD, 'first_ever_solo'), []);
+  // a replaced award is replaced whatever the logbook says, and a confirmation can't coexist with it
+  assert.equal(installmentState({ entries: prior, award: AWARD, soloRule: 'first_ever_solo', replaced: true }), 'replaced');
+  assert.equal(installmentState({ entries: fixed, award: AWARD, soloRule: 'any_solo', replaced: true }), 'replaced');
+  assert.equal(STATE_LABELS.replaced, "Replaced: can't become payable");
 });

@@ -3,7 +3,7 @@
  *
  * Runs only when PILOTLOG_ACCOUNTS_V2 and PILOTLOG_ENABLE_SCHOLARSHIP are both on (db.mjs migrate()), after the
  * accounts v2 schema. Same pattern as countdownStore.mjs:
- *   up    : CREATE TABLE / INDEX IF NOT EXISTS for seven new scholarship_* tables (+ a ddl row in accounts_migration_log).
+ *   up    : CREATE TABLE / INDEX IF NOT EXISTS for eight new scholarship_* tables, three trigger functions and their triggers (+ a ddl row in accounts_migration_log).
  *           Purely additive: no existing table, column, constraint or row is changed.
  *   down  : DROP TABLE IF EXISTS for those six tables only (+ removes the ddl log row). Nothing else is touched.
  * Both are idempotent and serialised with a transaction-scoped advisory lock.
@@ -25,7 +25,7 @@ export const SCHOLARSHIP_MIGRATION = "scholarship_001_awards";
 const LOCK_KEY = 727006;
 
 export const SCHOLARSHIP_TABLES = Object.freeze([
-  "scholarship_events", "scholarship_installments", "scholarship_invites", "scholarship_rules", "scholarship_awards", "scholarship_payees", "scholarship_roles",
+  "scholarship_entry_corrections", "scholarship_events", "scholarship_installments", "scholarship_invites", "scholarship_rules", "scholarship_awards", "scholarship_payees", "scholarship_roles",
 ]);
 
 export const SCHOLARSHIP_UP_SQL = `
@@ -55,15 +55,24 @@ CREATE TABLE IF NOT EXISTS scholarship_awards (
   currency             TEXT        NOT NULL DEFAULT 'USD' CHECK (currency = 'USD'),
   starts_on            DATE        NOT NULL,
   ends_on              DATE        NOT NULL,
-  status               TEXT        NOT NULL DEFAULT 'active' CHECK (status IN ('active')),
+  status               TEXT        NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'replaced')),
+  -- Replacement chain. The rule is locked at issuance; to change it the sponsor issues a replacement. The original is kept
+  -- (never deleted), marked 'replaced' and linked both ways. Only an 'active' award can ever get an installment.
+  replaced_by_award_id TEXT        REFERENCES scholarship_awards(id),
+  replaced_at          TIMESTAMPTZ,
+  replaces_award_id    TEXT        REFERENCES scholarship_awards(id),
   created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT scholarship_awards_period_ck CHECK (ends_on >= starts_on),
+  CONSTRAINT scholarship_awards_replaced_ck CHECK ((status = 'replaced') = (replaced_by_award_id IS NOT NULL AND replaced_at IS NOT NULL)),
+  CONSTRAINT scholarship_awards_replace_self_ck CHECK (replaced_by_award_id IS DISTINCT FROM id AND replaces_award_id IS DISTINCT FROM id),
   CONSTRAINT scholarship_awards_parties_ck CHECK (recipient_account_id <> cfi_account_id
     AND recipient_account_id <> sponsor_account_id AND cfi_account_id <> sponsor_account_id)
 );
 CREATE INDEX IF NOT EXISTS scholarship_awards_sponsor_idx   ON scholarship_awards (sponsor_account_id);
 CREATE INDEX IF NOT EXISTS scholarship_awards_recipient_idx ON scholarship_awards (recipient_account_id);
 CREATE INDEX IF NOT EXISTS scholarship_awards_cfi_idx       ON scholarship_awards (cfi_account_id);
+CREATE UNIQUE INDEX IF NOT EXISTS scholarship_awards_replaced_by_uq ON scholarship_awards (replaced_by_award_id) WHERE replaced_by_award_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS scholarship_awards_replaces_uq    ON scholarship_awards (replaces_award_id) WHERE replaces_award_id IS NOT NULL;
 
 -- Milestone rules of an award. One rule per milestone per award (one milestone per award in this prototype). Percent in
 -- basis points (2000 = 20%). solo_rule is the sponsor's choice at issue time: first_ever_solo (default) or any_solo.
@@ -135,9 +144,117 @@ CREATE TABLE IF NOT EXISTS scholarship_events (
   detail      JSONB       NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS scholarship_events_award_idx ON scholarship_events (award_id, at);
+
+-- Append-only history of corrections to solo-relevant logbook entries (edit or delete: old values, new values, who, when).
+-- Written by a trigger on student_docs, so every path that rewrites a student's logbook is covered, in the same transaction.
+-- Only the entry's id, date and solo time are copied (never remarks, aircraft or airports). UPDATE, DELETE and TRUNCATE are refused.
+CREATE TABLE IF NOT EXISTS scholarship_entry_corrections (
+  id                BIGSERIAL   PRIMARY KEY,
+  student_id        TEXT        NOT NULL REFERENCES students(id),
+  entry_id          TEXT        NOT NULL,
+  kind              TEXT        NOT NULL CHECK (kind IN ('edit', 'delete')),
+  old_date          TEXT,
+  old_solo_tenths   INT         NOT NULL CHECK (old_solo_tenths >= 0),
+  new_date          TEXT,
+  new_solo_tenths   INT         CHECK (new_solo_tenths >= 0),
+  changed_by        TEXT        NOT NULL REFERENCES students(id),
+  changed_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT scholarship_entry_corrections_kind_ck CHECK ((kind = 'delete') = (new_solo_tenths IS NULL))
+);
+CREATE INDEX IF NOT EXISTS scholarship_entry_corrections_student_idx ON scholarship_entry_corrections (student_id, changed_at);
+
+CREATE OR REPLACE FUNCTION scholarship_refuse_change() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  RAISE EXCEPTION 'scholarship_append_only: % on % is not allowed', TG_OP, TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
+END
+$fn$;
+DROP TRIGGER IF EXISTS scholarship_entry_corrections_append_only ON scholarship_entry_corrections;
+CREATE TRIGGER scholarship_entry_corrections_append_only BEFORE UPDATE OR DELETE ON scholarship_entry_corrections
+  FOR EACH ROW EXECUTE FUNCTION scholarship_refuse_change();
+DROP TRIGGER IF EXISTS scholarship_entry_corrections_no_truncate ON scholarship_entry_corrections;
+CREATE TRIGGER scholarship_entry_corrections_no_truncate BEFORE TRUNCATE ON scholarship_entry_corrections
+  FOR EACH STATEMENT EXECUTE FUNCTION scholarship_refuse_change();
+DROP TRIGGER IF EXISTS scholarship_awards_no_delete ON scholarship_awards;
+CREATE TRIGGER scholarship_awards_no_delete BEFORE DELETE ON scholarship_awards
+  FOR EACH ROW EXECUTE FUNCTION scholarship_refuse_change();
+
+CREATE OR REPLACE FUNCTION scholarship_solo_tenths(e jsonb) RETURNS int LANGUAGE sql IMMUTABLE AS $fn$
+  SELECT CASE WHEN jsonb_typeof(e) = 'object' AND (e->>'solo') ~ '^[0-9]+([.][0-9]+)?$' THEN round((e->>'solo')::numeric * 10)::int ELSE 0 END
+$fn$;
+
+CREATE OR REPLACE FUNCTION scholarship_log_entry_corrections() RETURNS trigger LANGUAGE plpgsql AS $fn$
+DECLARE
+  eid text; oe jsonb; ne jsonb; newdoc jsonb; ot int; nt int;
+BEGIN
+  IF NEW.kind <> 'entries' OR jsonb_typeof(OLD.doc) <> 'array' THEN RETURN NEW; END IF;
+  newdoc := CASE WHEN jsonb_typeof(NEW.doc) = 'array' THEN NEW.doc ELSE '[]'::jsonb END;
+  FOR eid IN
+    SELECT x->>'id' FROM jsonb_array_elements(OLD.doc) x WHERE scholarship_solo_tenths(x) > 0
+    UNION
+    SELECT x->>'id' FROM jsonb_array_elements(newdoc) x WHERE scholarship_solo_tenths(x) > 0
+  LOOP
+    CONTINUE WHEN eid IS NULL;
+    SELECT x INTO oe FROM jsonb_array_elements(OLD.doc) x WHERE x->>'id' = eid LIMIT 1;
+    CONTINUE WHEN oe IS NULL;  -- a brand-new entry is not a correction
+    SELECT x INTO ne FROM jsonb_array_elements(newdoc) x WHERE x->>'id' = eid LIMIT 1;
+    ot := scholarship_solo_tenths(oe);
+    IF ne IS NULL THEN
+      INSERT INTO scholarship_entry_corrections (student_id, entry_id, kind, old_date, old_solo_tenths, changed_by)
+        VALUES (NEW.student_id, eid, 'delete', oe->>'date', ot, NEW.student_id);
+    ELSE
+      nt := scholarship_solo_tenths(ne);
+      IF (oe->>'date') IS DISTINCT FROM (ne->>'date') OR ot <> nt THEN
+        INSERT INTO scholarship_entry_corrections (student_id, entry_id, kind, old_date, old_solo_tenths, new_date, new_solo_tenths, changed_by)
+          VALUES (NEW.student_id, eid, 'edit', oe->>'date', ot, ne->>'date', nt, NEW.student_id);
+      END IF;
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END
+$fn$;
+DROP TRIGGER IF EXISTS scholarship_log_entry_corrections ON student_docs;
+CREATE TRIGGER scholarship_log_entry_corrections AFTER UPDATE ON student_docs
+  FOR EACH ROW WHEN (NEW.kind = 'entries') EXECUTE FUNCTION scholarship_log_entry_corrections();
+
+-- Database-level guarantee that only an ACTIVE award can ever become payable, and that a replaced award stays replaced.
+-- The installment trigger takes a shared lock on the award row, so it serialises with a concurrent replace.
+CREATE OR REPLACE FUNCTION scholarship_installment_requires_active_award() RETURNS trigger LANGUAGE plpgsql AS $fn$
+DECLARE st text;
+BEGIN
+  SELECT status INTO st FROM scholarship_awards WHERE id = NEW.award_id FOR SHARE;
+  IF st IS DISTINCT FROM 'active' THEN
+    RAISE EXCEPTION 'scholarship_award_not_active: award % is % and cannot become payable', NEW.award_id, COALESCE(st, 'missing') USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+DROP TRIGGER IF EXISTS scholarship_installments_active_award ON scholarship_installments;
+CREATE TRIGGER scholarship_installments_active_award BEFORE INSERT ON scholarship_installments
+  FOR EACH ROW EXECUTE FUNCTION scholarship_installment_requires_active_award();
+
+CREATE OR REPLACE FUNCTION scholarship_award_status_guard() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF OLD.status = 'replaced' AND (NEW.status <> 'replaced' OR NEW.replaced_by_award_id IS DISTINCT FROM OLD.replaced_by_award_id) THEN
+    RAISE EXCEPTION 'scholarship_award_replaced: a replaced award cannot be changed back' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.status = 'replaced' AND OLD.status = 'active' AND EXISTS (SELECT 1 FROM scholarship_installments WHERE award_id = OLD.id) THEN
+    RAISE EXCEPTION 'scholarship_award_payable: an award that is already payable cannot be replaced' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+DROP TRIGGER IF EXISTS scholarship_awards_status_guard ON scholarship_awards;
+CREATE TRIGGER scholarship_awards_status_guard BEFORE UPDATE ON scholarship_awards
+  FOR EACH ROW EXECUTE FUNCTION scholarship_award_status_guard();
 `;
 
-export const SCHOLARSHIP_DOWN_SQL = SCHOLARSHIP_TABLES.map((t) => "DROP TABLE IF EXISTS " + t + ";").join("\n");
+// The student_docs trigger must go first (it writes to a scholarship table); then the tables; then the functions.
+export const SCHOLARSHIP_DOWN_SQL = [
+  "DROP TRIGGER IF EXISTS scholarship_log_entry_corrections ON student_docs;",
+  ...SCHOLARSHIP_TABLES.map((t) => "DROP TABLE IF EXISTS " + t + ";"),
+  ...["scholarship_log_entry_corrections()", "scholarship_solo_tenths(jsonb)", "scholarship_refuse_change()",
+    "scholarship_installment_requires_active_award()", "scholarship_award_status_guard()"].map((f) => "DROP FUNCTION IF EXISTS " + f + ";"),
+].join("\n");
 
 async function inTx(db, fn) {
   const isPool = typeof db.totalCount === "number";

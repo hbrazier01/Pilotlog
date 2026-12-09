@@ -21,11 +21,11 @@ import crypto from "node:crypto";
 import { isValidStudentId } from "../accounts/ids.mjs";
 import {
   MILESTONES, SOLO_RULES, DEFAULT_SOLO_RULE, parseDollarsToCents, parsePercentToBp, installmentCents, isIsoDate, soloTenths,
-  entryQualifies, entryQualifiesForRule, installmentState, hasSoloBeforePeriod,
+  entryQualifies, entryQualifiesForRule, installmentState, conflictEntries,
 } from "../../../../public/js/scholarship/terms.js";
 
 export class ScholarshipError extends Error {
-  constructor(status, message, code = "") { super(message); this.status = status; this.code = code; }
+  constructor(status, message, code = "", extra = null) { super(message); this.status = status; this.code = code; this.extra = extra; }
 }
 
 /** Invite codes: 20 chars from a 32-letter alphabet (100 bits), shown as SCH-XXXXX-XXXXX-XXXXX-XXXXX. */
@@ -45,6 +45,8 @@ export function normalizeInviteCode(input) {
   return t.length === 20 && [...t].every((c) => CODE_ALPHABET.includes(c)) ? t : null;
 }
 export const hashInviteCode = (norm) => crypto.createHash("sha256").update("pilotlog-scholarship-invite-v1:" + norm).digest("hex");
+/** A logbook entry that needs review, shaped for the student's own screens: date, solo time and a link to it. Nothing else. */
+const conflictRow = (e) => ({ id: e.id, date: e.date || null, soloTenths: soloTenths(e), reviewHref: "/scholarship/entries/" + e.id, logbookHref: "/cockpit/logbook#entry-" + e.id });
 const BAD_CODE = "That invite code isn't valid, has expired, or has already been used.";
 
 const rid = (prefix) => prefix + "_" + crypto.randomBytes(8).toString("hex");
@@ -82,7 +84,8 @@ function awardRow(r) {
   return {
     id: r.id, title: r.title, sponsorId: r.sponsor_account_id, recipientId: r.recipient_account_id, cfiId: r.cfi_account_id,
     payeeId: r.payee_id, amountCents: Number(r.amount_cents), currency: r.currency,
-    startsOn: dateStr(r.starts_on), endsOn: dateStr(r.ends_on), status: r.status, createdAt: new Date(r.created_at).toISOString(),
+    startsOn: dateStr(r.starts_on), endsOn: dateStr(r.ends_on), status: r.status,
+    replacedBy: r.replaced_by_award_id || null, replacedAt: r.replaced_at ? new Date(r.replaced_at).toISOString() : null, replaces: r.replaces_award_id || null, createdAt: new Date(r.created_at).toISOString(),
   };
 }
 
@@ -122,11 +125,8 @@ export function createScholarshipStore({ pool }) {
     return { code, expiresAt };
   }
 
-  /**
-   * Sponsor issues an award + its first-solo rule + a single-use invite code. There is no recipient yet: the student
-   * redeems the code. input.soloRule: 'first_ever_solo' (default) or 'any_solo'. A recipientEmail, if sent, is never read.
-   */
-  async function createAward(sponsorId, input = {}) {
+  /** Validate and normalise award terms (shared by issue and replace). Throws ScholarshipError(400|403). */
+  async function parseAwardInput(sponsorId, input, { recipientId = null } = {}) {
     if (!(await roles(sponsorId)).includes("sponsor")) throw new ScholarshipError(403, "only a sponsor account can create awards", "not_sponsor");
     const title = String(input.title ?? "").trim().slice(0, 120) || "First-solo scholarship";
     let amountCents, percentBp;
@@ -141,21 +141,79 @@ export function createScholarshipStore({ pool }) {
     if (typeof soloRule !== "string" || !Object.hasOwn(SOLO_RULES, soloRule)) throw new ScholarshipError(400, "choose one of the solo rules offered", "bad_solo_rule");
     const cfiId = String(input.cfiAccountId ?? "");
     if (!isValidStudentId(cfiId) || !(await roles(cfiId)).includes("cfi")) throw new ScholarshipError(400, "choose a CFI account from the list", "no_cfi");
-    if (cfiId === sponsorId) throw new ScholarshipError(400, "sponsor and CFI must be different accounts", "same_party");
+    if (cfiId === sponsorId || cfiId === recipientId) throw new ScholarshipError(400, "sponsor, recipient and CFI must be different accounts", "same_party");
     const payeeId = String(input.payeeId ?? "");
     const { rows: py } = await pool.query("SELECT id FROM scholarship_payees WHERE id = $1", [payeeId]);
     if (!py.length) throw new ScholarshipError(400, "choose a payee from the list", "no_payee");
+    return { title, amountCents, percentBp, startsOn, endsOn, milestone, soloRule, cfiId, payeeId };
+  }
 
+  async function insertAward(c, { id, ruleId, sponsorId, recipientId = null, replacesId = null, t }) {
+    await c.query(
+      "INSERT INTO scholarship_awards (id, sponsor_account_id, recipient_account_id, cfi_account_id, payee_id, title, amount_cents, starts_on, ends_on, replaces_award_id) " +
+      "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", [id, sponsorId, recipientId, t.cfiId, t.payeeId, t.title, t.amountCents, t.startsOn, t.endsOn, replacesId]);
+    await c.query("INSERT INTO scholarship_rules (id, award_id, milestone_key, percent_bp, solo_rule) VALUES ($1, $2, $3, $4, $5)", [ruleId, id, t.milestone, t.percentBp, t.soloRule]);
+  }
+
+  /**
+   * Sponsor issues an award + its first-solo rule + a single-use invite code. There is no recipient yet: the student
+   * redeems the code. input.soloRule: 'first_ever_solo' (default) or 'any_solo'. A recipientEmail, if sent, is never read.
+   * The rule is locked at issuance: to change it the sponsor replaces the award (replaceAward).
+   */
+  async function createAward(sponsorId, input = {}) {
+    const t = await parseAwardInput(sponsorId, input);
     return tx(pool, async (c) => {
       const id = rid("aw"), ruleId = rid("ru");
-      await c.query(
-        `INSERT INTO scholarship_awards (id, sponsor_account_id, recipient_account_id, cfi_account_id, payee_id, title, amount_cents, starts_on, ends_on)
-         VALUES ($1, $2, NULL, $3, $4, $5, $6, $7, $8)`, [id, sponsorId, cfiId, payeeId, title, amountCents, startsOn, endsOn]);
-      await c.query("INSERT INTO scholarship_rules (id, award_id, milestone_key, percent_bp, solo_rule) VALUES ($1, $2, $3, $4, $5)", [ruleId, id, milestone, percentBp, soloRule]);
+      await insertAward(c, { id, ruleId, sponsorId, t });
       const invite = await insertInvite(c, id);
       await logEvent(c, { awardId: id, actorId: sponsorId, event: "award_created",
-        detail: { amountCents, percentBp, soloRule, installmentCents: installmentCents(amountCents, percentBp), startsOn, endsOn } });
-      return { id, ruleId, soloRule, inviteCode: invite.code, inviteExpiresAt: invite.expiresAt };
+        detail: { amountCents: t.amountCents, percentBp: t.percentBp, soloRule: t.soloRule, installmentCents: installmentCents(t.amountCents, t.percentBp), startsOn: t.startsOn, endsOn: t.endsOn } });
+      return { id, ruleId, soloRule: t.soloRule, inviteCode: invite.code, inviteExpiresAt: invite.expiresAt };
+    });
+  }
+
+  /**
+   * Sponsor replaces an award (the only way to change its rule). Under the original's row lock, in one transaction:
+   *   - the replacement is inserted (terms copied from the original unless overridden in input; rule too);
+   *   - the original is KEPT, marked 'replaced', and linked to the replacement (and back); a trigger makes that permanent;
+   *   - the original's live invite, if any, is revoked;
+   *   - events are recorded on both awards.
+   * Carry-over: if the recipient had redeemed, the replacement keeps the same recipient (no new code). If not, the
+   * replacement gets a fresh invite code (returned once) and the original's code stops working.
+   * Refused (409) if the original is already replaced or already payable. Confirms race this under the same row lock, and
+   * the database refuses an installment on a non-active award (trigger), so the original can never become payable afterwards.
+   */
+  async function replaceAward(sponsorId, awardId, input = {}) {
+    if (!(await roles(sponsorId)).includes("sponsor")) throw new ScholarshipError(403, "only a sponsor account can replace awards", "not_sponsor");
+    if (!/^aw_[0-9a-f]{16}$/.test(String(awardId || ""))) throw new ScholarshipError(404, "award not found", "no_award");
+    const peek = await loadAward(awardId);
+    if (!peek || peek.sponsorId !== sponsorId) throw new ScholarshipError(404, "award not found", "no_award");
+    const peekRule = (await rulesFor(peek.id)).find((r) => r.milestone === "first_solo");
+    const defined = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+    const merged = {
+      title: peek.title, cfiAccountId: peek.cfiId, payeeId: peek.payeeId, startsOn: peek.startsOn, endsOn: peek.endsOn,
+      amount: (peek.amountCents / 100).toFixed(2), percent: peekRule ? (peekRule.percentBp / 100).toFixed(2) : "20", milestone: "first_solo",
+      soloRule: peekRule ? peekRule.soloRule : DEFAULT_SOLO_RULE, ...defined,
+    };
+    const t = await parseAwardInput(sponsorId, merged, { recipientId: peek.recipientId });
+    return tx(pool, async (c) => {
+      const orig = await loadAward(awardId, c, { lock: true });
+      if (!orig || orig.sponsorId !== sponsorId) throw new ScholarshipError(404, "award not found", "no_award");
+      if (orig.status === "replaced") throw new ScholarshipError(409, "this award has already been replaced", "already_replaced", { replacedBy: orig.replacedBy });
+      if (orig.recipientId !== peek.recipientId) throw new ScholarshipError(409, "the award changed while you were replacing it; try again", "changed");
+      const paid = await c.query("SELECT 1 FROM scholarship_installments WHERE award_id = $1", [orig.id]);
+      if (paid.rows.length) throw new ScholarshipError(409, "this award is already payable and can't be replaced", "already_payable");
+      const id = rid("aw"), ruleId = rid("ru");
+      await insertAward(c, { id, ruleId, sponsorId, recipientId: orig.recipientId, replacesId: orig.id, t });
+      await c.query("UPDATE scholarship_awards SET status = 'replaced', replaced_by_award_id = $2, replaced_at = now() WHERE id = $1", [orig.id, id]);
+      await c.query("UPDATE scholarship_invites SET revoked_at = now() WHERE award_id = $1 AND redeemed_at IS NULL AND revoked_at IS NULL", [orig.id]);
+      const invite = orig.recipientId ? null : await insertInvite(c, id);
+      const carried = orig.recipientId ? "recipient" : "new_invite";
+      await logEvent(c, { awardId: orig.id, actorId: sponsorId, event: "award_replaced", detail: { replacementId: id, carriedOver: carried } });
+      await logEvent(c, { awardId: id, actorId: sponsorId, event: "award_issued_as_replacement",
+        detail: { replacesId: orig.id, soloRule: t.soloRule, carriedOver: carried, installmentCents: installmentCents(t.amountCents, t.percentBp) } });
+      return { id, ruleId, replacesId: orig.id, soloRule: t.soloRule, carriedOver: carried,
+        inviteCode: invite ? invite.code : null, inviteExpiresAt: invite ? invite.expiresAt : null };
     });
   }
 
@@ -164,6 +222,7 @@ export function createScholarshipStore({ pool }) {
     return tx(pool, async (c) => {
       const award = await loadAward(awardId, c, { lock: true });
       if (!award || award.sponsorId !== sponsorId) throw new ScholarshipError(404, "award not found", "no_award");
+      if (award.status !== "active") throw new ScholarshipError(409, "this award was replaced; its invite can't be reissued", "award_replaced", { replacedBy: award.replacedBy });
       if (award.recipientId) throw new ScholarshipError(409, "this invite has already been redeemed", "already_redeemed");
       await c.query("UPDATE scholarship_invites SET revoked_at = now() WHERE award_id = $1 AND redeemed_at IS NULL AND revoked_at IS NULL", [award.id]);
       const invite = await insertInvite(c, award.id);
@@ -173,9 +232,11 @@ export function createScholarshipStore({ pool }) {
   }
 
   /**
-   * The signed-in student redeems an invite code and becomes the award's recipient. Single use, race-safe (the invite and
-   * award rows are locked). Every failure (unknown, malformed, used, revoked or expired) gets the same message, and an
-   * account that keeps failing is rate-limited.
+   * The signed-in student redeems an invite code and becomes the award's recipient. Single use, race-safe: the award row
+   * is locked first (the same order replace and reissue use, so they can't deadlock), then the invite row. Every failure
+   * (unknown, malformed, used, revoked, expired, or the award was replaced) gets the same message, and an account that
+   * keeps failing is rate-limited. On success it also returns the first-ever conflict, if the student's logbook already
+   * has a solo before the award starts, so the student is told at redemption which entries need review.
    */
   async function redeemInvite(accountId, rawCode) {
     if (!isValidStudentId(accountId)) throw new ScholarshipError(401, "sign in required", "signin");
@@ -185,22 +246,27 @@ export function createScholarshipStore({ pool }) {
     const fail = async () => { await logEvent(pool, { actorId: accountId, event: "redeem_failed" }); throw new ScholarshipError(400, BAD_CODE, "bad_code"); };
     const norm = normalizeInviteCode(rawCode);
     if (!norm) return fail();
+    const hash = hashInviteCode(norm);
     let result;
     try {
       result = await tx(pool, async (c) => {
-        const inv = await c.query(
-          "SELECT id, award_id, expires_at, revoked_at, redeemed_at FROM scholarship_invites WHERE code_sha256 = $1 FOR UPDATE", [hashInviteCode(norm)]);
+        const pre = await c.query("SELECT award_id FROM scholarship_invites WHERE code_sha256 = $1", [hash]);
+        if (!pre.rows.length) return null;
+        const award = await loadAward(pre.rows[0].award_id, c, { lock: true });
+        const inv = await c.query("SELECT id, expires_at, revoked_at, redeemed_at FROM scholarship_invites WHERE code_sha256 = $1 FOR UPDATE", [hash]);
         const row = inv.rows[0];
-        if (!row || row.redeemed_at || row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) return null;
-        const award = await loadAward(row.award_id, c, { lock: true });
-        if (!award || award.recipientId) return null;
+        if (!award || !row || row.redeemed_at || row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) return null;
+        if (award.recipientId || award.status !== "active") return null;
         if (accountId === award.sponsorId || accountId === award.cfiId) {
           throw new ScholarshipError(409, "This account is already the sponsor or the CFI on that award, so it can't also be the recipient.", "party_conflict");
         }
         await c.query("UPDATE scholarship_invites SET redeemed_by_account_id = $2, redeemed_at = now() WHERE id = $1", [row.id, accountId]);
         await c.query("UPDATE scholarship_awards SET recipient_account_id = $2 WHERE id = $1 AND recipient_account_id IS NULL", [award.id, accountId]);
-        await logEvent(c, { awardId: award.id, actorId: accountId, event: "invite_redeemed" });
-        return { id: award.id };
+        const rule = (await rulesFor(award.id, c)).find((r) => r.milestone === "first_solo");
+        const entries = await recipientEntries(accountId, c);
+        const conflict = conflictEntries(entries, award, rule ? rule.soloRule : DEFAULT_SOLO_RULE);
+        await logEvent(c, { awardId: award.id, actorId: accountId, event: "invite_redeemed", detail: { conflictEntries: conflict.length } });
+        return { id: award.id, soloRule: rule ? rule.soloRule : DEFAULT_SOLO_RULE, conflict: conflict.map(conflictRow) };
       });
     } catch (err) {
       if (err && err.code === "23505") return fail(); // a concurrent redemption of the same award won
@@ -270,6 +336,9 @@ export function createScholarshipStore({ pool }) {
           await logEvent(pool, { awardId: award.id, actorId, event: "confirm_refused", detail: { reason: "not_assigned_cfi", entryId } });
           throw new ScholarshipError(403, "only the CFI assigned to this award can confirm it", "not_assigned_cfi");
         }
+        if (award.status === "replaced") {
+          throw new ScholarshipError(409, "this award was replaced by another award and can no longer be confirmed", "award_replaced", { replacedBy: award.replacedBy });
+        }
         if (award.status !== "active") throw new ScholarshipError(409, "award is not active", "inactive");
         const rules = await rulesFor(award.id, c);
         const rule = ruleId ? rules.find((r) => r.id === ruleId) : rules.find((r) => r.milestone === "first_solo");
@@ -322,14 +391,44 @@ export function createScholarshipStore({ pool }) {
       });
     } catch (err) {
       if (err && err.code === "23505") throw new ScholarshipError(409, "this installment is already confirmed", "already_confirmed");
+      // database backstop (trigger): an installment on a non-active award is refused even if the code above were bypassed
+      if (err && err.code === "23514" && /scholarship_award_not_active/.test(err.message || "")) {
+        throw new ScholarshipError(409, "this award was replaced by another award and can no longer be confirmed", "award_replaced");
+      }
       throw err;
     }
   }
 
+  /** The student's own correction history (solo-relevant edits and deletions), oldest first, since a point in time. */
+  async function correctionsFor(studentId, since = null, db = pool) {
+    if (!studentId) return [];
+    const { rows } = await db.query(
+      "SELECT id, entry_id, kind, old_date, old_solo_tenths, new_date, new_solo_tenths, changed_by, changed_at FROM scholarship_entry_corrections " +
+      "WHERE student_id = $1 AND ($2::timestamptz IS NULL OR changed_at >= $2) ORDER BY changed_at, id LIMIT 100", [studentId, since]);
+    return rows.map((r) => ({
+      id: Number(r.id), entryId: r.entry_id, kind: r.kind, oldDate: r.old_date, oldSoloTenths: r.old_solo_tenths,
+      newDate: r.new_date, newSoloTenths: r.new_solo_tenths === null ? null : r.new_solo_tenths, changedBy: r.changed_by, changedAt: new Date(r.changed_at).toISOString(),
+    }));
+  }
+
+  /** One of the signed-in student's own logbook entries, for the review/correction page. Null when it isn't theirs. */
+  async function entryForReview(accountId, entryId) {
+    if (!isValidStudentId(accountId) || !/^[0-9a-f]{16}$/.test(String(entryId || ""))) return null;
+    const e = (await recipientEntries(accountId)).find((x) => x && x.id === entryId);
+    if (!e) return null;
+    const { rows } = await pool.query(
+      "SELECT a.id, a.title, r.solo_rule FROM scholarship_awards a JOIN scholarship_rules r ON r.award_id = a.id " +
+      "WHERE a.recipient_account_id = $1 AND a.status = 'active' ORDER BY a.created_at DESC LIMIT 20", [accountId]);
+    return { entry: { id: e.id, date: e.date || "", soloTenths: soloTenths(e), solo: Number(e.solo) || 0, dual: Number(e.dual) || 0 }, awards: rows.map((r) => ({ id: r.id, title: r.title, soloRule: r.solo_rule })) };
+  }
+
   /**
    * Everything a page needs for one award, shaped for the viewer's relation.
-   * PRIVACY: the sponsor's view never carries logbook entries. The only logbook-derived facts the sponsor gets are the
-   * progress state (computed here, server side) and, once confirmed, the one qualifying flight's date and solo time.
+   * PRIVACY: the sponsor's view never carries logbook entries. The only logbook-derived fact the sponsor gets is the
+   * progress state (computed here, on every read, so it can't go stale after a correction) and, once confirmed, the one
+   * qualifying flight's date and solo time. A conflict shows the sponsor only the state "Current record doesn't meet this
+   * award's first-solo rule", never which flight. The student and the CFI also get the conflicting entries and the
+   * correction history since the award was issued.
    */
   async function viewFor(accountId, awardId) {
     const award = await loadAward(awardId);
@@ -341,16 +440,25 @@ export function createScholarshipStore({ pool }) {
     const rule = rules.find((r) => r.milestone === "first_solo");
     const inst = rule ? installments.find((i) => i.ruleId === rule.id) || null : null;
     const soloRule = rule ? rule.soloRule : DEFAULT_SOLO_RULE;
+    const replaced = award.status === "replaced";
     const allEntries = await recipientEntries(award.recipientId);
-    const state = installmentState({ confirmation: inst, entries: allEntries, award, soloRule });
+    const state = installmentState({ confirmation: inst, entries: allEntries, award, soloRule, replaced });
     const entries = rel === "sponsor" ? [] : allEntries;
-    const priorSolo = soloRule === "first_ever_solo" && !inst && hasSoloBeforePeriod(allEntries, award);
+    const conflict = rel === "sponsor" || state !== "conflict" ? [] : conflictEntries(allEntries, award, soloRule).map(conflictRow);
+    const corrections = rel === "sponsor" || !award.recipientId ? [] : await correctionsFor(award.recipientId, award.createdAt);
     const inv = inviteRows.rows[0];
-    const invite = rel !== "sponsor" ? null : award.recipientId ? { state: "redeemed" }
+    const invite = rel !== "sponsor" ? null : replaced ? { state: "replaced" } : award.recipientId ? { state: "redeemed" }
       : inv && !inv.revoked_at && !inv.redeemed_at && new Date(inv.expires_at).getTime() > Date.now() ? { state: "live", expiresAt: new Date(inv.expires_at).toISOString() } : { state: "expired" };
-    const who = await names([award.sponsorId, award.recipientId, award.cfiId, ...installments.map((i) => i.confirmedBy)]);
-    return { relation: rel, award, rules, rule, soloRule, installments, installment: inst, state, priorSolo, invite, payee: payeeRows.rows[0] || null, entries, names: who };
+    // links to the other award in a replacement pair, only when this viewer is a party to it too
+    const link = async (id) => {
+      const other = id ? await loadAward(id) : null;
+      return other && relation(other, accountId) ? { id: other.id, title: other.title, status: other.status } : id ? { id: null } : null;
+    };
+    const replacedBy = await link(award.replacedBy), replaces = await link(award.replaces);
+    const who = await names([award.sponsorId, award.recipientId, award.cfiId, ...installments.map((i) => i.confirmedBy), ...corrections.map((c) => c.changedBy)]);
+    return { relation: rel, award, rules, rule, soloRule, installments, installment: inst, state, conflict, corrections, replacedBy, replaces,
+      invite, payee: payeeRows.rows[0] || null, entries, names: who };
   }
 
-  return { roles, names, payees, cfis, createAward, reissueInvite, redeemInvite, loadAward, rulesFor, installmentsFor, relation, listFor, confirmFirstSolo, viewFor, recipientEntries };
+  return { roles, names, payees, cfis, createAward, replaceAward, reissueInvite, redeemInvite, correctionsFor, entryForReview, loadAward, rulesFor, installmentsFor, relation, listFor, confirmFirstSolo, viewFor, recipientEntries };
 }

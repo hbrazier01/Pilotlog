@@ -56,6 +56,25 @@ if (redeem) {
     btn.disabled = true; say(msg, 'Checking…');
     try {
       const j = await post('/api/v2/scholarship/redeem', { code: redeem.elements.code.value });
+      if (Array.isArray(j.conflict) && j.conflict.length) {
+        // First-ever rule and a solo already on record: don't redirect, tell the student which entries need review.
+        say(msg, 'Code accepted.', 'ok');
+        redeem.hidden = true;
+        const list = document.getElementById('scRedeemConflictList');
+        for (const e of j.conflict) {
+          const li = document.createElement('li');
+          const label = document.createElement('span'); label.className = 'mono';
+          label.textContent = (e.date || 'no date') + ', solo ' + (e.soloTenths / 10).toFixed(1) + ' h';
+          const links = document.createElement('span');
+          const a = document.createElement('a'); a.className = 'btn sm'; a.href = e.reviewHref + '?award=' + encodeURIComponent(j.id); a.textContent = 'Review entry'; a.setAttribute('data-review-entry', '');
+          const b = document.createElement('a'); b.className = 'btn sm ghost'; b.href = e.logbookHref; b.textContent = 'Open in logbook';
+          links.append(a, ' ', b); li.append(label, links); list.append(li);
+        }
+        document.getElementById('scRedeemOpen').href = j.href;
+        document.getElementById('scRedeemConflict').hidden = false;
+        btn.disabled = true;
+        return;
+      }
       say(msg, 'Code accepted. Opening your award…', 'ok');
       location.href = j.href;
     } catch (err) { say(msg, err.message, 'err'); btn.disabled = false; }
@@ -96,5 +115,51 @@ if (award) {
       document.getElementById('scInvitePanel').hidden = false;
     } catch (err) { say(msg, err.message, 'err'); }
     reissue.disabled = false;
+  });
+}
+
+// Review / correct one of the student's own logbook entries. The server records an append-only history row for every change
+// (database trigger) and every award re-derives its state on the next read, so nothing is posted about the award from here.
+const entryForm = document.getElementById('scEntryForm');
+if (entryForm) {
+  const msg = document.getElementById('scMsg');
+  entryForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = document.getElementById('scEntrySave');
+    btn.disabled = true; say(msg, 'Saving…');
+    const f = entryForm.elements;
+    try {
+      const r = await fetch('/api/cockpit/entries/' + encodeURIComponent(entryForm.dataset.entry), {
+        method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: f.date.value, solo: Number(f.solo.value || 0), dual: Number(f.dual.value || 0) }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.ok === false) throw new Error(j.error || 'Could not save (' + r.status + ')');
+      say(msg, 'Saved. Re-checking your awards…', 'ok');
+      location.href = entryForm.dataset.back;
+    } catch (err) { say(msg, err.message, 'err'); btn.disabled = false; }
+  });
+}
+
+// Sponsor: replace an award (the rule is locked at issuance). Shows the new award's code once, when a new code was needed.
+const replaceForm = document.getElementById('scReplaceForm');
+if (replaceForm && award) {
+  const msg = document.getElementById('scReplaceMsg');
+  replaceForm.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = document.getElementById('scReplace');
+    btn.disabled = true; say(msg, 'Replacing…');
+    try {
+      const j = await post('/api/v2/scholarship/awards/' + encodeURIComponent(award.dataset.award) + '/replace',
+        { soloRule: replaceForm.querySelector('input[name=replaceRule]:checked')?.value });
+      say(msg, 'Replacement issued.', 'ok');
+      replaceForm.hidden = true;
+      document.getElementById('scReplaceText').textContent = j.inviteCode
+        ? 'The original is kept, marked replaced, and can no longer become payable. Give the student this new single-use code (shown once):'
+        : 'The original is kept, marked replaced, and can no longer become payable. The recipient carried over to the replacement, so no new code is needed.';
+      if (j.inviteCode) { const c = document.getElementById('scReplaceCode'); c.textContent = j.inviteCode; c.hidden = false; }
+      document.getElementById('scReplaceOpen').href = j.href;
+      document.getElementById('scReplaceResult').hidden = false;
+    } catch (err) { say(msg, err.message, 'err'); btn.disabled = false; }
   });
 }
