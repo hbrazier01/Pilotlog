@@ -3,13 +3,16 @@
  *
  * Runs only when PILOTLOG_ACCOUNTS_V2 and PILOTLOG_ENABLE_SCHOLARSHIP are both on (db.mjs migrate()), after the
  * accounts v2 schema. Same pattern as countdownStore.mjs:
- *   up    : CREATE TABLE / INDEX IF NOT EXISTS for six new scholarship_* tables (+ a ddl row in accounts_migration_log).
+ *   up    : CREATE TABLE / INDEX IF NOT EXISTS for seven new scholarship_* tables (+ a ddl row in accounts_migration_log).
  *           Purely additive: no existing table, column, constraint or row is changed.
  *   down  : DROP TABLE IF EXISTS for those six tables only (+ removes the ddl log row). Nothing else is touched.
  * Both are idempotent and serialised with a transaction-scoped advisory lock.
  *
  * Accounts are the existing accounts v2 "students" rows. A sponsor or CFI is an account with a row in
- * scholarship_roles; there is no public route that grants a role (the seed script or an operator does).
+ * scholarship_roles; there is no public route that grants a role (the operator script scripts/scholarship-grant-role.mjs does).
+ *
+ * Recipients are NOT looked up by email. The sponsor issues an award with no recipient and gets a single-use invite code
+ * (stored only as a sha256 hash in scholarship_invites); the student redeems it while signed in, which sets the recipient.
  *
  * Money: integer cents and basis points only. "payable" is the only stored installment state; it records that the
  * installment is owed to the payee. Nothing here pays, schedules or transfers anything.
@@ -22,7 +25,7 @@ export const SCHOLARSHIP_MIGRATION = "scholarship_001_awards";
 const LOCK_KEY = 727006;
 
 export const SCHOLARSHIP_TABLES = Object.freeze([
-  "scholarship_events", "scholarship_installments", "scholarship_rules", "scholarship_awards", "scholarship_payees", "scholarship_roles",
+  "scholarship_events", "scholarship_installments", "scholarship_invites", "scholarship_rules", "scholarship_awards", "scholarship_payees", "scholarship_roles",
 ]);
 
 export const SCHOLARSHIP_UP_SQL = `
@@ -44,7 +47,7 @@ CREATE TABLE IF NOT EXISTS scholarship_payees (
 CREATE TABLE IF NOT EXISTS scholarship_awards (
   id                   TEXT        PRIMARY KEY CHECK (id ~ '^aw_[0-9a-f]{16}$'),
   sponsor_account_id   TEXT        NOT NULL REFERENCES students(id),
-  recipient_account_id TEXT        NOT NULL REFERENCES students(id),
+  recipient_account_id TEXT        REFERENCES students(id),  -- NULL until the student redeems the invite code
   cfi_account_id       TEXT        NOT NULL REFERENCES students(id),
   payee_id             TEXT        NOT NULL REFERENCES scholarship_payees(id),
   title                TEXT        NOT NULL CHECK (length(title) BETWEEN 1 AND 120),
@@ -62,15 +65,33 @@ CREATE INDEX IF NOT EXISTS scholarship_awards_sponsor_idx   ON scholarship_award
 CREATE INDEX IF NOT EXISTS scholarship_awards_recipient_idx ON scholarship_awards (recipient_account_id);
 CREATE INDEX IF NOT EXISTS scholarship_awards_cfi_idx       ON scholarship_awards (cfi_account_id);
 
--- Milestone rules of an award. One rule per milestone per award. Percent in basis points (2000 = 20%).
+-- Milestone rules of an award. One rule per milestone per award (one milestone per award in this prototype). Percent in
+-- basis points (2000 = 20%). solo_rule is the sponsor's choice at issue time: first_ever_solo (default) or any_solo.
 CREATE TABLE IF NOT EXISTS scholarship_rules (
   id            TEXT        PRIMARY KEY CHECK (id ~ '^ru_[0-9a-f]{16}$'),
   award_id      TEXT        NOT NULL REFERENCES scholarship_awards(id),
   milestone_key TEXT        NOT NULL CHECK (milestone_key IN ('first_solo')),
   percent_bp    INT         NOT NULL CHECK (percent_bp > 0 AND percent_bp <= 10000),
+  solo_rule     TEXT        NOT NULL DEFAULT 'first_ever_solo' CHECK (solo_rule IN ('first_ever_solo', 'any_solo')),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT scholarship_rules_award_milestone_uq UNIQUE (award_id, milestone_key)
 );
+
+-- Single-use invite code for an award's recipient. Only the sha256 of the (normalised) code is stored; the code itself is
+-- shown to the sponsor once. At most one live (unredeemed, unrevoked) code per award, and at most one redemption per award.
+CREATE TABLE IF NOT EXISTS scholarship_invites (
+  id                   TEXT        PRIMARY KEY CHECK (id ~ '^iv_[0-9a-f]{16}$'),
+  award_id             TEXT        NOT NULL REFERENCES scholarship_awards(id),
+  code_sha256          TEXT        NOT NULL UNIQUE CHECK (code_sha256 ~ '^[0-9a-f]{64}$'),
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at           TIMESTAMPTZ NOT NULL,
+  revoked_at           TIMESTAMPTZ,
+  redeemed_by_account_id TEXT      REFERENCES students(id),
+  redeemed_at          TIMESTAMPTZ,
+  CONSTRAINT scholarship_invites_redeemed_ck CHECK ((redeemed_by_account_id IS NULL) = (redeemed_at IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS scholarship_invites_live_uq ON scholarship_invites (award_id) WHERE redeemed_at IS NULL AND revoked_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS scholarship_invites_redeemed_uq ON scholarship_invites (award_id) WHERE redeemed_at IS NOT NULL;
 
 -- A row exists only once the assigned CFI confirmed the milestone: status 'payable'. UNIQUE (rule_id) means one
 -- installment per rule, whatever the application code does (duplicate or concurrent confirmations).
@@ -87,12 +108,20 @@ CREATE TABLE IF NOT EXISTS scholarship_installments (
   entry_id                TEXT        NOT NULL CHECK (entry_id ~ '^[0-9a-f]{16}$'),
   entry_date              DATE        NOT NULL,
   entry_solo_tenths       INT         NOT NULL CHECK (entry_solo_tenths > 0),
+  solo_rule               TEXT        NOT NULL DEFAULT 'first_ever_solo' CHECK (solo_rule IN ('first_ever_solo', 'any_solo')),
+  -- The CFI's explicit, separate attestation that this was the student's first-ever solo (who, and when). Required
+  -- under first_ever_solo; never written under any_solo.
+  first_solo_attested_by  TEXT        REFERENCES students(id),
+  first_solo_attested_at  TIMESTAMPTZ,
   evidence                JSONB       NOT NULL,
   evidence_salt           TEXT        NOT NULL CHECK (evidence_salt ~ '^[0-9a-f]{32}$'),
   evidence_sha256         TEXT        NOT NULL CHECK (evidence_sha256 ~ '^[0-9a-f]{64}$'),
   proof_json              JSONB,
   CONSTRAINT scholarship_installments_rule_uq UNIQUE (rule_id),
-  CONSTRAINT scholarship_installments_reviewer_ck CHECK (confirmed_by_account_id <> earned_by_account_id)
+  CONSTRAINT scholarship_installments_reviewer_ck CHECK (confirmed_by_account_id <> earned_by_account_id),
+  CONSTRAINT scholarship_installments_attest_ck CHECK (
+    (solo_rule = 'first_ever_solo' AND first_solo_attested_by IS NOT NULL AND first_solo_attested_at IS NOT NULL AND first_solo_attested_by = confirmed_by_account_id)
+    OR (solo_rule = 'any_solo' AND first_solo_attested_by IS NULL AND first_solo_attested_at IS NULL))
 );
 CREATE INDEX IF NOT EXISTS scholarship_installments_award_idx ON scholarship_installments (award_id);
 

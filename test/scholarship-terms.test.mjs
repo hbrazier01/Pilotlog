@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
   parseDollarsToCents, parsePercentToBp, installmentCents, formatCents, formatBp, entryQualifies, qualifyingEntries,
-  installmentState, soloTenths, STATE_LABELS,
+  installmentState, soloTenths, STATE_LABELS, SOLO_RULES, DEFAULT_SOLO_RULE, hasEarlierSolo, hasSoloBeforePeriod, entryQualifiesForRule, qualifyingEntriesForRule,
 } from '../public/js/scholarship/terms.js';
+import { newInviteCode, normalizeInviteCode, hashInviteCode } from '../pilotlog-cli/src/lib/scholarship/store.mjs';
 import { canonicalJson, evidenceCommitment } from '../pilotlog-cli/src/lib/scholarship/store.mjs';
 import { scholarshipEnabled } from '../pilotlog-cli/src/lib/scholarship/flag.mjs';
 import { buildMissionMap } from '../pilotlog-cli/src/lib/replay/missionMap.mjs';
@@ -54,12 +55,71 @@ test('first-solo rule: solo time above 0 and a date inside the award period (inc
 
 test('installment state: pending -> awaiting_cfi only for a qualifying entry; payable only with a confirmation', () => {
   const before = [e('aaaaaaaaaaaaaaaa', '2026-10-15', 1.0)];
-  assert.equal(installmentState({ entries: before, award: AWARD }), 'pending');
+  assert.equal(installmentState({ entries: before, award: AWARD, soloRule: 'any_solo' }), 'pending');
   const inside = [...before, e('bbbbbbbbbbbbbbbb', '2026-12-02', 0.8)];
-  assert.equal(installmentState({ entries: inside, award: AWARD }), 'awaiting_cfi');
+  assert.equal(installmentState({ entries: inside, award: AWARD, soloRule: 'any_solo' }), 'awaiting_cfi');
   assert.deepEqual(qualifyingEntries(inside, AWARD).map((x) => x.id), ['bbbbbbbbbbbbbbbb']);
   assert.equal(installmentState({ entries: [], award: AWARD, confirmation: { id: 'in_x' } }), 'payable');
-  assert.equal(STATE_LABELS.awaiting_cfi, 'Awaiting CFI confirmation');
+  // the three progress labels the sponsor sees, in order
+  assert.deepEqual([STATE_LABELS.pending, STATE_LABELS.awaiting_cfi, STATE_LABELS.payable],
+    ['Awaiting solo flight', 'Flight logged, awaiting CFI confirmation', 'Payable']);
+});
+
+test('rule choice: the default is first-ever solo; the sponsor can pick "a solo flight" instead', () => {
+  assert.equal(DEFAULT_SOLO_RULE, 'first_ever_solo');
+  assert.deepEqual(Object.keys(SOLO_RULES).sort(), ['any_solo', 'first_ever_solo']);
+  assert.equal(SOLO_RULES.first_ever_solo.label, 'First-ever solo during the award period');
+  assert.equal(SOLO_RULES.any_solo.label, 'A solo flight during the award period');
+  // no soloRule argument = the default rule
+  const prior = [e('aaaaaaaaaaaaaaaa', '2026-09-15', 1.0), e('bbbbbbbbbbbbbbbb', '2026-12-05', 1.1)];
+  assert.equal(installmentState({ entries: prior, award: AWARD }), 'pending');
+});
+
+test('first-ever rule: a student who soloed before the award stays pending; the same logbook qualifies under "a solo flight"', () => {
+  const prior = [e('aaaaaaaaaaaaaaaa', '2026-09-15', 1.0), e('bbbbbbbbbbbbbbbb', '2026-12-05', 1.1)];
+  assert.equal(hasSoloBeforePeriod(prior, AWARD), true);
+  assert.equal(installmentState({ entries: prior, award: AWARD, soloRule: 'first_ever_solo' }), 'pending');
+  assert.deepEqual(qualifyingEntriesForRule(prior, AWARD, 'first_ever_solo'), []);
+  const r = entryQualifiesForRule(prior[1], prior, AWARD, 'first_ever_solo');
+  assert.equal(r.ok, false); assert.equal(r.code, 'prior_solo_on_record');
+  assert.equal(installmentState({ entries: prior, award: AWARD, soloRule: 'any_solo' }), 'awaiting_cfi');
+  assert.deepEqual(qualifyingEntriesForRule(prior, AWARD, 'any_solo').map((x) => x.id), ['bbbbbbbbbbbbbbbb']);
+  // a student with no earlier solo qualifies under both, on their earliest solo only under first-ever
+  const fresh = [e('cccccccccccccccc', '2026-12-02', 0.9), e('dddddddddddddddd', '2026-12-09', 1.4), e('eeeeeeeeeeeeeeee', '2026-12-03', 0, { dual: 1.3 })];
+  assert.deepEqual(qualifyingEntriesForRule(fresh, AWARD, 'first_ever_solo').map((x) => x.id), ['cccccccccccccccc']);
+  assert.deepEqual(qualifyingEntriesForRule(fresh, AWARD, 'any_solo').map((x) => x.id), ['cccccccccccccccc', 'dddddddddddddddd']);
+  // dual-only history is not a solo; a same-day second solo does not block the first
+  assert.equal(hasEarlierSolo(fresh, fresh[0]), false);
+  assert.equal(hasEarlierSolo([e('ffffffffffffffff', '2026-12-02', 1), e('0000000000000001', '2026-12-02', 1)], e('0000000000000001', '2026-12-02', 1)), false);
+  // a solo with no usable date can't be proven later, so it blocks the first-ever claim
+  assert.equal(hasEarlierSolo([{ id: '9999999999999999', solo: 1 }, fresh[0]], fresh[0]), true);
+});
+
+test('half-cents round up: the installment is rounded half up to the cent, in integer math', () => {
+  assert.equal(installmentCents(1, 5000), 1);     // 0.5 c -> 1 c
+  assert.equal(installmentCents(5, 5000), 3);     // 2.5 c -> 3 c
+  assert.equal(installmentCents(9, 5000), 5);     // 4.5 c -> 5 c
+  assert.equal(installmentCents(10001, 5000), 5001); // 5000.5 c -> 5001 c
+  assert.equal(installmentCents(10000, 5001), 5001);
+  assert.equal(installmentCents(333, 3333), 111); // 110.9889 -> 111
+  assert.equal(installmentCents(725050, 1250), 90631); // $7,250.50 x 12.5% = 906.3125 -> $906.31
+  assert.equal(installmentCents(725050, 1251), 90704);  // 907.0 (907.03...) rounds to nearest, half up
+  assert.equal(installmentCents(100001, 5000), 50001); // 50000.5 -> 50001 (not 50000)
+});
+
+test('invite codes: 100-bit, unguessable format, normalised, hashed (the code itself is never what is stored)', () => {
+  const a = newInviteCode(), b = newInviteCode();
+  assert.match(a, /^SCH(-[A-Z2-9]{5}){4}$/); assert.notEqual(a, b);
+  const n = normalizeInviteCode(a);
+  assert.match(n, /^[A-Z2-9]{20}$/);
+  assert.equal(normalizeInviteCode(a.toLowerCase().replace(/-/g, ' ')), n); // case, spaces and hyphens are forgiven
+  assert.equal(normalizeInviteCode(n), n);
+  for (const bad of ['', 'SCH-AAAAA', 'I'.repeat(20), n + 'A', 'SCH-' + '0'.repeat(20), null, undefined, 42]) assert.equal(normalizeInviteCode(bad), null, String(bad));
+  assert.match(hashInviteCode(n), /^[0-9a-f]{64}$/);
+  assert.ok(!hashInviteCode(n).includes(n.toLowerCase()));
+  assert.notEqual(hashInviteCode(n), hashInviteCode(normalizeInviteCode(b)));
+  // 200 codes, no collisions
+  assert.equal(new Set(Array.from({ length: 200 }, newInviteCode)).size, 200);
 });
 
 test('evidence commitment is reproducible and salted (shape for a later privacy-preserving proof)', () => {
@@ -90,11 +150,11 @@ test('Mission Map unchanged: source identical to cfb2453; First Solo still = any
   const early = [e('aaaaaaaaaaaaaaaa', '2026-10-15', 1.0)];
   assert.deepEqual(first(early), { key: 'firstSolo', label: 'First Solo', status: 'complete', detail: 'Solo time logged' });
   // ... while the scholarship rule for an award starting later leaves the installment pending.
-  assert.equal(installmentState({ entries: early, award: AWARD }), 'pending');
+  assert.equal(installmentState({ entries: early, award: AWARD, soloRule: 'any_solo' }), 'pending');
 });
 
 test('scholarship code never imports Mission Map (the two milestone rules stay separate)', () => {
-  for (const f of ['store.mjs', 'routes.mjs', 'pages.mjs', 'schema.mjs', 'seed.mjs', 'flag.mjs']) {
+  for (const f of ['store.mjs', 'routes.mjs', 'pages.mjs', 'schema.mjs', 'seed.mjs', 'flag.mjs', 'roles.mjs']) {
     const s = fs.readFileSync(new URL('../pilotlog-cli/src/lib/scholarship/' + f, import.meta.url), 'utf8');
     assert.ok(!/missionMap/i.test(s.replace(/\/\*[\s\S]*?\*\//g, '')), f);
   }

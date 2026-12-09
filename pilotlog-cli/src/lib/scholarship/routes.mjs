@@ -3,12 +3,18 @@
  * AND accounts v2 is enabled (PILOTLOG_ACCOUNTS_V2 + Postgres). Flag off: nothing is mounted, every path 404s.
  *
  *   GET  /scholarship                              hub: the signed-in account's awards (as sponsor / recipient / CFI)
- *   GET  /scholarship/new                          sponsor form (sponsor role only)
+ *   GET  /scholarship/new                          sponsor form (sponsor role only): terms + the rule picker
+ *   GET  /scholarship/redeem                       student form: redeem an invite code (signed in)
  *   GET  /scholarship/awards/:id                   award page, shaped by the viewer's relation (others: 404)
  *   GET  /api/v2/scholarship/awards/:id            same, JSON
- *   POST /api/v2/scholarship/awards                sponsor creates an award {title, recipientEmail, cfiAccountId, payeeId,
- *                                                  startsOn, endsOn, amount, percent, milestone}
- *   POST /api/v2/scholarship/awards/:id/confirm    assigned CFI confirms {entryId, ruleId?}
+ *   POST /api/v2/scholarship/awards                sponsor issues an award {title, cfiAccountId, payeeId, startsOn, endsOn,
+ *                                                  amount, percent, milestone, soloRule?} -> 201 + a single-use inviteCode
+ *                                                  (soloRule: first_ever_solo (default) | any_solo). There is no recipient
+ *                                                  lookup: a recipientEmail in the body is never read.
+ *   POST /api/v2/scholarship/awards/:id/invite     sponsor replaces an unredeemed invite code (returned once)
+ *   POST /api/v2/scholarship/redeem                signed-in student redeems {code}; every failure gets the same 400
+ *   POST /api/v2/scholarship/awards/:id/confirm    assigned CFI confirms {entryId, ruleId?, attestFirstEver?}; under
+ *                                                  first_ever_solo attestFirstEver must be exactly true (else 422)
  *
  * Identity: the acting account is req.accountV2.studentId from the server-side session cookie, nothing else. Body
  * fields such as reviewerMidname, reviewerRole, confirmedBy, cfiAccountId (on confirm) or studentId are never read.
@@ -17,8 +23,8 @@
 import { sameOriginWritesV2 } from "../accounts/http.mjs";
 import { STRICT_CSP } from "../cockpit/csp.mjs";
 import { createScholarshipStore, ScholarshipError } from "./store.mjs";
-import { renderHub, renderNewAward, renderAward, renderNotFound, renderForbidden, renderSignInNeeded, viewerUser } from "./pages.mjs";
-import { installmentCents, installmentState, qualifyingEntries, STATE_LABELS } from "../../../../public/js/scholarship/terms.js";
+import { renderHub, renderNewAward, renderAward, renderRedeem, renderNotFound, renderForbidden, renderSignInNeeded, viewerUser } from "./pages.mjs";
+import { installmentCents, qualifyingEntriesForRule, SOLO_RULES, STATE_LABELS } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_HEADERS = Object.freeze({
   "Content-Security-Policy": STRICT_CSP, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
@@ -57,8 +63,13 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     if (!actor(req)) return html(res, 401, renderSignInNeeded(esc));
     const w = await who(req);
     if (!w.roles.includes("sponsor")) return html(res, 403, renderForbidden(esc, w.user, "Only a sponsor account can create awards."));
-    html(res, 200, renderNewAward(esc, { user: w.user, cfis: await store.cfis(), payees: await store.payees(),
-      defaults: { recipientEmail: typeof req.query.recipient === "string" ? req.query.recipient.slice(0, 254) : "" } }));
+    html(res, 200, renderNewAward(esc, { user: w.user, cfis: await store.cfis(), payees: await store.payees(), defaults: {} }));
+  }));
+
+  app.get("/scholarship/redeem", wrap(async (req, res) => {
+    if (!actor(req)) return html(res, 401, renderSignInNeeded(esc));
+    const w = await who(req);
+    html(res, 200, renderRedeem(esc, { user: w.user }));
   }));
 
   app.get("/scholarship/awards/:id", wrap(async (req, res) => {
@@ -84,36 +95,66 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
     const b = req.body || {};
     const out = await store.createAward(id, {
-      title: b.title, recipientEmail: b.recipientEmail, cfiAccountId: b.cfiAccountId, payeeId: b.payeeId,
-      startsOn: b.startsOn, endsOn: b.endsOn, amount: b.amount, percent: b.percent, milestone: b.milestone,
+      title: b.title, cfiAccountId: b.cfiAccountId, payeeId: b.payeeId, startsOn: b.startsOn, endsOn: b.endsOn,
+      amount: b.amount, percent: b.percent, milestone: b.milestone, soloRule: b.soloRule,
     });
-    res.status(201).json({ ok: true, id: out.id, ruleId: out.ruleId, href: "/scholarship/awards/" + out.id });
+    // The code is shown once, here. Only its hash is stored.
+    res.status(201).json({ ok: true, id: out.id, ruleId: out.ruleId, soloRule: out.soloRule, inviteCode: out.inviteCode,
+      inviteExpiresAt: out.inviteExpiresAt, href: "/scholarship/awards/" + out.id });
+  }, true));
+
+  app.post("/api/v2/scholarship/awards/:id/invite", guard, wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const id = actor(req);
+    if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
+    const out = await store.reissueInvite(id, req.params.id);
+    res.status(201).json({ ok: true, id: out.id, inviteCode: out.inviteCode, inviteExpiresAt: out.inviteExpiresAt, href: "/scholarship/awards/" + out.id });
+  }, true));
+
+  app.post("/api/v2/scholarship/redeem", guard, wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const id = actor(req);
+    if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
+    const out = await store.redeemInvite(id, typeof req.body?.code === "string" ? req.body.code : "");
+    res.status(200).json({ ok: true, id: out.id, href: "/scholarship/awards/" + out.id });
   }, true));
 
   app.post("/api/v2/scholarship/awards/:id/confirm", guard, wrap(async (req, res) => {
     res.set("Cache-Control", "no-store");
     const id = actor(req);
     if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
-    // Only entryId (and optionally ruleId) are read from the body. Reviewer identity is the session account.
+    // Only entryId, ruleId and attestFirstEver are read from the body. Reviewer identity is the session account.
+    // attestFirstEver counts only as the boolean true (not "true", 1 or "yes").
     const b = req.body || {};
     const installment = await store.confirmFirstSolo({ actorId: id, awardId: req.params.id, ruleId: typeof b.ruleId === "string" ? b.ruleId : null,
-      entryId: typeof b.entryId === "string" ? b.entryId : "" });
+      entryId: typeof b.entryId === "string" ? b.entryId : "", attestFirstEver: b.attestFirstEver === true });
     res.status(201).json({ ok: true, installment });
   }, true));
 
   return { store };
 }
 
-/** JSON view: sponsor gets no logbook; recipient/CFI get only qualifying entries (id, date, solo). */
+const ruleInfo = (key) => ({ key, label: (SOLO_RULES[key] || SOLO_RULES.first_ever_solo).label });
+
+/**
+ * JSON view. PRIVACY: the sponsor never receives logbook entries, entry ids, or any other flight. They get the recipient's
+ * name (in names), a progress state, and, once confirmed, only the qualifying flight's date and solo time plus who
+ * confirmed it and when, the amount and the payee. The student and the assigned CFI get the entries that satisfy the rule.
+ */
 export function publicView(view) {
-  const { relation, award, rules, installments, payee, entries, names } = view;
-  const rule = rules.find((r) => r.milestone === "first_solo");
-  const inst = rule ? installments.find((i) => i.ruleId === rule.id) || null : null;
-  const state = relation === "sponsor" && !inst ? "not_payable" : installmentState({ confirmation: inst, entries, award });
+  const { relation, award, rule, soloRule, installment: inst, state, priorSolo, invite, payee, entries, names } = view;
+  let record = inst;
+  if (inst && relation === "sponsor") {
+    // Only the qualifying flight's date + solo time. Not its entry id.
+    const { entryId, ...rest } = inst; // eslint-disable-line no-unused-vars
+    record = rest;
+  }
   return {
     relation, award: { ...award }, payee, names,
-    rule: rule ? { ...rule, installmentCents: installmentCents(award.amountCents, rule.percentBp) } : null,
-    installment: { state, label: STATE_LABELS[state] || "Not payable yet", record: inst },
-    qualifyingEntries: relation === "sponsor" ? [] : qualifyingEntries(entries, award).map((e) => ({ id: e.id, date: e.date, solo: e.solo })),
+    soloRule: ruleInfo(soloRule),
+    rule: rule ? { id: rule.id, milestone: rule.milestone, percentBp: rule.percentBp, soloRule, installmentCents: installmentCents(award.amountCents, rule.percentBp) } : null,
+    installment: { state, label: STATE_LABELS[state], record },
+    ...(relation === "sponsor" ? { invite } : { priorSoloOnRecord: priorSolo }),
+    qualifyingEntries: relation === "sponsor" ? [] : qualifyingEntriesForRule(entries, award, soloRule).map((e) => ({ id: e.id, date: e.date, solo: e.solo })),
   };
 }

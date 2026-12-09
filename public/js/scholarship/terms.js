@@ -11,9 +11,29 @@ export const MILESTONES = Object.freeze({
   first_solo: Object.freeze({
     key: 'first_solo',
     label: 'Completed first solo',
-    evidence: 'One logbook entry with solo time above 0, dated inside the award period, confirmed by the assigned CFI.',
+    evidence: 'One logbook entry with solo time above 0, dated inside the award period, confirmed by the assigned CFI. Which solo counts depends on the rule the sponsor chose.',
   }),
 });
+
+/**
+ * How the first-solo milestone is judged. The sponsor picks one when the award is issued.
+ *   first_ever_solo  (default) the flight must be the student's first-ever solo: no solo on record before it, AND the
+ *                    assigned CFI gives a separate, explicit first-ever attestation.
+ *   any_solo         any solo flight inside the award period, confirmed by the assigned CFI (no first-ever attestation).
+ */
+export const SOLO_RULES = Object.freeze({
+  first_ever_solo: Object.freeze({
+    key: 'first_ever_solo',
+    label: 'First-ever solo during the award period',
+    evidence: 'The student’s first-ever solo (no earlier solo on record), dated inside the award period, with an explicit first-ever attestation from the assigned CFI.',
+  }),
+  any_solo: Object.freeze({
+    key: 'any_solo',
+    label: 'A solo flight during the award period',
+    evidence: 'Any logbook entry with solo time above 0 dated inside the award period, confirmed by the assigned CFI.',
+  }),
+});
+export const DEFAULT_SOLO_RULE = 'first_ever_solo';
 
 /** "5000", "5,000", "$5,000.00", "7250.5" -> integer cents. Parsed as text, never through a float. */
 export function parseDollarsToCents(input) {
@@ -83,6 +103,43 @@ export function entryQualifies(entry, award) {
   return { ok: true, reason: '' };
 }
 
+/**
+ * Is there a solo entry (other than 'entry') that is dated before 'entry'? Used by the first-ever rule.
+ * Conservative: a solo entry with no valid date can't be proven to be later, so it counts as earlier.
+ */
+export function hasEarlierSolo(entries, entry) {
+  const d = String(entry && entry.date || '');
+  return (Array.isArray(entries) ? entries : []).some((e) => {
+    if (!e || e === entry || (entry && e.id === entry.id)) return false;
+    if (soloTenths(e) <= 0) return false;
+    const ed = String(e.date || '');
+    return !isIsoDate(ed) || ed < d;
+  });
+}
+
+/** Is any solo flight on record that is dated before the award starts (or undated)? Pure; drives the "prior solo" note. */
+export function hasSoloBeforePeriod(entries, award) {
+  return (Array.isArray(entries) ? entries : []).some((e) => {
+    if (!e || soloTenths(e) <= 0) return false;
+    const ed = String(e.date || '');
+    return !isIsoDate(ed) || ed < award.startsOn;
+  });
+}
+
+/** Does this entry satisfy the chosen rule's flight test? (the CFI attestation is checked separately, on the server) */
+export function entryQualifiesForRule(entry, entries, award, soloRule = DEFAULT_SOLO_RULE) {
+  const q = entryQualifies(entry, award);
+  if (!q.ok) return { ...q, code: 'not_qualifying' };
+  if (soloRule === 'first_ever_solo' && hasEarlierSolo(entries, entry)) {
+    return { ok: false, code: 'prior_solo_on_record', reason: 'an earlier solo flight is already on record, so this cannot be the first-ever solo' };
+  }
+  return { ok: true, code: '', reason: '' };
+}
+
+export function qualifyingEntriesForRule(entries, award, soloRule = DEFAULT_SOLO_RULE) {
+  return qualifyingEntries(entries, award).filter((e) => entryQualifiesForRule(e, entries, award, soloRule).ok);
+}
+
 export function qualifyingEntries(entries, award) {
   return (Array.isArray(entries) ? entries : [])
     .filter((e) => entryQualifies(e, award).ok)
@@ -90,18 +147,18 @@ export function qualifyingEntries(entries, award) {
 }
 
 /**
- * Installment state, derived. Only "payable" is stored (one row per rule, enforced by a UNIQUE constraint).
+ * Progress state, derived. Only "payable" is stored (one row per rule, enforced by a UNIQUE constraint).
  *   payable           a confirmation row exists
- *   awaiting_cfi      no confirmation yet, and the recipient's logbook has at least one qualifying entry
- *   pending           no confirmation and no qualifying entry
+ *   awaiting_cfi      no confirmation yet, and the recipient's logbook has a flight that satisfies the chosen rule
+ *   pending           no confirmation and no such flight (the label is "Awaiting solo flight")
  */
-export function installmentState({ confirmation = null, entries = [], award }) {
+export function installmentState({ confirmation = null, entries = [], award, soloRule = DEFAULT_SOLO_RULE }) {
   if (confirmation) return 'payable';
-  return qualifyingEntries(entries, award).length ? 'awaiting_cfi' : 'pending';
+  return qualifyingEntriesForRule(entries, award, soloRule).length ? 'awaiting_cfi' : 'pending';
 }
 
 export const STATE_LABELS = Object.freeze({
-  pending: 'Pending: no qualifying solo flight yet',
-  awaiting_cfi: 'Awaiting CFI confirmation',
+  pending: 'Awaiting solo flight',
+  awaiting_cfi: 'Flight logged, awaiting CFI confirmation',
   payable: 'Payable',
 });

@@ -1,7 +1,7 @@
 // Seed the scholarship prototype's fictional sample accounts into a LOCAL / DEV Postgres.
 // Usage:
 //   DATABASE_URL=postgres://... PILOTLOG_ACCOUNTS_V2=true PILOTLOG_ENABLE_SCHOLARSHIP=true node scripts/seed-scholarship-sample.mjs
-// Runs the normal migrations first (additive, idempotent), then upserts four accounts + one payee. Refuses NODE_ENV=production.
+// Runs the normal migrations first (additive, idempotent), then upserts five accounts + one payee. Refuses NODE_ENV=production.
 import { migrate, getPool } from "../pilotlog-cli/src/db.mjs";
 import { seedScholarshipSample } from "../pilotlog-cli/src/lib/scholarship/seed.mjs";
 import { scholarshipEnabled } from "../pilotlog-cli/src/lib/scholarship/flag.mjs";
@@ -16,7 +16,7 @@ try {
   await migrate(pool);
   const s = await seedScholarshipSample(pool);
   console.log("\nScholarship sample accounts (fictional). Sign in at /signin with the email; the magic link prints in the server log.\n");
-  for (const k of ["sponsor", "student", "cfiAssigned", "cfiOther"]) {
+  for (const k of ["sponsor", "student", "studentTwo", "cfiAssigned", "cfiOther"]) {
     const a = s[k];
     console.log("  " + k.padEnd(12) + a.email.padEnd(32) + a.name.padEnd(22) + (a.roles.join(",") || "student") + "  " + a.id);
   }

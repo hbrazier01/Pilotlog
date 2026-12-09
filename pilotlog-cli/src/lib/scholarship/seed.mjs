@@ -10,6 +10,7 @@ export const SAMPLE_PAYEE = Object.freeze({ id: "py_00000000000000a1", name: "Sa
 export const SAMPLE_ACCOUNTS = Object.freeze([
   Object.freeze({ key: "sponsor", email: "sponsor.sample@pilotlog.test", name: "Sample Sponsor Fund", roles: ["sponsor"] }),
   Object.freeze({ key: "student", email: "student.sample@pilotlog.test", name: "Demo Student One", roles: [] }),
+  Object.freeze({ key: "studentTwo", email: "student2.sample@pilotlog.test", name: "Demo Student Two", roles: [] }),
   Object.freeze({ key: "cfiAssigned", email: "cfi.assigned@pilotlog.test", name: "Demo CFI A", roles: ["cfi"] }),
   Object.freeze({ key: "cfiOther", email: "cfi.other@pilotlog.test", name: "Demo CFI B", roles: ["cfi"] }),
 ]);
