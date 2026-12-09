@@ -453,7 +453,7 @@ pgTest('a student who soloed before the award: pending and refused under first-e
     // --- award A: default rule (first-ever) ---
     const a = await createAward(s);
     let st = await view(s, 'student', a.id);
-    assert.equal(st.body.installment.state, 'conflict'); assert.equal(st.body.installment.label, "Current record doesn't meet this award's first-solo rule");
+    assert.equal(st.body.installment.state, 'conflict'); assert.equal(st.body.installment.label, "Doesn't meet this award's rule");
     assert.equal(st.body.priorSoloOnRecord, true); assert.deepEqual(st.body.qualifyingEntries, []);
     assert.match(await (await s.call('student', 'GET', '/scholarship/awards/' + a.id)).text(), /Your logbook needs review/);
     assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'conflict', 'the sponsor sees only the conflict status');
@@ -690,7 +690,7 @@ test('no code path looks a recipient up by email (only the operator script and t
 // ---------------------------------------------------------------------------------------------------------------------
 // Conflict at redemption, correction (append-only history), automatic re-check, replacement (turn 2)
 // ---------------------------------------------------------------------------------------------------------------------
-const CONFLICT_LABEL = "Current record doesn't meet this award's first-solo rule";
+const CONFLICT_LABEL = "Doesn't meet this award's rule";
 const putEntry = async (s, who, id, patch) => s.json(await s.call(who, 'PUT', '/api/cockpit/entries/' + id, patch));
 const corrections = async (pool) => (await pool.query('SELECT * FROM scholarship_entry_corrections ORDER BY id')).rows;
 const page = async (s, who, p) => (await s.call(who, 'GET', p)).text();
@@ -1017,4 +1017,188 @@ pgTest('migration rollback also removes the trigger on student_docs and the scho
   assert.equal((await pool.query("SELECT to_regclass('student_docs') AS t")).rows[0].t !== null, true, 'student_docs itself is untouched');
   await migrateScholarship(pool);
   assert.ok((await trig()) >= 6); assert.equal(await fns(), 5);
+}));
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Undated solo entries (first-ever): pending clarification, not "earlier" (turn 4)
+// ---------------------------------------------------------------------------------------------------------------------
+const CLARIFY_LABEL = 'Eligibility pending clarification';
+const htmlText = (h) => h.replaceAll('&#39;', "'");
+/** A solo entry with no date, as an import or an old record could leave behind. Written straight to the logbook doc. */
+async function addUndatedSolo(pool, studentId, id, solo = 1.0) {
+  await pool.query(
+    "INSERT INTO student_docs (student_id, kind, doc) VALUES ($1, 'entries', jsonb_build_array(jsonb_build_object('id', $2::text, 'totalTime', 1.2, 'solo', $3::numeric, 'dual', 0, 'from', 'KXYZ', 'to', 'KXYZ')))" +
+    " ON CONFLICT (student_id, kind) DO UPDATE SET doc = student_docs.doc || EXCLUDED.doc", [studentId, id, solo]);
+}
+
+pgTest('undated solo: "Eligibility pending clarification" for student, CFI and sponsor; confirmation paused (422 solo_date_missing); sponsor sees no entry details; dating it before the award makes it a confirmed conflict', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const inPeriod = await logFlight(s, { date: '2026-12-05', solo: 1.1, remarks: 'sample in period' });
+    const U = 'abababababababab';
+    await addUndatedSolo(pool, s.accts.student.id, U, 1.0);
+    const a = await createAward(s, undefined, null);
+    const red = await redeemCall(s, 'student', a.inviteCode);
+    // at redemption: which entry needs a date, with a link to review it
+    assert.equal(red.status, 200); assert.deepEqual(red.body.conflict, []);
+    assert.deepEqual(red.body.undated, [{ id: U, date: null, soloTenths: 10, reviewHref: '/scholarship/entries/' + U, logbookHref: '/cockpit/logbook#entry-' + U }]);
+    // student
+    const st = await view(s, 'student', a.id);
+    assert.equal(st.body.installment.state, 'clarify'); assert.equal(st.body.installment.label, CLARIFY_LABEL);
+    assert.deepEqual(st.body.clarify.entries.map((e) => e.id), [U]); assert.deepEqual(st.body.conflict.entries, []);
+    const stHtml = await page(s, 'student', '/scholarship/awards/' + a.id);
+    assert.match(stHtml, /id="scClarify"/); assert.ok(stHtml.includes('no date, solo 1.0 h'));
+    assert.ok(stHtml.includes('href="/scholarship/entries/' + U + '?award=' + a.id + '"')); assert.ok(stHtml.includes('/cockpit/logbook#entry-' + U));
+    assert.ok(!stHtml.includes('id="scConflict"'));
+    // the progress bar: its own state, class and text (not the red conflict look)
+    assert.match(stHtml, /<li data-step="pending" class="now clarify" data-flag="clarify" aria-current="step">/);
+    assert.match(stHtml, /<span class="sc-tag" data-flag="clarify">Needs clarification<\/span>/);
+    assert.ok(!stHtml.includes('now stop') && !stHtml.includes("Doesn&#39;t meet the rule"));
+    const css = await fetch(s.base + '/cockpit/assets/scholarship.css');
+    assert.equal(css.status, 200);
+    const cssText = await css.text();
+    assert.match(cssText, /\.sc-steps li\.now\.stop\{[^}]*#ff6b8b/); assert.match(cssText, /\.sc-steps li\.now\.clarify\{[^}]*#fb923c/);
+    assert.ok(!/<script(?![^>]*\ssrc=)|\sstyle=|\son[a-z]+=/i.test(stHtml), 'strict CSP: no inline script, style or handlers');
+    // CFI: paused, nothing to press, and the server refuses a direct confirm with a distinct code
+    const cfi = await view(s, 'cfiAssigned', a.id);
+    assert.equal(cfi.body.installment.state, 'clarify'); assert.deepEqual(cfi.body.qualifyingEntries, []);
+    const cfiHtml = await page(s, 'cfiAssigned', '/scholarship/awards/' + a.id);
+    assert.match(cfiHtml, /id="scClarifyCfi"/); assert.ok(!cfiHtml.includes('data-confirm-entry') && !cfiHtml.includes('id="scAttest"'));
+    assert.match(cfiHtml, /data-flag="clarify"/);
+    const direct = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: inPeriod.id, attestFirstEver: true }));
+    assert.equal(direct.status, 422); assert.equal(direct.body.code, 'solo_date_missing');
+    assert.equal((await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: U, attestFirstEver: true }))).status, 422);
+    assert.equal(await rowCount(pool, a.id), 0);
+    assert.ok((await pool.query("SELECT 1 FROM scholarship_events WHERE event = 'confirm_refused' AND detail->>'reason' = 'solo_date_missing'")).rows.length >= 1);
+    // sponsor: the status, never the entry
+    const sp = await view(s, 'sponsor', a.id);
+    assert.equal(sp.body.installment.state, 'clarify'); assert.equal(sp.body.installment.label, CLARIFY_LABEL);
+    assert.equal(sp.body.names[sp.body.award.recipientId], s.accts.student.name);
+    const wire = JSON.stringify(sp.body);
+    for (const secret of [U, inPeriod.id, '2026-12-05', 'sample in period', '"clarify":', '"conflict":', '"corrections"', 'reviewHref', 'soloTenths', 'no date']) assert.ok(!wire.includes(secret), 'sponsor JSON must not contain ' + secret);
+    const spHtml = await page(s, 'sponsor', '/scholarship/awards/' + a.id);
+    assert.ok(spHtml.includes(CLARIFY_LABEL)); assert.match(spHtml, /id="scClarifySponsor"/); assert.match(spHtml, /<span class="sc-tag" data-flag="clarify">Needs clarification<\/span>/);
+    for (const secret of [U, inPeriod.id, '2026-12-05', 'sample in period', 'data-review-entry', 'id="scHistory"', 'no date', 'id="scClarify"']) assert.ok(!spHtml.includes(secret), 'sponsor HTML must not contain ' + secret);
+    assert.ok(!(await page(s, 'sponsor', '/scholarship')).includes(U));
+    // an "a solo flight" award for the same student is unaffected by an undated entry
+    const b = await createAward(s, { soloRule: 'any_solo' }, null);
+    const redB = await redeemCall(s, 'student', b.inviteCode);
+    assert.deepEqual(redB.body.undated, []); assert.equal((await view(s, 'student', b.id)).body.installment.state, 'awaiting_cfi');
+    assert.equal(await (async () => (await corrections(pool)).length)(), 0, 'nothing has been corrected yet');
+    // the student adds a date EARLIER than the award: the clarification resolves into a confirmed conflict
+    const fix = await putEntry(s, 'student', U, { date: '2026-09-15' });
+    assert.equal(fix.status, 200, JSON.stringify(fix.body));
+    const hist = await corrections(pool);
+    assert.equal(hist.length, 1);
+    assert.deepEqual({ kind: hist[0].kind, entry: hist[0].entry_id, od: hist[0].old_date, ot: hist[0].old_solo_tenths, nd: hist[0].new_date, nt: hist[0].new_solo_tenths, by: hist[0].changed_by },
+      { kind: 'edit', entry: U, od: null, ot: 10, nd: '2026-09-15', nt: 10, by: s.accts.student.id });
+    const st2 = await view(s, 'student', a.id);
+    assert.equal(st2.body.installment.state, 'conflict'); assert.equal(st2.body.installment.label, "Doesn't meet this award's rule");
+    assert.deepEqual(st2.body.conflict.entries.map((e) => e.id), [U]); assert.deepEqual(st2.body.clarify.entries, []);
+    const sp2 = await view(s, 'sponsor', a.id);
+    assert.equal(sp2.body.installment.state, 'conflict'); assert.equal(sp2.body.installment.label, "Doesn't meet this award's rule");
+    const spHtml2 = htmlText(await page(s, 'sponsor', '/scholarship/awards/' + a.id));
+    assert.match(spHtml2, /<span class="sc-tag" data-flag="stop">Doesn't meet the rule<\/span>/); assert.match(spHtml2, /class="now stop"/);
+    assert.ok(!spHtml2.includes(CLARIFY_LABEL));
+    for (const secret of [U, '2026-09-15', 'id="scHistory"', 'oldSoloTenths', 'no date']) assert.ok(!(JSON.stringify(sp2.body) + spHtml2).includes(secret), 'sponsor must not see ' + secret);
+    const stHtml2 = htmlText(await page(s, 'student', '/scholarship/awards/' + a.id));
+    assert.match(stHtml2, /id="scConflict"/); assert.ok(stHtml2.includes('2026-09-15, solo 1.0 h')); assert.ok(!stHtml2.includes('id="scClarify"'));
+    const refused = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: inPeriod.id, attestFirstEver: true }));
+    assert.equal(refused.status, 422); assert.equal(refused.body.code, 'prior_solo_on_record');
+    // both sides of the history: the CFI sees old and new values; the sponsor never does
+    const cfi2 = await view(s, 'cfiAssigned', a.id);
+    assert.equal(cfi2.body.corrections.length, 1);
+    assert.deepEqual([cfi2.body.corrections[0].oldDate, cfi2.body.corrections[0].oldSoloTenths, cfi2.body.corrections[0].newDate, cfi2.body.corrections[0].newSoloTenths], [null, 10, '2026-09-15', 10]);
+    assert.ok(htmlText(await page(s, 'cfiAssigned', '/scholarship/awards/' + a.id)).includes('no date, solo 1.0 h → 2026-09-15, solo 1.0 h'));
+    assert.ok(htmlText(await page(s, 'student', '/scholarship/awards/' + a.id)).includes('no date, solo 1.0 h → 2026-09-15, solo 1.0 h'));
+    assert.equal(await rowCount(pool, a.id), 0);
+  } finally { await s.close(); }
+}));
+
+pgTest('undated solo that is the only solo: adding a date inside the award period makes it eligible, and the CFI attests it to Payable', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const U = 'cdcdcdcdcdcdcdcd';
+    await addUndatedSolo(pool, s.accts.student.id, U, 1.2);
+    const a = await createAward(s, undefined, null);
+    const red = await redeemCall(s, 'student', a.inviteCode);
+    assert.deepEqual(red.body.undated.map((e) => e.id), [U]);
+    for (const who of ['student', 'cfiAssigned', 'sponsor']) {
+      const v = await view(s, who, a.id);
+      assert.equal(v.body.installment.state, 'clarify', who); assert.equal(v.body.installment.label, CLARIFY_LABEL, who);
+    }
+    assert.ok(!JSON.stringify((await view(s, 'sponsor', a.id)).body).includes(U));
+    // the undated entry itself can't be confirmed either (no date), and nothing is written
+    const early = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: U, attestFirstEver: true }));
+    assert.equal(early.status, 422); assert.equal(await rowCount(pool, a.id), 0);
+    // add the date: inside the period, and it is the only solo
+    assert.equal((await putEntry(s, 'student', U, { date: '2026-12-05' })).status, 200);
+    const hist = await corrections(pool);
+    assert.deepEqual(hist.map((h) => [h.kind, h.entry_id, h.old_date, h.old_solo_tenths, h.new_date, h.new_solo_tenths]), [['edit', U, null, 12, '2026-12-05', 12]]);
+    for (const who of ['student', 'cfiAssigned', 'sponsor']) {
+      const v = await view(s, who, a.id);
+      assert.equal(v.body.installment.state, 'awaiting_cfi', who); assert.equal(v.body.installment.label, 'Flight logged, awaiting CFI confirmation', who);
+    }
+    const cfiHtml = await page(s, 'cfiAssigned', '/scholarship/awards/' + a.id);
+    assert.match(cfiHtml, /id="scAttest"/); assert.ok(cfiHtml.includes('data-confirm-entry="' + U + '"')); assert.ok(!cfiHtml.includes('id="scClarifyCfi"'));
+    assert.equal((await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: U }))).body.code, 'attestation_required');
+    const ok = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: U, attestFirstEver: true }));
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal(ok.body.installment.attestedBy, s.accts.cfiAssigned.id);
+    const sp = await view(s, 'sponsor', a.id);
+    assert.equal(sp.body.installment.state, 'payable');
+    // the history is still there and the sponsor still has no correction details
+    assert.equal((await corrections(pool)).length, 1);
+    assert.ok(!JSON.stringify(sp.body).includes('oldDate') && !('corrections' in sp.body));
+  } finally { await s.close(); }
+}));
+
+pgTest('a confirmed conflict outranks an undated entry; fixing the conflict then falls back to clarification until the date is added', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const prior = await logFlight(s, { date: '2026-09-15', solo: 1.0 });
+    const inPeriod = await logFlight(s, { date: '2026-12-05', solo: 1.1 });
+    const U = 'efefefefefefefef';
+    await addUndatedSolo(pool, s.accts.student.id, U, 0.5);
+    const a = await createAward(s, undefined, null);
+    const red = await redeemCall(s, 'student', a.inviteCode);
+    assert.deepEqual(red.body.conflict.map((e) => e.id), [prior.id]); assert.deepEqual(red.body.undated.map((e) => e.id), [U]);
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'conflict');
+    const stHtml = await page(s, 'student', '/scholarship/awards/' + a.id);
+    assert.match(stHtml, /id="scConflict"/); assert.match(stHtml, /id="scClarify"/);
+    assert.equal((await putEntry(s, 'student', prior.id, { solo: 0, dual: 1.0 })).status, 200);
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'clarify');
+    assert.equal((await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: inPeriod.id, attestFirstEver: true }))).body.code, 'solo_date_missing');
+    assert.equal((await putEntry(s, 'student', U, { date: '2026-12-06' })).status, 200);
+    assert.equal((await view(s, 'sponsor', a.id)).body.installment.state, 'awaiting_cfi');
+    // the earliest dated solo is the first-ever one: the later one is refused, the earliest goes through
+    assert.equal((await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: U, attestFirstEver: true }))).body.code, 'prior_solo_on_record');
+    assert.equal((await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(a), { entryId: inPeriod.id, attestFirstEver: true }))).status, 201);
+    assert.equal((await corrections(pool)).length, 2);
+  } finally { await s.close(); }
+}));
+
+pgTest('correction details: the CFI sees old and new values for an eligibility-changing correction; the sponsor never does (API, page, hub)', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const prior = await logFlight(s, { date: '2026-09-15', solo: 1.0 });
+    await logFlight(s, { date: '2026-12-05', solo: 1.1 });
+    const a = await createAward(s);
+    assert.equal((await putEntry(s, 'student', prior.id, { solo: 0, dual: 1.0 })).status, 200);
+    const cfi = await view(s, 'cfiAssigned', a.id);
+    assert.equal(cfi.body.corrections.length, 1);
+    const c = cfi.body.corrections[0];
+    assert.deepEqual([c.kind, c.entryId, c.oldDate, c.oldSoloTenths, c.newDate, c.newSoloTenths, c.changedBy], ['edit', prior.id, '2026-09-15', 10, '2026-09-15', 0, s.accts.student.id]);
+    const cfiHtml = htmlText(await page(s, 'cfiAssigned', '/scholarship/awards/' + a.id));
+    assert.match(cfiHtml, /id="scHistory"/); assert.ok(cfiHtml.includes('2026-09-15, solo 1.0 h → 2026-09-15, solo 0.0 h'));
+    const sp = await view(s, 'sponsor', a.id);
+    const wire = JSON.stringify(sp.body);
+    for (const x of ['corrections', 'oldDate', 'oldSoloTenths', 'newSoloTenths', prior.id, '2026-09-15']) assert.ok(!wire.includes(x), 'sponsor JSON must not contain ' + x);
+    for (const p of ['/scholarship/awards/' + a.id, '/scholarship']) {
+      const h = htmlText(await page(s, 'sponsor', p));
+      for (const x of ['id="scHistory"', 'solo 1.0 h', 'solo 0.0 h', '→', prior.id, '2026-09-15', 'data-correction']) assert.ok(!h.includes(x), p + ' must not contain ' + x);
+    }
+    // and the sponsor can't read the history any other way
+    assert.equal((await s.call('sponsor', 'GET', '/scholarship/entries/' + prior.id)).status, 404);
+  } finally { await s.close(); }
 }));

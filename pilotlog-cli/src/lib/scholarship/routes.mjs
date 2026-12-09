@@ -143,7 +143,7 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
     const out = await store.redeemInvite(id, typeof req.body?.code === "string" ? req.body.code : "");
     // conflict: solo flights dated before the award starts (first-ever rule only), so the student hears about it right now
-    res.status(200).json({ ok: true, id: out.id, href: "/scholarship/awards/" + out.id, soloRule: out.soloRule, conflict: out.conflict });
+    res.status(200).json({ ok: true, id: out.id, href: "/scholarship/awards/" + out.id, soloRule: out.soloRule, conflict: out.conflict, undated: out.undated });
   }, true));
 
   app.post("/api/v2/scholarship/awards/:id/confirm", guard, wrap(async (req, res) => {
@@ -171,14 +171,14 @@ const ruleInfo = (key) => ({ key, label: (SOLO_RULES[key] || SOLO_RULES.first_ev
  * conflicting entries and the correction history.
  */
 export function publicView(view) {
-  const { relation, award, rule, soloRule, installment: inst, state, conflict, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
+  const { relation, award, rule, soloRule, installment: inst, state, conflict, undated, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
   let record = inst;
   if (inst && relation === "sponsor") {
     // Only the qualifying flight's date + solo time. Not its entry id.
     const { entryId, ...rest } = inst; // eslint-disable-line no-unused-vars
     record = rest;
   }
-  const party = relation === "sponsor" ? {} : { conflict: { entries: conflict }, corrections };
+  const party = relation === "sponsor" ? {} : { conflict: { entries: conflict }, clarify: { entries: undated }, corrections };
   return {
     relation, award: { ...award }, payee, names,
     soloRule: ruleInfo(soloRule),

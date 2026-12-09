@@ -37,11 +37,16 @@ registerPageCss("scholarship", () => [
   ".sc-card>p,.sc-card>.sc-attest{margin-top:10px}",
   ".sc-steps li{counter-increment:step;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--dim);font:600 13px var(--mono)}",
   ".sc-steps li::before{content:counter(step) '. ';}",
-  ".sc-state.conflict{color:#ff9db3;border-color:rgba(255,107,139,.55)}.sc-state.replaced{color:var(--dim);text-decoration:line-through}",
+  ".sc-state.conflict{color:#ff9db3;border-color:rgba(255,107,139,.7);background:rgba(255,107,139,.08)}.sc-state.clarify{color:#fdba74;border-color:rgba(251,146,60,.7);background:rgba(251,146,60,.08)}.sc-state.replaced{color:var(--dim);text-decoration:line-through}",
   ".sc-amt.off{color:var(--dim);text-decoration:line-through}.sc-steps.off li{opacity:.45}",
-  ".sc-steps li.warn{color:#ff9db3;border-color:rgba(255,107,139,.55);background:rgba(255,107,139,.07)}",
   ".sc-steps li.done{color:var(--gr);border-color:rgba(52,245,160,.35)}",
   ".sc-steps li.now{color:var(--txt);border-color:var(--cy);background:rgba(34,211,238,.07)}",
+  ".sc-steps li.now.stop{color:#ffd1dc;border-color:#ff6b8b;background:rgba(255,107,139,.14);border-width:2px}",
+  ".sc-steps li.now.clarify{color:#ffe2c2;border-color:#fb923c;background:rgba(251,146,60,.14);border-width:2px}",
+  ".sc-tag{display:inline-block;margin-left:8px;padding:1px 9px;border-radius:999px;border:1px solid currentColor;font:700 11px var(--mono);letter-spacing:.04em;white-space:nowrap}",
+  ".sc-steps li.now.stop .sc-tag{color:#ff9db3}.sc-steps li.now.clarify .sc-tag{color:#fdba74}",
+  ".sc-wrap [hidden]{display:none!important}",
+  ".sc-note.clarify{border-color:rgba(251,146,60,.6);background:rgba(251,146,60,.08);color:#fdba74}.sc-note.stop{border-color:rgba(255,107,139,.6);background:rgba(255,107,139,.08);color:#ff9db3}",
   ".sc-attest{display:flex;gap:10px;align-items:flex-start;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.06);border-radius:12px;padding:10px 12px;font-size:13px;margin:10px 0}",
   ".sc-preview{font:700 16px var(--mono);color:var(--gr)}",
   ".sc-msg{min-height:1.2em;font-size:12px}.sc-msg.err{color:#ff6b8b}.sc-msg.ok{color:var(--gr)}",
@@ -125,22 +130,32 @@ export function renderRedeem(esc, { user }) {
     + '<form class="sc-form" id="scRedeemForm" novalidate><label>Invite code<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required></label>'
     + '<div class="sc-actions"><button class="btn" type="submit" id="scRedeem">Redeem code</button><a class="btn ghost" href="/scholarship">Cancel</a></div>'
     + '<p class="sc-msg" id="scMsg" role="status"></p></form>'
-    + '<div id="scRedeemConflict" hidden><div class="sc-note" role="alert"><b>Code accepted, but your logbook needs review.</b> This award pays for your first-ever solo, and your logbook already has a solo flight dated before the award starts. Review the entry below: if it was logged in error, correct it and the award re-checks itself. If it was a real solo, this award can\'t count a later one; ask your sponsor for a replacement award. Your sponsor sees only that your current record doesn\'t meet the rule, not which flight.</div>'
-    + '<ul class="sc-list" id="scRedeemConflictList"></ul><div class="sc-actions"><a class="btn" id="scRedeemOpen" href="/scholarship">Open my award</a></div></div></section></div>' + tail();
+    + '<div id="scRedeemConflict" hidden><div id="scRedeemConflictBlock" hidden><div class="sc-note stop" role="alert"><b>Code accepted, but your logbook needs review.</b> This award pays for your first-ever solo, and your logbook already has a solo flight dated before the award starts. Review the entry below: if it was logged in error, correct it and the award re-checks itself. If it was a real solo, this award can\'t count a later one; ask your sponsor for a replacement award. Your sponsor sees only that your current record doesn\'t meet the rule, not which flight.</div>'
+    + '<ul class="sc-list" id="scRedeemConflictList"></ul></div>'
+    + '<div id="scRedeemClarifyBlock" hidden><div class="sc-note clarify" role="alert"><b>Code accepted, but one of your solo entries needs a date.</b> This award pays for your first-ever solo, and the entry below has no date, so it can\'t be told whether it came before the award starts. Confirmation is paused until you add the date, and the award then re-checks itself. Your sponsor sees only that eligibility is pending clarification, not which flight.</div>'
+    + '<ul class="sc-list" id="scRedeemClarifyList"></ul></div><div class="sc-actions"><a class="btn" id="scRedeemOpen" href="/scholarship">Open my award</a></div></div></section></div>' + tail();
 }
 
 function stateBadge(esc, state) {
   return '<span class="sc-state ' + esc(state) + '" id="scState" data-state="' + esc(state) + '">' + esc(STATE_LABELS[state]) + "</span>";
 }
 
-/** The three-step progress list. A conflict marks step 1 as blocked; a replaced award shows all steps as off. */
+/**
+ * The three-step progress list. Two warning states are visually and textually distinct (no inline styles; classes only):
+ *   conflict  -> red (.stop) with the tag "Doesn't meet the rule"  (a confirmed conflict)
+ *   clarify   -> orange (.clarify) with the tag "Needs clarification" (an undated solo; confirmation is paused)
+ * A replaced award shows all steps as off.
+ */
 function steps(esc, state) {
   const order = ["pending", "awaiting_cfi", "payable"];
-  const at = state === "conflict" ? 0 : order.indexOf(state);
+  const flag = state === "conflict" ? { cls: "stop", tag: "Doesn't meet the rule" } : state === "clarify" ? { cls: "clarify", tag: "Needs clarification" } : null;
+  const at = flag ? 0 : order.indexOf(state);
   const off = state === "replaced";
-  return '<ol class="sc-steps' + (off ? " off" : "") + '" id="scSteps" data-state="' + esc(state) + '">' + order.map((k, i) =>
-    '<li data-step="' + k + '" class="' + (off ? "" : state === "payable" || i < at ? "done" : i === at ? (state === "conflict" ? "now warn" : "now") : "") + '"'
-    + (!off && i === at ? ' aria-current="step"' : "") + ">" + esc(STATE_LABELS[k]) + "</li>").join("") + "</ol>";
+  return '<ol class="sc-steps' + (off ? " off" : "") + '" id="scSteps" data-state="' + esc(state) + '">' + order.map((k, i) => {
+    const cls = off ? "" : state === "payable" || i < at ? "done" : i === at ? "now" + (flag ? " " + flag.cls : "") : "";
+    return '<li data-step="' + k + '" class="' + cls + '"' + (flag && i === 0 ? ' data-flag="' + flag.cls + '"' : "") + (!off && i === at ? ' aria-current="step"' : "") + ">"
+      + esc(STATE_LABELS[k]) + (flag && i === 0 ? ' <span class="sc-tag" data-flag="' + flag.cls + '">' + esc(flag.tag) + "</span>" : "") + "</li>";
+  }).join("") + "</ol>";
 }
 
 const soloLine = (date, tenths) => (date || "no date") + ", solo " + hours(tenths);
@@ -155,8 +170,17 @@ function historyHtml(esc, corrections, names) {
       + esc(c.kind === "delete" ? "removed from the logbook" : soloLine(c.newDate, c.newSoloTenths)) + "</span></li>").join("") + "</ul></section>";
 }
 
+/** Student-facing panel for solo entries that have no date (first-ever rule): which entry, and a link to add the date. */
+function undatedPanel(esc, award, undated) {
+  return '<div class="sc-note clarify" role="alert" id="scClarify"><b>One of your solo entries needs a date.</b> This award pays for your first-ever solo, and '
+    + (undated.length > 1 ? "these solo entries have" : "this solo entry has") + " no date, so it can't be told whether " + (undated.length > 1 ? "they" : "it") + " came before this award starts (" + esc(award.startsOn)
+    + "). Confirmation is paused until you add the date. Add it and this award re-checks itself: a date before the award means the award can't count your first-ever solo; a date inside the award period means it can be confirmed.</div>"
+    + '<ul class="sc-list" id="scClarifyEntries">' + undated.map((e) => '<li><span class="mono">' + esc(soloLine(e.date, e.soloTenths)) + '<br><span class="dim small">entry ' + esc(e.id) + "</span></span>"
+      + '<span><a class="btn sm" href="' + esc(e.reviewHref) + "?award=" + esc(award.id) + '" data-review-entry>Add the date</a> <a class="btn sm ghost" href="' + esc(e.logbookHref) + '">Open in logbook</a></span></li>').join("") + "</ul>";
+}
+
 export function renderAward(esc, { user, view }) {
-  const { relation, award, rule, soloRule, installment: inst, state, conflict, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
+  const { relation, award, rule, soloRule, installment: inst, state, conflict, undated, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
   const firstEver = soloRule === "first_ever_solo";
   const replaced = state === "replaced";
   const amount = rule ? installmentCents(award.amountCents, rule.percentBp) : 0;
@@ -194,7 +218,10 @@ export function renderAward(esc, { user, view }) {
   } else if (relation === "sponsor") {
     instHtml += '<p class="dim" id="scPrivacy">You see the progress state only. The student\'s logbook stays private; once the CFI confirms, you see the one qualifying flight\'s date and solo time.</p>';
     if (state === "conflict") {
-      instHtml += '<div class="sc-note" role="note" id="scConflictSponsor">The recipient has been asked to review their record. This status updates by itself as soon as the record meets the rule. No flight details are shown here.</div>';
+      instHtml += '<div class="sc-note stop" role="note" id="scConflictSponsor"><b>Doesn\'t meet this award\'s rule.</b> The recipient has been asked to review their record. This status updates by itself as soon as the record meets the rule. No flight details are shown here.</div>';
+    }
+    if (state === "clarify") {
+      instHtml += '<div class="sc-note clarify" role="note" id="scClarifySponsor"><b>Eligibility pending clarification.</b> The recipient has been asked to clarify part of their record. Nothing can be confirmed until they do, and this status updates by itself afterwards. No flight details are shown here.</div>';
     }
     if (!award.recipientId) {
       instHtml += '<div class="sc-note" role="note" id="scInviteStatus">The student hasn\'t redeemed the invite code yet.'
@@ -205,11 +232,14 @@ export function renderAward(esc, { user, view }) {
   } else if (relation === "recipient") {
     const q = qualifyingEntriesForRule(entries, award, soloRule);
     if (state === "conflict") {
-      instHtml += '<div class="sc-note" role="alert" id="scConflict"><b>Your logbook needs review for this award.</b> This award pays for your first-ever solo, but your logbook already has a solo flight dated before the award starts ('
+      instHtml += '<div class="sc-note stop" role="alert" id="scConflict"><b>Your logbook needs review for this award.</b> This award pays for your first-ever solo, but your logbook already has a solo flight dated before the award starts ('
         + esc(award.startsOn) + "). Review "
         + (conflict.length > 1 ? "these entries" : "this entry") + ": if it was logged in error, correct it and this award re-checks itself. If it was a real solo, this award can't count a later one; ask your sponsor to issue a replacement award for \"a solo flight during the award period\".</div>"
         + '<ul class="sc-list" id="scConflictEntries">' + conflict.map((e) => '<li><span class="mono">' + esc(soloLine(e.date, e.soloTenths)) + '<br><span class="dim small">entry ' + esc(e.id) + "</span></span>"
           + '<span><a class="btn sm" href="' + esc(e.reviewHref) + "?award=" + esc(award.id) + '" data-review-entry>Review entry</a> <a class="btn sm ghost" href="' + esc(e.logbookHref) + '">Open in logbook</a></span></li>').join("") + "</ul>";
+      if (undated.length) instHtml += undatedPanel(esc, award, undated);
+    } else if (state === "clarify") {
+      instHtml += undatedPanel(esc, award, undated);
     } else {
       instHtml += q.length
         ? '<p class="dim">Your logbook has a solo flight that fits this award. ' + esc(names[award.cfiId] || "Your CFI") + " confirms it" + (firstEver ? ", including that it was your first-ever solo" : "") + ".</p>"
@@ -231,8 +261,12 @@ export function renderAward(esc, { user, view }) {
         instHtml += '<ul class="sc-list" id="scCandidates">' + q.map((e) => "<li><span class=\"mono\">" + esc(e.date) + " · solo " + esc(hours(soloTenths(e))) + (e.from ? " · " + esc(e.from) + (e.to && e.to !== e.from ? "→" + esc(e.to) : "") : "")
           + '<br><span class="dim small">entry ' + esc(e.id) + "</span></span>"
           + '<button class="btn sm" type="button" data-confirm-entry="' + esc(e.id) + '"' + (firstEver ? " disabled" : "") + ">" + (firstEver ? "Attest and confirm first-ever solo" : "Confirm solo flight") + "</button></li>").join("") + "</ul>";
+      } else if (state === "clarify") {
+        instHtml += '<div class="sc-note clarify" role="note" id="scClarifyCfi"><b>Eligibility pending clarification.</b> ' + who + '\'s logbook has a solo entry with no date, so it can\'t yet be told whether this is their first-ever solo. Confirmation is paused: there is no confirm button, and the server refuses a confirm with <span class="mono">solo_date_missing</span>. The student has been asked to add the date, and this page re-checks itself afterwards.</div>'
+          + '<ul class="sc-list" id="scClarifyEntries">' + undated.map((e) => '<li><span class="mono">' + esc(soloLine(e.date, e.soloTenths)) + '<br><span class="dim small">entry ' + esc(e.id) + "</span></span></li>").join("") + "</ul>"
+          + '<p class="dim" id="scNoCandidates">No flight is available to confirm.</p>';
       } else if (state === "conflict") {
-        instHtml += '<div class="sc-note" role="note" id="scPriorSolo">' + who + '\'s logbook shows a solo flight dated before this award started, so no flight can be attested as their first-ever solo. There is no override: if it was logged in error the student corrects it (see the history below) and this page re-checks itself; if it was genuine, only a separately issued "a solo flight" award can count a later solo.</div>'
+        instHtml += '<div class="sc-note stop" role="note" id="scPriorSolo">' + who + '\'s logbook shows a solo flight dated before this award started, so no flight can be attested as their first-ever solo. There is no override: if it was logged in error the student corrects it (see the history below) and this page re-checks itself; if it was genuine, only a separately issued "a solo flight" award can count a later solo.</div>'
           + '<ul class="sc-list" id="scConflictEntries">' + conflict.map((e) => '<li><span class="mono">' + esc(soloLine(e.date, e.soloTenths)) + "</span></li>").join("") + "</ul>"
           + '<p class="dim" id="scNoCandidates">No flight is available to confirm.</p>';
       } else {

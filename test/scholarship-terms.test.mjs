@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
   parseDollarsToCents, parsePercentToBp, installmentCents, formatCents, formatBp, entryQualifies, qualifyingEntries,
-  installmentState, soloTenths, STATE_LABELS, SOLO_RULES, DEFAULT_SOLO_RULE, hasEarlierSolo, conflictEntries, hasSoloBeforePeriod, entryQualifiesForRule, qualifyingEntriesForRule,
+  installmentState, soloTenths, STATE_LABELS, SOLO_RULES, DEFAULT_SOLO_RULE, hasEarlierSolo, conflictEntries, undatedSoloEntries, hasSoloBeforePeriod, entryQualifiesForRule, qualifyingEntriesForRule,
 } from '../public/js/scholarship/terms.js';
 import { newInviteCode, normalizeInviteCode, hashInviteCode } from '../pilotlog-cli/src/lib/scholarship/store.mjs';
 import { canonicalJson, evidenceCommitment } from '../pilotlog-cli/src/lib/scholarship/store.mjs';
@@ -91,8 +91,8 @@ test('first-ever rule: a student who soloed before the award is in conflict; the
   // dual-only history is not a solo; a same-day second solo does not block the first
   assert.equal(hasEarlierSolo(fresh, fresh[0]), false);
   assert.equal(hasEarlierSolo([e('ffffffffffffffff', '2026-12-02', 1), e('0000000000000001', '2026-12-02', 1)], e('0000000000000001', '2026-12-02', 1)), false);
-  // a solo with no usable date can't be proven later, so it blocks the first-ever claim
-  assert.equal(hasEarlierSolo([{ id: '9999999999999999', solo: 1 }, fresh[0]], fresh[0]), true);
+  // a solo with no usable date is NOT "earlier" any more: it is pending clarification (below)
+  assert.equal(hasEarlierSolo([{ id: '9999999999999999', solo: 1 }, fresh[0]], fresh[0]), false);
 });
 
 test('half-cents round up: the installment is rounded half up to the cent, in integer math', () => {
@@ -166,7 +166,7 @@ test('conflict and replaced states: conflict is first-ever only, lists only solo
   assert.deepEqual(conflictEntries(prior, AWARD, 'first_ever_solo').map((x) => x.id), ['aaaaaaaaaaaaaaaa']);
   assert.deepEqual(conflictEntries(prior, AWARD, 'any_solo'), [], 'no conflict under "a solo flight"');
   assert.equal(installmentState({ entries: prior, award: AWARD, soloRule: 'first_ever_solo' }), 'conflict');
-  assert.equal(STATE_LABELS.conflict, "Current record doesn't meet this award's first-solo rule");
+  assert.equal(STATE_LABELS.conflict, "Doesn't meet this award's rule");
   // correcting the entry (solo -> 0) clears it, derived from the record each time
   const fixed = [e('aaaaaaaaaaaaaaaa', '2026-09-15', 0, { dual: 1.0 }), prior[1]];
   assert.deepEqual(conflictEntries(fixed, AWARD, 'first_ever_solo'), []);
@@ -177,4 +177,27 @@ test('conflict and replaced states: conflict is first-ever only, lists only solo
   assert.equal(installmentState({ entries: prior, award: AWARD, soloRule: 'first_ever_solo', replaced: true }), 'replaced');
   assert.equal(installmentState({ entries: fixed, award: AWARD, soloRule: 'any_solo', replaced: true }), 'replaced');
   assert.equal(STATE_LABELS.replaced, "Replaced: can't become payable");
+});
+
+test('undated solos: pending clarification (first-ever only), never "earlier"; a confirmed dated conflict outranks them; dating resolves either way', () => {
+  const U = { id: '9999999999999999', solo: 1.0 }; // no date
+  const inPeriod = e('bbbbbbbbbbbbbbbb', '2026-12-05', 1.1);
+  assert.deepEqual(undatedSoloEntries([U, inPeriod, e('cccccccccccccccc', '2026-12-01', 0, { dual: 1 })], 'first_ever_solo').map((x) => x.id), ['9999999999999999']);
+  assert.deepEqual(undatedSoloEntries([U], 'any_solo'), []);
+  assert.deepEqual(undatedSoloEntries([{ id: 'dddddddddddddddd', solo: 1, date: 'not a date' }], 'first_ever_solo').map((x) => x.id), ['dddddddddddddddd']);
+  assert.deepEqual(undatedSoloEntries([{ id: 'dddddddddddddddd', solo: 0 }], 'first_ever_solo'), [], 'an undated dual flight is not a solo');
+  assert.deepEqual(conflictEntries([U, inPeriod], AWARD, 'first_ever_solo'), [], 'undated is not a confirmed conflict');
+  assert.equal(hasSoloBeforePeriod([U, inPeriod], AWARD), false);
+  assert.equal(installmentState({ entries: [U, inPeriod], award: AWARD, soloRule: 'first_ever_solo' }), 'clarify');
+  assert.equal(STATE_LABELS.clarify, 'Eligibility pending clarification');
+  assert.equal(installmentState({ entries: [U, inPeriod], award: AWARD, soloRule: 'any_solo' }), 'awaiting_cfi');
+  const q = entryQualifiesForRule(inPeriod, [U, inPeriod], AWARD, 'first_ever_solo');
+  assert.equal(q.ok, false); assert.equal(q.code, 'solo_date_missing');
+  // dated before the award: a confirmed conflict, and the conflict outranks a second, still-undated entry
+  assert.equal(installmentState({ entries: [{ ...U, date: '2026-09-15' }, inPeriod], award: AWARD, soloRule: 'first_ever_solo' }), 'conflict');
+  assert.equal(installmentState({ entries: [U, e('aaaaaaaaaaaaaaaa', '2026-09-15', 1.0), inPeriod], award: AWARD, soloRule: 'first_ever_solo' }), 'conflict');
+  assert.equal(entryQualifiesForRule(inPeriod, [e('aaaaaaaaaaaaaaaa', '2026-09-15', 1.0), U, inPeriod], AWARD, 'first_ever_solo').code, 'prior_solo_on_record');
+  // dated inside the period and the only solo: eligible
+  assert.equal(installmentState({ entries: [{ ...U, date: '2026-12-05' }], award: AWARD, soloRule: 'first_ever_solo' }), 'awaiting_cfi');
+  assert.equal(entryQualifiesForRule({ ...U, date: '2026-12-05' }, [{ ...U, date: '2026-12-05' }], AWARD, 'first_ever_solo').ok, true);
 });

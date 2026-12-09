@@ -56,20 +56,28 @@ if (redeem) {
     btn.disabled = true; say(msg, 'Checking…');
     try {
       const j = await post('/api/v2/scholarship/redeem', { code: redeem.elements.code.value });
-      if (Array.isArray(j.conflict) && j.conflict.length) {
-        // First-ever rule and a solo already on record: don't redirect, tell the student which entries need review.
+      const conflict = Array.isArray(j.conflict) ? j.conflict : [], undated = Array.isArray(j.undated) ? j.undated : [];
+      if (conflict.length || undated.length) {
+        // First-ever rule and something on record needs the student's attention: don't redirect, say which entries.
         say(msg, 'Code accepted.', 'ok');
+        redeem.elements.code.value = ''; // the single-use code is not kept on screen
         redeem.hidden = true;
-        const list = document.getElementById('scRedeemConflictList');
-        for (const e of j.conflict) {
-          const li = document.createElement('li');
-          const label = document.createElement('span'); label.className = 'mono';
-          label.textContent = (e.date || 'no date') + ', solo ' + (e.soloTenths / 10).toFixed(1) + ' h';
-          const links = document.createElement('span');
-          const a = document.createElement('a'); a.className = 'btn sm'; a.href = e.reviewHref + '?award=' + encodeURIComponent(j.id); a.textContent = 'Review entry'; a.setAttribute('data-review-entry', '');
-          const b = document.createElement('a'); b.className = 'btn sm ghost'; b.href = e.logbookHref; b.textContent = 'Open in logbook';
-          links.append(a, ' ', b); li.append(label, links); list.append(li);
-        }
+        const fill = (listId, blockId, rows, verb) => {
+          if (!rows.length) return;
+          const list = document.getElementById(listId);
+          for (const e of rows) {
+            const li = document.createElement('li');
+            const label = document.createElement('span'); label.className = 'mono';
+            label.textContent = (e.date || 'no date') + ', solo ' + (e.soloTenths / 10).toFixed(1) + ' h';
+            const links = document.createElement('span');
+            const a = document.createElement('a'); a.className = 'btn sm'; a.href = e.reviewHref + '?award=' + encodeURIComponent(j.id); a.textContent = verb; a.setAttribute('data-review-entry', '');
+            const b = document.createElement('a'); b.className = 'btn sm ghost'; b.href = e.logbookHref; b.textContent = 'Open in logbook';
+            links.append(a, ' ', b); li.append(label, links); list.append(li);
+          }
+          document.getElementById(blockId).hidden = false;
+        };
+        fill('scRedeemConflictList', 'scRedeemConflictBlock', conflict, 'Review entry');
+        fill('scRedeemClarifyList', 'scRedeemClarifyBlock', undated, 'Add the date');
         document.getElementById('scRedeemOpen').href = j.href;
         document.getElementById('scRedeemConflict').hidden = false;
         btn.disabled = true;

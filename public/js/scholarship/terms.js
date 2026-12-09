@@ -105,7 +105,8 @@ export function entryQualifies(entry, award) {
 
 /**
  * Is there a solo entry (other than 'entry') that is dated before 'entry'? Used by the first-ever rule.
- * Conservative: a solo entry with no valid date can't be proven to be later, so it counts as earlier.
+ * A solo entry with no valid date is NOT treated as earlier: it is "pending clarification" instead (see undatedSoloEntries),
+ * and the student is asked to add the date.
  */
 export function hasEarlierSolo(entries, entry) {
   const d = String(entry && entry.date || '');
@@ -113,28 +114,39 @@ export function hasEarlierSolo(entries, entry) {
     if (!e || e === entry || (entry && e.id === entry.id)) return false;
     if (soloTenths(e) <= 0) return false;
     const ed = String(e.date || '');
-    return !isIsoDate(ed) || ed < d;
+    return isIsoDate(ed) && ed < d;
   });
 }
 
-/** Is any solo flight on record that is dated before the award starts (or undated)? Pure; drives the "prior solo" note. */
+/** Is any solo flight on record that is dated before the award starts? (undated solos are not counted; see undatedSoloEntries) */
 export function hasSoloBeforePeriod(entries, award) {
   return (Array.isArray(entries) ? entries : []).some((e) => {
     if (!e || soloTenths(e) <= 0) return false;
     const ed = String(e.date || '');
-    return !isIsoDate(ed) || ed < award.startsOn;
+    return isIsoDate(ed) && ed < award.startsOn;
   });
 }
 
 /**
- * The solo entries that make the first-ever rule impossible to meet: solo flights dated before the award starts (or with no
- * usable date). Empty under any_solo. These are what the student is asked to review. Pure.
+ * The solo entries that make the first-ever rule impossible to meet: solo flights dated before the award starts. Empty under
+ * any_solo. A confirmed conflict only: an entry with no usable date is not here (see undatedSoloEntries). Pure.
  */
 export function conflictEntries(entries, award, soloRule = DEFAULT_SOLO_RULE) {
   if (soloRule !== 'first_ever_solo') return [];
   return (Array.isArray(entries) ? entries : [])
-    .filter((e) => e && soloTenths(e) > 0 && (!isIsoDate(String(e.date || '')) || String(e.date) < award.startsOn))
+    .filter((e) => e && soloTenths(e) > 0 && isIsoDate(String(e.date || '')) && String(e.date) < award.startsOn)
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * Solo entries with no usable date. Under the first-ever rule they can't be placed before or after the award start, so
+ * eligibility is pending clarification until the student adds the date. Empty under any_solo (a dated flight is all it needs). Pure.
+ */
+export function undatedSoloEntries(entries, soloRule = DEFAULT_SOLO_RULE) {
+  if (soloRule !== 'first_ever_solo') return [];
+  return (Array.isArray(entries) ? entries : [])
+    .filter((e) => e && soloTenths(e) > 0 && !isIsoDate(String(e.date || '')))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
 }
 
 /** Does this entry satisfy the chosen rule's flight test? (the CFI attestation is checked separately, on the server) */
@@ -143,6 +155,9 @@ export function entryQualifiesForRule(entry, entries, award, soloRule = DEFAULT_
   if (!q.ok) return { ...q, code: 'not_qualifying' };
   if (soloRule === 'first_ever_solo' && hasEarlierSolo(entries, entry)) {
     return { ok: false, code: 'prior_solo_on_record', reason: 'an earlier solo flight is already on record, so this cannot be the first-ever solo' };
+  }
+  if (soloRule === 'first_ever_solo' && undatedSoloEntries(entries, soloRule).length) {
+    return { ok: false, code: 'solo_date_missing', reason: 'a solo entry in the logbook has no date, so eligibility is pending clarification until the student adds it' };
   }
   return { ok: true, code: '', reason: '' };
 }
@@ -162,7 +177,8 @@ export function qualifyingEntries(entries, award) {
  * Only the "payable" installment row is stored (one row per rule, enforced by a UNIQUE constraint).
  *   replaced          the award was replaced by another one; it can never become payable
  *   payable           a confirmation row exists
- *   conflict          first-ever rule, no confirmation yet, and the logbook shows a solo before the award starts
+ *   conflict          first-ever rule, no confirmation yet, and the logbook shows a dated solo before the award starts (confirmed)
+ *   clarify           first-ever rule, no confirmed conflict, but a solo entry has no date: pending clarification, confirmation paused
  *   awaiting_cfi      no confirmation yet, and the recipient's logbook has a flight that satisfies the chosen rule
  *   pending           none of the above (the label is "Awaiting solo flight")
  */
@@ -170,6 +186,7 @@ export function installmentState({ confirmation = null, entries = [], award, sol
   if (confirmation) return 'payable';
   if (replaced) return 'replaced';
   if (conflictEntries(entries, award, soloRule).length) return 'conflict';
+  if (undatedSoloEntries(entries, soloRule).length) return 'clarify';
   return qualifyingEntriesForRule(entries, award, soloRule).length ? 'awaiting_cfi' : 'pending';
 }
 
@@ -177,6 +194,7 @@ export const STATE_LABELS = Object.freeze({
   pending: 'Awaiting solo flight',
   awaiting_cfi: 'Flight logged, awaiting CFI confirmation',
   payable: 'Payable',
-  conflict: "Current record doesn't meet this award's first-solo rule",
+  conflict: "Doesn't meet this award's rule",
+  clarify: 'Eligibility pending clarification',
   replaced: "Replaced: can't become payable",
 });

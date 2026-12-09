@@ -21,7 +21,7 @@ import crypto from "node:crypto";
 import { isValidStudentId } from "../accounts/ids.mjs";
 import {
   MILESTONES, SOLO_RULES, DEFAULT_SOLO_RULE, parseDollarsToCents, parsePercentToBp, installmentCents, isIsoDate, soloTenths,
-  entryQualifies, entryQualifiesForRule, installmentState, conflictEntries,
+  entryQualifies, entryQualifiesForRule, installmentState, conflictEntries, undatedSoloEntries,
 } from "../../../../public/js/scholarship/terms.js";
 
 export class ScholarshipError extends Error {
@@ -264,9 +264,11 @@ export function createScholarshipStore({ pool }) {
         await c.query("UPDATE scholarship_awards SET recipient_account_id = $2 WHERE id = $1 AND recipient_account_id IS NULL", [award.id, accountId]);
         const rule = (await rulesFor(award.id, c)).find((r) => r.milestone === "first_solo");
         const entries = await recipientEntries(accountId, c);
-        const conflict = conflictEntries(entries, award, rule ? rule.soloRule : DEFAULT_SOLO_RULE);
-        await logEvent(c, { awardId: award.id, actorId: accountId, event: "invite_redeemed", detail: { conflictEntries: conflict.length } });
-        return { id: award.id, soloRule: rule ? rule.soloRule : DEFAULT_SOLO_RULE, conflict: conflict.map(conflictRow) };
+        const ruleKey = rule ? rule.soloRule : DEFAULT_SOLO_RULE;
+        const conflict = conflictEntries(entries, award, ruleKey);
+        const undated = undatedSoloEntries(entries, ruleKey);
+        await logEvent(c, { awardId: award.id, actorId: accountId, event: "invite_redeemed", detail: { conflictEntries: conflict.length, undatedSoloEntries: undated.length } });
+        return { id: award.id, soloRule: ruleKey, conflict: conflict.map(conflictRow), undated: undated.map(conflictRow) };
       });
     } catch (err) {
       if (err && err.code === "23505") return fail(); // a concurrent redemption of the same award won
@@ -445,6 +447,7 @@ export function createScholarshipStore({ pool }) {
     const state = installmentState({ confirmation: inst, entries: allEntries, award, soloRule, replaced });
     const entries = rel === "sponsor" ? [] : allEntries;
     const conflict = rel === "sponsor" || state !== "conflict" ? [] : conflictEntries(allEntries, award, soloRule).map(conflictRow);
+    const undated = rel === "sponsor" || !["conflict", "clarify"].includes(state) ? [] : undatedSoloEntries(allEntries, soloRule).map(conflictRow);
     const corrections = rel === "sponsor" || !award.recipientId ? [] : await correctionsFor(award.recipientId, award.createdAt);
     const inv = inviteRows.rows[0];
     const invite = rel !== "sponsor" ? null : replaced ? { state: "replaced" } : award.recipientId ? { state: "redeemed" }
@@ -456,7 +459,7 @@ export function createScholarshipStore({ pool }) {
     };
     const replacedBy = await link(award.replacedBy), replaces = await link(award.replaces);
     const who = await names([award.sponsorId, award.recipientId, award.cfiId, ...installments.map((i) => i.confirmedBy), ...corrections.map((c) => c.changedBy)]);
-    return { relation: rel, award, rules, rule, soloRule, installments, installment: inst, state, conflict, corrections, replacedBy, replaces,
+    return { relation: rel, award, rules, rule, soloRule, installments, installment: inst, state, conflict, undated, corrections, replacedBy, replaces,
       invite, payee: payeeRows.rows[0] || null, entries, names: who };
   }
 

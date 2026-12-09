@@ -66,16 +66,17 @@ DATABASE_URL=postgres://... node scripts/scholarship-grant-role.mjs --account-id
 
 ## Sponsor progress view (and what stays private)
 
-The sponsor's award page shows the recipient's display name and a progress state: three steps, plus two exceptional states:
+The sponsor's award page shows the recipient's display name and a progress state: three steps, plus three exceptional states:
 
 1. **Awaiting solo flight**
 2. **Flight logged, awaiting CFI confirmation**
 3. **Payable**
 
-- **Current record doesn't meet this award's first-solo rule** (first-ever rule only; see "Conflict at redemption")
+- **Doesn't meet this award's rule** (first-ever rule only, a confirmed conflict; see "Conflict at redemption")
+- **Eligibility pending clarification** (first-ever rule only, a solo entry has no date; see "Undated solo entries")
 - **Replaced: can't become payable** (see "Replacing an award")
 
-Before the code is redeemed the recipient shows as "Invite code not redeemed yet", still at step 1. The state is computed on the server from the recipient's logbook under the award's rule. For the sponsor it is the **only** logbook-derived fact until confirmation: the sponsor's API and page never contain logbook entries, other flights, airports, remarks or entry ids (a test seeds a logbook with distinctive private content and checks the JSON and HTML at every stage). Under the first-ever rule a student with a solo before the award shows to the sponsor as "Current record doesn't meet this award's first-solo rule" and nothing more: no date, no entry id, no time. When the student corrects the record, the status updates by itself.
+Before the code is redeemed the recipient shows as "Invite code not redeemed yet", still at step 1. The state is computed on the server from the recipient's logbook under the award's rule. For the sponsor it is the **only** logbook-derived fact until confirmation: the sponsor's API and page never contain logbook entries, other flights, airports, remarks or entry ids (a test seeds a logbook with distinctive private content and checks the JSON and HTML at every stage). Under the first-ever rule a student with a solo before the award shows to the sponsor as "Doesn't meet this award's rule" and nothing more: no date, no entry id, no time. When the student corrects the record, the status updates by itself.
 
 Once confirmed, the sponsor sees only: the qualifying flight's **date and solo time**, which CFI confirmed it and when, whether the first-ever attestation was given (by whom, when), the **amount**, and the **payee**. Not the entry id, and not any other flight.
 
@@ -93,15 +94,41 @@ Under the **first-ever** rule, a student whose logbook already has a solo flight
 | Who | When | What |
 | --- | --- | --- |
 | Student | At redemption (the redeem response carries `conflict[]`, and the page shows it instead of redirecting) | Which entry needs review: its **date and solo time**, a **Review entry** link (`/scholarship/entries/:id`, the student's own entry only) and an **Open in logbook** link (`/cockpit/logbook#entry-:id`) |
-| Student | On the award page, while it lasts | The same panel, with the status "Current record doesn't meet this award's first-solo rule" |
-| Sponsor | Always | The recipient's name and the status **"Current record doesn't meet this award's first-solo rule"**. No flight, no date, no entry id, no correction history. The page says the recipient has been asked to review their record |
+| Student | On the award page, while it lasts | The same panel, with the status "Doesn't meet this award's rule" |
+| Sponsor | Always | The recipient's name and the status **"Doesn't meet this award's rule"**. No flight, no date, no entry id, no correction history. The page says the recipient has been asked to review their record |
 | Assigned CFI | On the award page | The conflicting entries (date and solo time), the correction history, no confirm button, and an explicit "there is no override" note. A direct confirm POST gets 422 `prior_solo_on_record` |
 
 **Correcting.** The review page has a small form (date, solo, dual) that PUTs the existing `/api/cockpit/entries/:id` route, so the correction goes through the normal logbook write path. When it resolves the conflict, the sponsor's status moves to "Flight logged, awaiting CFI confirmation" (or "Awaiting solo flight") on the next read, and the CFI attests through the normal flow (first-ever attestation still required). Moving a prior solo's date inside the award period also resolves it (it is then the qualifying flight, not an earlier one).
 
 **Append-only correction history** (`scholarship_entry_corrections`). A trigger on `student_docs` (the table every logbook write lands in: edit, delete, import undo) writes one row per changed solo-relevant entry, in the same transaction: entry id, **old date and solo time, new date and solo time** (or `delete`), **who** (the student account that owns the logbook, since only the owner writes it) and **when**. Only id, date and solo time are copied, never remarks, airports or aircraft. Edits that don't touch date or solo time, and brand-new entries, aren't corrections. `UPDATE`, `DELETE` and `TRUNCATE` on the table are refused by trigger. The student and the assigned CFI see the history for entries changed since the award was issued; the sponsor never does.
 
+**Who sees the old and new values.** The assigned CFI does (they are attesting "first-ever", so they need to know the record was changed, and from what to what), and so does the student. The sponsor never does: not in the API, the award page or the hub (tests assert both sides).
+
 **Once confirmed, the confirmation is the record.** A payable award doesn't flip back when the logbook changes later.
+
+## Undated solo entries: pending clarification (first-ever rule)
+
+An undated solo is **not** treated as "earlier" any more (that was v3's conservative guess). If a solo entry has no usable date, the first-ever rule can't tell whether it came before the award starts, so eligibility is **pending clarification** until the student adds the date. It never blocks an any-solo award, which only needs a dated flight in the period.
+
+| Who | What they see |
+| --- | --- |
+| Student | At redemption (`undated[]` in the redeem response, shown instead of a redirect) and on the award page: which entry has no date (solo time, entry id) with an **Add the date** link to the review page, and a note that confirmation is paused |
+| Assigned CFI | `Eligibility pending clarification`, a note and the entry (solo time, no date). **No confirm button.** A direct confirm POST gets **422 `solo_date_missing`**, a different code from `prior_solo_on_record` |
+| Sponsor | **"Eligibility pending clarification"**, with the recipient's name and nothing else: no entry, no id, no solo time, no history |
+
+**When the student adds the date** (the same review page, same `PUT /api/cockpit/entries/:id`, same append-only history row: old date none, new date), the state is re-derived on the next read:
+- a date **before** the award starts is now a **confirmed conflict** ("Doesn't meet this award's rule", the sponsor line from now on), handled as in the previous section;
+- a date **inside the award period**, when it is the only solo, is **eligible**: the CFI attests as usual (first-ever attestation required) and the award reaches Payable.
+
+**Precedence.** A confirmed dated conflict outranks an undated entry (the award can't be met whatever the undated entry turns out to be). The student is still shown both lists. Once the conflict is corrected, the state falls back to "pending clarification" until the date is added.
+
+**Where undated entries come from.** The logbook API requires a date on create, so undated solos come from imports or old records. Tests write one straight into the logbook document.
+
+**Progress bar: two distinct warning states, no inline styles.** Step 1 carries a class and a text tag:
+- `Needs clarification`: orange (`li.now.clarify`, `data-flag="clarify"`), with the sponsor line "Eligibility pending clarification";
+- `Doesn't meet the rule`: red (`li.now.stop`, `data-flag="stop"`), with the sponsor line "Doesn't meet this award's rule".
+
+The badge and the notes use the same two colours. All of it is classes in the registered external stylesheet (`/cockpit/assets/scholarship.css`); the pages have no inline script, style or handlers. (This also fixes v3's step 1 not showing in red: the old rule lost to `li.now` on source order, and the new ones are more specific.) Also fixed: `hidden` panels (e.g. the redeem form after a conflict) were overridden by `display:grid`, so the form and the typed code stayed visible; `.sc-wrap [hidden]` now wins, and the redeem page also clears the code field.
 
 ## Replacing an award (the rule is locked at issuance)
 
@@ -112,7 +139,7 @@ A sponsor can't edit an award's rule (or any term). To change it, the sponsor **
 3. Events are recorded on both: `award_replaced` and `award_issued_as_replacement`.
 4. The original's live invite code, if any, is revoked.
 
-**Only the replacement can ever become payable.** A replaced award shows "Replaced: can't become payable", with no confirm button; a confirm on it returns **409 `award_replaced`** ("this award was replaced by another award and can no longer be confirmed") plus the replacement's id. Replacing an award that is already replaced (409 `already_replaced`) or already payable (409 `already_payable`) is refused.
+**Only the replacement can ever become payable.** A replaced award shows "Replaced: can't become payable", with no confirm button; a confirm on it returns **409 `award_replaced`** ("this award was replaced by another award and can no longer be confirmed") plus the replacement's id. Replacing an award that is already replaced (409 `already_replaced`) or already payable (409 `already_payable`) is refused. **Replacing a Payable award stays refused** (decision confirmed): a recorded payable state is never undone.
 
 **Enforced in the database, not just app code**
 - Confirm and replace both take `SELECT … FOR UPDATE` on the award row, so they run one at a time.
@@ -209,10 +236,10 @@ Payee: **Sample Flight School (fictional)**.
 6. **Assigned CFI (Demo CFI A).** Open the award. The flight is listed, but its button is disabled. Tick **I attest that this was Demo Student One's first-ever solo flight**, then press **Attest and confirm first-ever solo**. The state becomes **Payable**.
 7. **Sponsor.** Reopen the award. It shows the flight's date and solo time, Demo CFI A and when, the attestation, **$1,000.00**, and the payee. Status "Payable (recorded, not paid)".
 
-**B. Prior solo (Demo Student Two): pending under first-ever, qualifies under "a solo flight"**
+**B. Prior solo (Demo Student Two): conflict under first-ever, qualifies under "a solo flight"**
 
 1. Sign in as `student2.sample@pilotlog.test`. Log a solo flight dated 2026-09-15 (before the award) and another dated 2026-12-05.
-2. As the sponsor, create an award with the **default** rule; as Demo Student Two redeem the code. Redemption stops on a panel naming the 2026-09-15 entry (date and solo time, with **Review entry**); the award page shows the same, and the sponsor sees only **Current record doesn't meet this award's first-solo rule**. As Demo CFI A, the page offers no confirm button, and a direct POST gets 422 with or without the attestation.
+2. As the sponsor, create an award with the **default** rule; as Demo Student Two redeem the code. Redemption stops on a panel naming the 2026-09-15 entry (date and solo time, with **Review entry**); the award page shows the same, and the sponsor sees only **Doesn't meet this award's rule**. As Demo CFI A, the page offers no confirm button, and a direct POST gets 422 with or without the attestation.
 3. As the sponsor, create a second award with **A solo flight during the award period**; Demo Student Two redeems it. The state is **Flight logged, awaiting CFI confirmation**. Demo CFI A confirms the 2026-12-05 flight with no attestation box. It becomes **Payable**.
 
 **C. Conflict, then correction (Demo Student Two)**
@@ -227,6 +254,17 @@ Payee: **Sample Flight School (fictional)**.
 1. As the sponsor, open an award (redeemed or not) that isn't payable and use **Replace this award**, pick the other rule, press **Replace this award**. If the recipient had redeemed, the replacement already has them; otherwise the new code is shown once.
 2. Open the original: it shows **Replaced: can't become payable**, links to the replacement and has no confirm button. As the assigned CFI, a direct confirm POST on it gets 409 `award_replaced`.
 3. Open the replacement: it says what it replaces, and works through the normal flow to **Payable**.
+
+**E. Undated solo entry (Demo Student Two; the entry is written straight into the logbook, since the UI requires a date)**
+
+1. Give Demo Student Two a solo entry with no date (the test helper does this; an import or old record can too) and a dated flight on 2026-12-05. Redeem a first-ever award. Redemption stops on a panel naming the undated entry, with **Add the date**.
+2. The award page shows **Eligibility pending clarification** and the orange **Needs clarification** tag on step 1. Demo CFI A sees the note and no confirm button (a direct POST gets 422 `solo_date_missing`). The sponsor sees only **Eligibility pending clarification**.
+3. **Add a date before the award** (2026-09-15): the status becomes **Doesn't meet this award's rule** (red tag), the correction history shows no date → 2026-09-15 to the student and CFI only, and the CFI is refused with `prior_solo_on_record`.
+4. **Or add a date inside the award period** (when it's the only solo): the state becomes **Flight logged, awaiting CFI confirmation**, the CFI attests and confirms, and it reaches **Payable**.
+
+## Follow-up (not built): account deletion and record retention
+
+**Must be decided before any real recipient data is used.** Awards (never deleted, by trigger), their events, installments, invites and the correction history all reference accounts by foreign key, so deleting a student or sponsor account that has scholarship rows is blocked today. Open questions: what a recipient's deletion request does to awards, installments and the append-only history (anonymise, retain for a period, or refuse while an award is open); how long audit and correction rows are kept; and what a sponsor still sees about a deleted recipient. Nothing here is decided, and the prototype runs on fictional data only.
 
 ## Out of scope
 
