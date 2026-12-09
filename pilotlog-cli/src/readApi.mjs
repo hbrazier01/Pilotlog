@@ -34,6 +34,8 @@ import { healthHeaders } from "./lib/cockpit/csp.mjs";
 import { registerAccountsV2 } from "./lib/accounts/http.mjs";
 import { closeLegacyWrites, legacyWriteWallet } from "./lib/accounts/legacyGuard.mjs";
 import { registerStudentRoutes } from "./lib/accounts/studentRoutes.mjs";
+import { scholarshipEnabled } from "./lib/scholarship/flag.mjs";
+import { registerScholarshipRoutes } from "./lib/scholarship/routes.mjs";
 import { registerRampRoutes } from "./lib/ramp/routes.mjs";
 import { IMPORT_JSON_LIMIT } from "./lib/logbook-import/service.mjs";
 import { registerSignInPages } from "./lib/accounts/signInPages.mjs";
@@ -1430,6 +1432,8 @@ const accountsV2 = registerAccountsV2(app, { pool: getPool() });
 // Accounts v2 on: per-student cockpit/checkride/tracks/radio/usage + sign-in pages, mounted before the legacy routes.
 const studentScope = accountsV2.enabled ? registerStudentRoutes(app, { pool: getPool(), escapeHtml }) : null;
 if (accountsV2.enabled) registerSignInPages(app, { escapeHtml });
+// Scholarship sponsor side (prototype): only with PILOTLOG_ENABLE_SCHOLARSHIP=true AND accounts v2. Off: nothing mounted (404).
+if (accountsV2.enabled && scholarshipEnabled()) registerScholarshipRoutes(app, { pool: getPool(), escapeHtml });
 // Legacy routes below use a process-global wallet cache / global files and have no authentication
 // (wallet connect is a freely asserted address). Their writes are closed with accounts ON and OFF (fail closed).
 app.use(closeLegacyWrites({ accountsEnabled: accountsV2.enabled }));
