@@ -4,7 +4,7 @@
 //   {entryId, ruleId, attestFirstEver}. Under the first-ever rule the buttons stay disabled until the CFI ticks the attestation.
 // - Redeem page: the signed-in student posts {code}.
 // Who confirms is decided by the server from the session cookie; nothing about the reviewer is sent from here.
-import { parseDollarsToCents, parsePercentToBp, installmentCents, formatCents } from './terms.js';
+import { parseDollarsToCents, parsePercentToBp, installmentCents, formatMoney } from './terms.js';
 
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -21,7 +21,7 @@ if (form) {
   const update = () => {
     try {
       const c = parseDollarsToCents(form.elements.amount.value), bp = parsePercentToBp(form.elements.percent.value);
-      preview.textContent = formatCents(installmentCents(c, bp));
+      preview.textContent = formatMoney(installmentCents(c, bp));
     } catch { preview.textContent = '—'; }
   };
   form.addEventListener('input', update);

@@ -70,6 +70,15 @@ export function formatCents(cents) {
   return (neg ? '-' : '') + '$' + whole + '.' + String(a % 100).padStart(2, '0');
 }
 
+/**
+ * Money for display. Whole dollars drop the cents ($1,000.00 -> $1,000); any other amount keeps them ($906.31 stays
+ * $906.31). Used for every displayed dollar figure in the scholarship pages, so the two cases stay consistent.
+ * formatCents() (always two decimals) is unchanged.
+ */
+export function formatMoney(cents) {
+  return formatCents(cents).replace(/\.00$/, '');
+}
+
 export function formatBp(bp) {
   const n = Number(bp);
   return (n % 100 === 0 ? String(n / 100) : (n / 100).toFixed(2).replace(/0$/, '')) + '%';

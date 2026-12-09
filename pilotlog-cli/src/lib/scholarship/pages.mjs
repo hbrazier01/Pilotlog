@@ -5,7 +5,7 @@
  * "Payable" is a recorded state; these pages never offer to pay anything.
  */
 import { shellStart, shellEnd, registerPageCss } from "../cockpit/chrome.mjs";
-import { MILESTONES, SOLO_RULES, DEFAULT_SOLO_RULE, STATE_LABELS, formatCents, formatBp, installmentCents, qualifyingEntriesForRule, soloTenths } from "../../../../public/js/scholarship/terms.js";
+import { MILESTONES, SOLO_RULES, DEFAULT_SOLO_RULE, STATE_LABELS, formatMoney, formatBp, installmentCents, qualifyingEntriesForRule, soloTenths } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_JS = "/js/scholarship/scholarship.js";
 
@@ -21,6 +21,7 @@ registerPageCss("scholarship", () => [
   ".sc-state{display:inline-block;border-radius:999px;padding:4px 12px;font:700 12px var(--mono);letter-spacing:.06em;border:1px solid var(--line)}",
   ".sc-state.pending{color:var(--dim)}.sc-state.awaiting_cfi{color:var(--am);border-color:rgba(251,191,36,.5)}.sc-state.payable{color:var(--gr);border-color:rgba(52,245,160,.5)}",
   ".sc-amt{font:700 28px var(--mono);color:var(--txt);margin:6px 0}",
+  ".sc-amtlbl{display:block;font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}",
   ".sc-list{list-style:none;display:grid;gap:8px}",
   ".sc-list li{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}",
   ".sc-form{display:grid;gap:12px;max-width:560px}",
@@ -82,7 +83,7 @@ export function renderHub(esc, { user, roles = [], awards = [] }) {
     const list = awards.filter((a) => a.relation === rel);
     if (!list.length) return "";
     return '<section class="glass sc-card"><h2>' + esc(heading) + '</h2><ul class="sc-list">' + list.map((a) =>
-      '<li><span><b>' + esc(a.title) + '</b>' + (a.status === "replaced" ? ' <span class="sc-state replaced" data-status="replaced">Replaced: not payable</span>' : a.replaces ? ' <span class="sc-state awaiting_cfi" data-status="replacement">Replacement</span>' : "") + '<br><span class="dim mono">' + esc(formatCents(a.amountCents)) + " · " + esc(a.startsOn) + " to " + esc(a.endsOn) + "</span></span>"
+      '<li><span><b>' + esc(a.title) + '</b>' + (a.status === "replaced" ? ' <span class="sc-state replaced" data-status="replaced">Replaced: not payable</span>' : a.replaces ? ' <span class="sc-state awaiting_cfi" data-status="replacement">Replacement</span>' : "") + '<br><span class="dim mono">' + esc(formatMoney(a.amountCents)) + " · " + esc(a.startsOn) + " to " + esc(a.endsOn) + "</span></span>"
       + '<a class="btn sm" href="/scholarship/awards/' + esc(a.id) + '" data-award-link>Open</a></li>').join("") + "</ul></section>";
   };
   const body = group("sponsor", "Awards you sponsor") + group("recipient", "Your scholarship") + group("cfi", "Awards you confirm as CFI");
@@ -187,7 +188,7 @@ export function renderAward(esc, { user, view }) {
   const recipientName = award.recipientId ? (names[award.recipientId] || "—") : "Invite code not redeemed yet";
   const terms = kv(esc, [
     ["Sponsor", names[award.sponsorId] || "—"], ["Recipient", recipientName], ["Assigned CFI", names[award.cfiId] || "—"],
-    ["Award period", award.startsOn + " to " + award.endsOn], ["Award amount", formatCents(award.amountCents)],
+    ["Award period", award.startsOn + " to " + award.endsOn], ["Award amount", formatMoney(award.amountCents)],
     ["Payee", payee ? payee.name : "—"], ["Rule", rule ? MILESTONES.first_solo.label + " earns " + formatBp(rule.percentBp) : "—"],
     ["Which solo counts", SOLO_RULES[soloRule].label],
   ]);
@@ -202,16 +203,20 @@ export function renderAward(esc, { user, view }) {
     notes += '<p class="dim" id="scReplaces">Replaces <a href="/scholarship/awards/' + esc(replaces.id) + '" data-award-link>' + esc(replaces.title) + "</a> (replaced, not payable)."
       + (relation === "sponsor" ? (award.recipientId ? " The recipient carried over from that award, so no new invite code was needed." : " The recipient hadn't redeemed that award's code, so a new invite code was issued and the old one stopped working.") : "") + "</p>";
   }
-  let instHtml = '<section class="glass sc-card" id="scInstallment" data-rule="' + esc(rule ? rule.id : "") + '" data-solo-rule="' + esc(soloRule) + '"><h2>Progress · ' + esc(MILESTONES.first_solo.label) + "</h2>"
-    + '<div class="sc-amt' + (replaced ? " off" : "") + '" id="scAmount">' + esc(formatCents(amount)) + "</div>"
-    + '<p class="dim mono">' + esc(formatCents(award.amountCents)) + " × " + esc(rule ? formatBp(rule.percentBp) : "—") + " = " + esc(formatCents(amount)) + "</p>"
+  let instHtml = '<section class="glass sc-card" id="scInstallment" data-rule="' + esc(rule ? rule.id : "") + '" data-solo-rule="' + esc(soloRule) + '"><h2>First-solo milestone</h2>'
+    + (replaced
+      ? '<div class="sc-amt off" id="scAmount">' + esc(formatMoney(amount)) + "</div>"
+      : inst
+        ? '<div class="sc-amt" id="scAmount" data-amount-kind="payable">' + esc(formatMoney(inst.payableCents) + " payable") + "</div>"
+        : '<div class="sc-amt" id="scAmount" data-amount-kind="potential"><span class="sc-amtlbl">Potential installment</span>' + esc(formatMoney(amount)) + "</div>")
+    + '<p class="dim mono">' + esc(formatMoney(award.amountCents)) + " × " + esc(rule ? formatBp(rule.percentBp) : "—") + " = " + esc(formatMoney(amount)) + "</p>"
     + "<p>" + stateBadge(esc, state) + "</p>" + steps(esc, state) + notes;
   if (inst) {
     const rows = [["Earned by", names[inst.earnedBy] || "—"]];
     if (relation !== "sponsor") rows.push(["Evidence: entry id", inst.entryId]);
     rows.push(["Qualifying flight date", inst.entryDate], ["Solo time", hours(inst.entrySoloTenths)], ["Confirmed by (CFI)", names[inst.confirmedBy] || "—"], ["Confirmed at", utc(inst.confirmedAt)]);
     if (inst.soloRule === "first_ever_solo") rows.push(["First-ever solo attested by", (names[inst.attestedBy] || "—") + " at " + utc(inst.attestedAt)]);
-    rows.push(["Payable amount", formatCents(inst.payableCents)], ["Payee", payee ? payee.name : "—"], ["Status", "Payable (recorded, not paid)"], ["Evidence commitment", inst.evidenceSha256]);
+    rows.push(["Payable amount", formatMoney(inst.payableCents)], ["Payee", payee ? payee.name : "—"], ["Status", "Payable (recorded, not paid)"], ["Evidence commitment", inst.evidenceSha256]);
     instHtml += '<div class="sc-wrap">' + kv(esc, rows) + "</div>";
   } else if (replaced) {
     instHtml += '<p class="dim">Nothing more can happen on this award: it can\'t be confirmed, and no installment will be recorded for it.</p>';

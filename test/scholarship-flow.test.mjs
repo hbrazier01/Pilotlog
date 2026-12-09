@@ -125,7 +125,7 @@ pgTest('end to end (default rule): issue -> invite code -> student redeems -> so
     assert.equal(v.body.installment.state, 'awaiting_cfi'); assert.equal(v.body.installment.label, 'Flight logged, awaiting CFI confirmation');
     const page = await s.call('student', 'GET', '/scholarship/awards/' + award.id);
     const html = await page.text();
-    assert.equal(page.status, 200); assert.match(html, /Flight logged, awaiting CFI confirmation/); assert.match(html, /\$1,000\.00/);
+    assert.equal(page.status, 200); assert.match(html, /Flight logged, awaiting CFI confirmation/); assert.match(html, /\$1,000</); assert.match(html, /<h2>First-solo milestone<\/h2>/); assert.match(html, /data-amount-kind="potential"><span class="sc-amtlbl">Potential installment<\/span>\$1,000<\/div>/); assert.ok(!html.includes('payable</div>'));
     // assigned CFI sees the flight; under first-ever the UI needs the separate attestation ticked first
     v = await view(s, 'cfiAssigned', award.id);
     assert.deepEqual(v.body.qualifyingEntries.map((x) => x.id), [flight.id]);
@@ -157,7 +157,8 @@ pgTest('end to end (default rule): issue -> invite code -> student redeems -> so
     const spHtml = await sp.text();
     for (const k of Object.keys(SCHOLARSHIP_HEADERS)) assert.equal(sp.headers.get(k), SCHOLARSHIP_HEADERS[k], k);
     assert.equal(sp.headers.get('content-security-policy'), STRICT_CSP);
-    for (const t of ['Demo Student One', '2026-12-03', '1.2 h', 'Demo CFI A', '$1,000.00', 'Sample Flight School (fictional)', 'Payable (recorded, not paid)', 'First-ever solo attested by']) assert.ok(spHtml.includes(t), t);
+    for (const t of ['Demo Student One', '2026-12-03', '1.2 h', 'Demo CFI A', '$1,000', 'Sample Flight School (fictional)', 'Payable (recorded, not paid)', 'First-ever solo attested by']) assert.ok(spHtml.includes(t), t);
+    assert.ok(spHtml.includes('$1,000 payable'), 'after the CFI confirms: "$1,000 payable"'); assert.ok(spHtml.includes('<h2>First-solo milestone</h2>')); assert.ok(!spHtml.includes('Potential installment'));
     assert.ok(!spHtml.includes(flight.id), 'no entry id on the sponsor page');
     assert.ok(!/<style\b/i.test(spHtml) && !/\sstyle=/i.test(spHtml) && !/\son[a-z]+=/i.test(spHtml));
     const scripts = [...spHtml.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]);
@@ -625,7 +626,7 @@ pgTest('sponsor progress view: recipient name + three states; the sponsor API an
     assert.deepEqual(Object.keys(rec).sort(), ['attestedAt', 'attestedBy', 'confirmedAt', 'confirmedBy', 'earnedBy', 'entryDate', 'entrySoloTenths', 'evidenceSha256', 'id', 'payableCents', 'payeeId', 'ruleId', 'soloRule', 'status']);
     assert.equal(rec.entryDate, '2026-12-03'); assert.equal(rec.entrySoloTenths, 12); assert.equal(rec.payableCents, 100000);
     assert.equal(x.api.names[rec.confirmedBy], 'Demo CFI A'); assert.equal(x.api.payee.name, SAMPLE_PAYEE.name);
-    for (const t of ['2026-12-03', '1.2 h', 'Demo CFI A', '$1,000.00', SAMPLE_PAYEE.name]) assert.ok(x.pageText.includes(t), t);
+    for (const t of ['2026-12-03', '1.2 h', 'Demo CFI A', '$1,000', SAMPLE_PAYEE.name]) assert.ok(x.pageText.includes(t), t);
     assert.match(x.pageText, /data-step="payable" class="done"/); assert.match(x.pageText, /id="scState" data-state="payable"/);
     noLeaks(x, []);
     for (const t of secrets) assert.ok(!x.apiText.includes(t) && !x.pageText.includes(t), 'still no leak of ' + t);

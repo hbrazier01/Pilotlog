@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {
-  parseDollarsToCents, parsePercentToBp, installmentCents, formatCents, formatBp, entryQualifies, qualifyingEntries,
+  parseDollarsToCents, parsePercentToBp, installmentCents, formatCents, formatMoney, formatBp, entryQualifies, qualifyingEntries,
   installmentState, soloTenths, STATE_LABELS, SOLO_RULES, DEFAULT_SOLO_RULE, hasEarlierSolo, conflictEntries, undatedSoloEntries, hasSoloBeforePeriod, entryQualifiesForRule, qualifyingEntriesForRule,
 } from '../public/js/scholarship/terms.js';
 import { newInviteCode, normalizeInviteCode, hashInviteCode } from '../pilotlog-cli/src/lib/scholarship/store.mjs';
@@ -200,4 +200,15 @@ test('undated solos: pending clarification (first-ever only), never "earlier"; a
   // dated inside the period and the only solo: eligible
   assert.equal(installmentState({ entries: [{ ...U, date: '2026-12-05' }], award: AWARD, soloRule: 'first_ever_solo' }), 'awaiting_cfi');
   assert.equal(entryQualifiesForRule({ ...U, date: '2026-12-05' }, [{ ...U, date: '2026-12-05' }], AWARD, 'first_ever_solo').ok, true);
+});
+
+test('display money: whole dollars drop the cents, anything else keeps them ($1,000 vs $906.31), formatted from integer cents', () => {
+  assert.equal(formatMoney(100000), '$1,000');
+  assert.equal(formatMoney(90631), '$906.31');
+  assert.equal(formatMoney(87500), '$875');
+  assert.equal(formatMoney(500000), '$5,000');
+  assert.equal(formatMoney(1), '$0.01');
+  assert.equal(formatMoney(50), '$0.50');
+  assert.equal(formatMoney(100000000), '$1,000,000');
+  assert.equal(formatCents(100000), '$1,000.00', 'the two-decimal formatter is unchanged');
 });

@@ -16,7 +16,7 @@ Sample data only: fictional accounts, a fictional school and no tail numbers. **
 
    The sponsor does **not** name the student. Creating the award returns a **single-use invite code** (below).
 2. **Student redeems the invite code** while signed in. That links their account to the award as the recipient.
-3. **Installment is computed from the terms.** The installment is `amount_cents × percent_bp / 10000` in integer cents, **rounded half up** to the cent. $5,000 × 20% = $1,000.00; $7,250.50 × 12.5% = 906.3125 → $906.31; a half-cent (for example 0.5¢) rounds up to 1¢. It's never hardcoded. The same pure function (`public/js/scholarship/terms.js`) runs on the server and powers the form's live preview.
+3. **Installment is computed from the terms.** The installment is `amount_cents × percent_bp / 10000` in integer cents, **rounded half up** to the cent. $5,000 × 20% = $1,000 (shown without the cents; see "Display copy"); $7,250.50 × 12.5% = 906.3125 → $906.31; a half-cent (for example 0.5¢) rounds up to 1¢. It's never hardcoded. The same pure function (`public/js/scholarship/terms.js`) runs on the server and powers the form's live preview.
 4. **Student logs a solo flight** in the normal logbook (`/cockpit/logbook`).
 5. **Assigned CFI confirms** from their own signed-in session, on one named entry (and, under the default rule, with a separate first-ever attestation). See "Assigned-CFI check".
 6. **Sponsor sees the result.** The flow stops at **Payable**. One milestone per award.
@@ -153,6 +153,17 @@ A sponsor can't edit an award's rule (or any term). To change it, the sponsor **
 - **Not redeemed yet:** the original's code is revoked and the replacement gets a **fresh single-use 14-day code**, shown once to the sponsor.
 - The replacement's conflict check runs against the replacement's rule. So a student with a genuine prior solo who was in conflict on a first-ever award is not in conflict on its any-solo replacement.
 
+## Display copy: the "First-solo milestone" card and its amount
+
+On the award page, in the student, assigned-CFI and sponsor views alike:
+
+- The card that used to be headed "Progress · Completed first solo" is now headed **First-solo milestone**. (The page stylesheet shows card headings in capitals, so it appears as "FIRST-SOLO MILESTONE".)
+- **Before the CFI confirms** (any state: awaiting solo flight, awaiting CFI confirmation, conflict, pending clarification) the big amount is labelled **Potential installment**.
+- **After the CFI confirms** the big amount reads **"<amount> payable"**, for example **$1,000 payable**. The amount is the installment computed from the award's terms, formatted from integer cents.
+- A **replaced** award shows the amount struck through, with neither label, because it can never become payable.
+
+**Money format (decision).** Whole-dollar amounts are shown without the cents ($1,000, $5,000, $875); any amount with cents keeps them ($906.31). One formatter, `formatMoney` in `public/js/scholarship/terms.js`, is used for every displayed dollar figure in the scholarship pages (award amount, installment, hub list, new-award preview, evidence rows), so the two cases are consistent. The two-decimal `formatCents` is unchanged for anything else.
+
 ## Assigned-CFI check (server side, `store.mjs` `confirmFirstSolo`)
 
 `POST /api/v2/scholarship/awards/:id/confirm` with `{ entryId, ruleId?, attestFirstEver? }`.
@@ -228,13 +239,13 @@ Payee: **Sample Flight School (fictional)**.
 
 **A. Default rule (first-ever solo), Demo Student One**
 
-1. **Sponsor.** `/scholarship` → **New award**. CFI Demo CFI A, dates 2026-11-01 to 2027-04-30, payee Sample Flight School (fictional), amount 5000, percent 20 (preview **$1,000.00**). Leave the rule on **First-ever solo during the award period** (the default). Press **Create award and invite code**. The page shows the code once. Copy it.
+1. **Sponsor.** `/scholarship` → **New award**. CFI Demo CFI A, dates 2026-11-01 to 2027-04-30, payee Sample Flight School (fictional), amount 5000, percent 20 (preview **$1,000**). Leave the rule on **First-ever solo during the award period** (the default). Press **Create award and invite code**. The page shows the code once. Copy it.
 2. **Student (Demo Student One).** `/scholarship` → **Redeem an invite code**. Paste the code. The award opens at **Awaiting solo flight**.
 3. **Sponsor.** Open the award: recipient "Demo Student One", step 1 of 3 highlighted.
 4. **Student.** In `/cockpit/logbook` add a flight dated 2026-12-03 with Solo 1.2. The sponsor's award page now shows **Flight logged, awaiting CFI confirmation** (and nothing else from the logbook).
 5. **Non-assigned CFI (Demo CFI B).** The award isn't listed and its URL is 404. A direct confirm POST gets 403.
 6. **Assigned CFI (Demo CFI A).** Open the award. The flight is listed, but its button is disabled. Tick **I attest that this was Demo Student One's first-ever solo flight**, then press **Attest and confirm first-ever solo**. The state becomes **Payable**.
-7. **Sponsor.** Reopen the award. It shows the flight's date and solo time, Demo CFI A and when, the attestation, **$1,000.00**, and the payee. Status "Payable (recorded, not paid)".
+7. **Sponsor.** Reopen the award. It shows the flight's date and solo time, Demo CFI A and when, the attestation, **$1,000 payable**, and the payee. Status "Payable (recorded, not paid)".
 
 **B. Prior solo (Demo Student Two): conflict under first-ever, qualifies under "a solo flight"**
 
