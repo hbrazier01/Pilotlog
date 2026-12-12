@@ -21,6 +21,17 @@
  *   POST /api/v2/scholarship/awards/:id/confirm    assigned CFI confirms {entryId, ruleId?, attestFirstEver?}; under
  *                                                  first_ever_solo attestFirstEver must be exactly true (else 422)
  *
+ * Phase 1 (milestone schedules; migration scholarship_002):
+ *   POST /api/v2/scholarship/awards                with schedule: [{kind, amountCents | amount, targetCount?, soloRule?}]
+ *                                                  instead of milestone/percent (amounts in integer cents, sum = award amount)
+ *   POST /api/v2/scholarship/awards/:id/milestones/:mid/confirm   assigned CFI verifies one milestone, in order:
+ *                                                  onboarding {} | cumulative_lessons {entryIds[]} | progress_review {notes}
+ *                                                  | first_solo {entryId, attestFirstEver?} -> 201 verification (Payable)
+ *   POST /api/v2/scholarship/awards/:id/milestones/:mid/payout    the award's sponsor records a manual USD payout made
+ *                                                  outside PilotLog {method: ach|check|wire|other, reference, paymentDate}
+ *                                                  -> 201 disbursement (Paid). 409 before verification or when already paid.
+ *   POST /api/v2/scholarship/awards/:id/installments/:iid/payout  same, for a PR #59 single-rule installment
+ *
  * Identity: the acting account is req.accountV2.studentId from the server-side session cookie, nothing else. Body
  * fields such as reviewerMidname, reviewerRole, confirmedBy, cfiAccountId (on confirm) or studentId are never read.
  * Writes also pass the same-origin guard used by every /api/v2 write.
@@ -29,7 +40,7 @@ import { sameOriginWritesV2 } from "../accounts/http.mjs";
 import { STRICT_CSP } from "../cockpit/csp.mjs";
 import { createScholarshipStore, ScholarshipError } from "./store.mjs";
 import { renderHub, renderNewAward, renderAward, renderRedeem, renderEntryReview, renderNotFound, renderForbidden, renderSignInNeeded, viewerUser } from "./pages.mjs";
-import { installmentCents, qualifyingEntriesForRule, SOLO_RULES, STATE_LABELS } from "../../../../public/js/scholarship/terms.js";
+import { installmentCents, qualifyingEntriesForRule, SOLO_RULES, STATE_LABELS, MILESTONE_STATE_LABELS, milestoneLabel, dualTenths, soloTenths } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_HEADERS = Object.freeze({
   "Content-Security-Policy": STRICT_CSP, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
@@ -68,7 +79,7 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     if (!actor(req)) return html(res, 401, renderSignInNeeded(esc));
     const w = await who(req);
     if (!w.roles.includes("sponsor")) return html(res, 403, renderForbidden(esc, w.user, "Only a sponsor account can create awards."));
-    html(res, 200, renderNewAward(esc, { user: w.user, cfis: await store.cfis(), payees: await store.payees(), defaults: {} }));
+    html(res, 200, renderNewAward(esc, { user: w.user, cfis: await store.cfis(), payees: await store.payees(), defaults: req.query.schedule === "1" ? { mode: "schedule" } : {} }));
   }));
 
   app.get("/scholarship/redeem", wrap(async (req, res) => {
@@ -109,10 +120,10 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     const b = req.body || {};
     const out = await store.createAward(id, {
       title: b.title, cfiAccountId: b.cfiAccountId, payeeId: b.payeeId, startsOn: b.startsOn, endsOn: b.endsOn,
-      amount: b.amount, percent: b.percent, milestone: b.milestone, soloRule: b.soloRule,
+      amount: b.amount, percent: b.percent, milestone: b.milestone, soloRule: b.soloRule, schedule: b.schedule,
     });
     // The code is shown once, here. Only its hash is stored.
-    res.status(201).json({ ok: true, id: out.id, ruleId: out.ruleId, soloRule: out.soloRule, inviteCode: out.inviteCode,
+    res.status(201).json({ ok: true, id: out.id, ruleId: out.ruleId, soloRule: out.soloRule, schedule: out.schedule, inviteCode: out.inviteCode,
       inviteExpiresAt: out.inviteExpiresAt, href: "/scholarship/awards/" + out.id });
   }, true));
 
@@ -123,7 +134,7 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     const b = req.body || {};
     const out = await store.replaceAward(id, req.params.id, {
       title: b.title, cfiAccountId: b.cfiAccountId, payeeId: b.payeeId, startsOn: b.startsOn, endsOn: b.endsOn,
-      amount: b.amount, percent: b.percent, soloRule: b.soloRule,
+      amount: b.amount, percent: b.percent, soloRule: b.soloRule, schedule: b.schedule,
     });
     res.status(201).json({ ok: true, id: out.id, replacesId: out.replacesId, soloRule: out.soloRule, carriedOver: out.carriedOver,
       inviteCode: out.inviteCode, inviteExpiresAt: out.inviteExpiresAt, href: "/scholarship/awards/" + out.id });
@@ -158,6 +169,34 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
     res.status(201).json({ ok: true, installment });
   }, true));
 
+  // ── Phase 1: milestone verification (assigned CFI) and manual payout recording (sponsor) ──
+  app.post("/api/v2/scholarship/awards/:id/milestones/:mid/confirm", guard, wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const id = actor(req);
+    if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
+    // Only entryIds / entryId / notes / attestFirstEver are read from the body. The confirmer is the session account.
+    const b = req.body || {};
+    const verification = await store.confirmMilestone({ actorId: id, awardId: req.params.id, milestoneId: req.params.mid,
+      entryIds: Array.isArray(b.entryIds) ? b.entryIds : null, entryId: typeof b.entryId === "string" ? b.entryId : null,
+      notes: typeof b.notes === "string" ? b.notes : null, attestFirstEver: b.attestFirstEver === true });
+    res.status(201).json({ ok: true, verification: { id: verification.id, milestoneId: verification.milestoneId, kind: verification.kind, status: verification.status,
+      payableCents: verification.payableCents, confirmedAt: verification.confirmedAt, evidenceSha256: verification.evidenceSha256, entryIds: verification.entryIds } });
+  }, true));
+
+  const payout = (kind) => wrap(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const id = actor(req);
+    if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
+    const b = req.body || {};
+    const d = await store.recordPayout({ actorId: id, awardId: req.params.id,
+      milestoneId: kind === "milestone" ? req.params.mid : null, installmentId: kind === "installment" ? req.params.iid : null,
+      method: typeof b.method === "string" ? b.method : "", reference: typeof b.reference === "string" ? b.reference : "",
+      paymentDate: typeof b.paymentDate === "string" ? b.paymentDate : "" });
+    res.status(201).json({ ok: true, disbursement: d });
+  }, true);
+  app.post("/api/v2/scholarship/awards/:id/milestones/:mid/payout", guard, payout("milestone"));
+  app.post("/api/v2/scholarship/awards/:id/installments/:iid/payout", guard, payout("installment"));
+
   return { store };
 }
 
@@ -171,6 +210,7 @@ const ruleInfo = (key) => ({ key, label: (SOLO_RULES[key] || SOLO_RULES.first_ev
  * conflicting entries and the correction history.
  */
 export function publicView(view) {
+  if (view.schedule) return schedulePublicView(view);
   const { relation, award, rule, soloRule, installment: inst, state, conflict, undated, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
   let record = inst;
   if (inst && relation === "sponsor") {
@@ -183,10 +223,56 @@ export function publicView(view) {
     relation, award: { ...award }, payee, names,
     soloRule: ruleInfo(soloRule),
     rule: rule ? { id: rule.id, milestone: rule.milestone, percentBp: rule.percentBp, soloRule, installmentCents: installmentCents(award.amountCents, rule.percentBp) } : null,
-    installment: { state, label: STATE_LABELS[state], record },
+    installment: { state, label: STATE_LABELS[state], record, payout: payoutFor(relation, view.disbursement) },
     replacedBy, replaces,
     ...(relation === "sponsor" ? { invite } : { priorSoloOnRecord: conflict.length > 0 }),
     ...party,
     qualifyingEntries: relation === "sponsor" ? [] : qualifyingEntriesForRule(entries, award, soloRule).map((e) => ({ id: e.id, date: e.date, solo: e.solo })),
   };
+}
+
+/** Payout record for a viewer: the sponsor sees their bookkeeping (method, reference); student and CFI see only that it was paid and when. */
+function payoutFor(relation, d) {
+  if (!d) return null;
+  const base = { status: d.status, amountCents: d.amountCents, currency: d.currency, paymentDate: d.paymentDate, fundingSource: d.fundingSource };
+  return relation === "sponsor" ? { ...base, id: d.id, method: d.method, referenceNote: d.referenceNote, paidAt: d.paidAt, recordedBy: d.recordedBy } : base;
+}
+
+/**
+ * Confirmed evidence for one verified milestone, shaped for the viewer. PRIVACY: the sponsor gets who confirmed it and
+ * when, the evidence commitment, and a summary of the confirmed evidence only (lesson count + each confirmed flight's
+ * date and dual time; the solo flight's date and solo time). Never entry ids, routes, aircraft, remarks, unconfirmed
+ * flights or the review notes. The student and the CFI also get the entry ids and the CFI's written feedback.
+ */
+function verificationFor(relation, v, changedAfter) {
+  if (!v) return null;
+  const ev = v.evidence || {};
+  const out = { id: v.id, kind: v.kind, status: v.status, payableCents: v.payableCents, confirmedBy: v.confirmedBy, confirmedAt: v.confirmedAt, evidenceSha256: v.evidenceSha256 };
+  if (v.kind === "cumulative_lessons" && ev.lessons) out.lessons = { count: ev.lessons.count, targetCount: ev.lessons.targetCount, flights: ev.lessons.entries.map((e) => ({ date: e.date, dualTenths: e.dualTenths })) };
+  if (v.kind === "first_solo" && ev.solo) out.solo = { date: ev.solo.date, soloTenths: ev.solo.soloTenths, soloRule: ev.solo.soloRule, attestedBy: v.attestedBy, attestedAt: v.attestedAt };
+  if (v.kind === "progress_review") out.review = { submitted: true };
+  if (v.kind === "onboarding") out.onboarding = { confirmed: true };
+  if (relation === "sponsor") return out;
+  return { ...out, entryIds: v.entryIds, ...(v.kind === "progress_review" ? { review: { submitted: true, notes: v.reviewNotes } } : {}), changedAfterConfirmation: !!changedAfter[v.id] };
+}
+
+/** JSON view of a Phase 1 schedule award (see verificationFor / payoutFor for what each viewer gets). */
+export function schedulePublicView(view) {
+  const { relation, award, milestones, verifications, disbursements, states, totals, payee, names, invite, replacedBy, replaces } = view;
+  const sponsor = relation === "sponsor";
+  const schedule = milestones.map((m) => {
+    const st = states.find((s) => s.milestoneId === m.id) || { state: "awaiting", blockedBy: null, progress: null };
+    const v = verifications.find((x) => x.milestoneId === m.id) || null;
+    const d = v ? disbursements.find((x) => x.verificationId === v.id) || null : null;
+    return { id: m.id, position: m.position, kind: m.kind, label: milestoneLabel(m), amountCents: m.amountCents, targetCount: m.targetCount, soloRule: m.soloRule,
+      state: st.state, stateLabel: MILESTONE_STATE_LABELS[st.state], blockedBy: st.blockedBy,
+      progress: sponsor ? null : st.progress, verification: verificationFor(relation, v, view.changedAfter || {}), payout: payoutFor(relation, d) };
+  });
+  const out = { relation, scheduled: true, award: { ...award }, payee, names, totals, schedule, replacedBy, replaces };
+  if (sponsor) return { ...out, invite };
+  const row = (e) => ({ id: e.id, date: e.date || null, dualTenths: dualTenths(e), soloTenths: soloTenths(e) });
+  return { ...out,
+    lessons: view.lessons.map(row), soloCandidates: view.soloCandidates.map(row),
+    conflict: { entries: view.soloConflict.map(row) }, clarify: { entries: view.soloUndated.map(row) },
+    corrections: view.corrections, lessonCorrections: view.lessonCorrections };
 }

@@ -23,6 +23,8 @@ import {
   MILESTONES, SOLO_RULES, DEFAULT_SOLO_RULE, parseDollarsToCents, parsePercentToBp, installmentCents, isIsoDate, soloTenths,
   entryQualifies, entryQualifiesForRule, installmentState, conflictEntries, undatedSoloEntries,
 } from "../../../../public/js/scholarship/terms.js";
+import { parseSchedule } from "../../../../public/js/scholarship/terms.js";
+import { createMilestoneOps } from "./milestones.mjs";
 
 export class ScholarshipError extends Error {
   constructor(status, message, code = "", extra = null) { super(message); this.status = status; this.code = code; this.extra = extra; }
@@ -91,6 +93,10 @@ function awardRow(r) {
 
 export function createScholarshipStore({ pool }) {
   if (!pool) throw new Error("scholarship store requires Postgres");
+  // Phase 1 milestone schedule / verification / payout operations (milestones.mjs). Function declarations below are hoisted.
+  const ms = createMilestoneOps({ pool, tx, logEvent, loadAward: (...a) => loadAward(...a), recipientEntries: (...a) => recipientEntries(...a), ScholarshipError, evidenceCommitment });
+  const msPublic = () => ({ milestonesFor: ms.milestonesFor, verificationsFor: ms.verificationsFor, disbursementsFor: ms.disbursementsFor,
+    lessonCorrectionsFor: ms.lessonCorrectionsFor, confirmMilestone: ms.confirmMilestone, recordPayout: ms.recordPayout });
 
   async function roles(accountId) {
     if (!isValidStudentId(accountId)) return [];
@@ -128,31 +134,38 @@ export function createScholarshipStore({ pool }) {
   /** Validate and normalise award terms (shared by issue and replace). Throws ScholarshipError(400|403). */
   async function parseAwardInput(sponsorId, input, { recipientId = null } = {}) {
     if (!(await roles(sponsorId)).includes("sponsor")) throw new ScholarshipError(403, "only a sponsor account can create awards", "not_sponsor");
-    const title = String(input.title ?? "").trim().slice(0, 120) || "First-solo scholarship";
-    let amountCents, percentBp;
-    try { amountCents = parseDollarsToCents(input.amount); percentBp = parsePercentToBp(input.percent); }
+    // Phase 1: an award is EITHER a PR #59 single rule (milestone + percent) OR a milestone schedule (input.schedule).
+    const scheduled = input.schedule !== undefined && input.schedule !== null;
+    const title = String(input.title ?? "").trim().slice(0, 120) || (scheduled ? "Milestone scholarship" : "First-solo scholarship");
+    let amountCents, percentBp = null, schedule = null;
+    try { amountCents = parseDollarsToCents(input.amount); if (!scheduled) percentBp = parsePercentToBp(input.percent); }
     catch (err) { throw new ScholarshipError(400, err.message, "bad_terms"); }
+    if (scheduled) {
+      try { schedule = parseSchedule(input.schedule, amountCents); }
+      catch (err) { throw new ScholarshipError(400, err.message, err.code || "bad_schedule"); }
+    }
     const startsOn = String(input.startsOn ?? ""), endsOn = String(input.endsOn ?? "");
     if (!isIsoDate(startsOn) || !isIsoDate(endsOn)) throw new ScholarshipError(400, "start and end dates must be YYYY-MM-DD", "bad_dates");
     if (endsOn < startsOn) throw new ScholarshipError(400, "the end date must be on or after the start date", "bad_dates");
-    const milestone = String(input.milestone ?? "first_solo");
-    if (!MILESTONES[milestone]) throw new ScholarshipError(400, "unknown milestone", "bad_milestone");
-    const soloRule = input.soloRule === undefined || input.soloRule === null || input.soloRule === "" ? DEFAULT_SOLO_RULE : input.soloRule;
-    if (typeof soloRule !== "string" || !Object.hasOwn(SOLO_RULES, soloRule)) throw new ScholarshipError(400, "choose one of the solo rules offered", "bad_solo_rule");
+    const milestone = scheduled ? "schedule" : String(input.milestone ?? "first_solo");
+    if (!scheduled && !MILESTONES[milestone]) throw new ScholarshipError(400, "unknown milestone", "bad_milestone");
+    const soloRule = scheduled ? null : input.soloRule === undefined || input.soloRule === null || input.soloRule === "" ? DEFAULT_SOLO_RULE : input.soloRule;
+    if (!scheduled && (typeof soloRule !== "string" || !Object.hasOwn(SOLO_RULES, soloRule))) throw new ScholarshipError(400, "choose one of the solo rules offered", "bad_solo_rule");
     const cfiId = String(input.cfiAccountId ?? "");
     if (!isValidStudentId(cfiId) || !(await roles(cfiId)).includes("cfi")) throw new ScholarshipError(400, "choose a CFI account from the list", "no_cfi");
     if (cfiId === sponsorId || cfiId === recipientId) throw new ScholarshipError(400, "sponsor, recipient and CFI must be different accounts", "same_party");
     const payeeId = String(input.payeeId ?? "");
     const { rows: py } = await pool.query("SELECT id FROM scholarship_payees WHERE id = $1", [payeeId]);
     if (!py.length) throw new ScholarshipError(400, "choose a payee from the list", "no_payee");
-    return { title, amountCents, percentBp, startsOn, endsOn, milestone, soloRule, cfiId, payeeId };
+    return { title, amountCents, percentBp, startsOn, endsOn, milestone, soloRule, cfiId, payeeId, schedule };
   }
 
   async function insertAward(c, { id, ruleId, sponsorId, recipientId = null, replacesId = null, t }) {
     await c.query(
       "INSERT INTO scholarship_awards (id, sponsor_account_id, recipient_account_id, cfi_account_id, payee_id, title, amount_cents, starts_on, ends_on, replaces_award_id) " +
       "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", [id, sponsorId, recipientId, t.cfiId, t.payeeId, t.title, t.amountCents, t.startsOn, t.endsOn, replacesId]);
-    await c.query("INSERT INTO scholarship_rules (id, award_id, milestone_key, percent_bp, solo_rule) VALUES ($1, $2, $3, $4, $5)", [ruleId, id, t.milestone, t.percentBp, t.soloRule]);
+    if (t.schedule) await ms.insertSchedule(c, id, t.schedule);
+    else await c.query("INSERT INTO scholarship_rules (id, award_id, milestone_key, percent_bp, solo_rule) VALUES ($1, $2, $3, $4, $5)", [ruleId, id, t.milestone, t.percentBp, t.soloRule]);
   }
 
   /**
@@ -163,12 +176,14 @@ export function createScholarshipStore({ pool }) {
   async function createAward(sponsorId, input = {}) {
     const t = await parseAwardInput(sponsorId, input);
     return tx(pool, async (c) => {
-      const id = rid("aw"), ruleId = rid("ru");
+      const id = rid("aw"), ruleId = t.schedule ? null : rid("ru");
       await insertAward(c, { id, ruleId, sponsorId, t });
       const invite = await insertInvite(c, id);
       await logEvent(c, { awardId: id, actorId: sponsorId, event: "award_created",
-        detail: { amountCents: t.amountCents, percentBp: t.percentBp, soloRule: t.soloRule, installmentCents: installmentCents(t.amountCents, t.percentBp), startsOn: t.startsOn, endsOn: t.endsOn } });
-      return { id, ruleId, soloRule: t.soloRule, inviteCode: invite.code, inviteExpiresAt: invite.expiresAt };
+        detail: t.schedule
+          ? { amountCents: t.amountCents, schedule: t.schedule, startsOn: t.startsOn, endsOn: t.endsOn }
+          : { amountCents: t.amountCents, percentBp: t.percentBp, soloRule: t.soloRule, installmentCents: installmentCents(t.amountCents, t.percentBp), startsOn: t.startsOn, endsOn: t.endsOn } });
+      return { id, ruleId, soloRule: t.soloRule, schedule: t.schedule ? (await ms.milestonesFor(id, c)) : null, inviteCode: invite.code, inviteExpiresAt: invite.expiresAt };
     });
   }
 
@@ -189,21 +204,27 @@ export function createScholarshipStore({ pool }) {
     const peek = await loadAward(awardId);
     if (!peek || peek.sponsorId !== sponsorId) throw new ScholarshipError(404, "award not found", "no_award");
     const peekRule = (await rulesFor(peek.id)).find((r) => r.milestone === "first_solo");
+    const peekSchedule = await ms.milestonesFor(peek.id);
     const defined = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== ""));
     const merged = {
       title: peek.title, cfiAccountId: peek.cfiId, payeeId: peek.payeeId, startsOn: peek.startsOn, endsOn: peek.endsOn,
       amount: (peek.amountCents / 100).toFixed(2), percent: peekRule ? (peekRule.percentBp / 100).toFixed(2) : "20", milestone: "first_solo",
       soloRule: peekRule ? peekRule.soloRule : DEFAULT_SOLO_RULE, ...defined,
     };
+    // A schedule award is replaced by a schedule award (copied unless a new schedule is sent); a single-rule award stays single-rule.
+    if (peekSchedule.length && merged.schedule === undefined) {
+      merged.schedule = peekSchedule.map((m) => ({ kind: m.kind, amountCents: m.amountCents, targetCount: m.targetCount, soloRule: m.soloRule }));
+    }
+    if (peekSchedule.length) { delete merged.milestone; delete merged.percent; delete merged.soloRule; }
     const t = await parseAwardInput(sponsorId, merged, { recipientId: peek.recipientId });
     return tx(pool, async (c) => {
       const orig = await loadAward(awardId, c, { lock: true });
       if (!orig || orig.sponsorId !== sponsorId) throw new ScholarshipError(404, "award not found", "no_award");
       if (orig.status === "replaced") throw new ScholarshipError(409, "this award has already been replaced", "already_replaced", { replacedBy: orig.replacedBy });
       if (orig.recipientId !== peek.recipientId) throw new ScholarshipError(409, "the award changed while you were replacing it; try again", "changed");
-      const paid = await c.query("SELECT 1 FROM scholarship_installments WHERE award_id = $1", [orig.id]);
+      const paid = await c.query("SELECT 1 FROM scholarship_installments WHERE award_id = $1 UNION ALL SELECT 1 FROM scholarship_milestone_verifications WHERE award_id = $1", [orig.id]);
       if (paid.rows.length) throw new ScholarshipError(409, "this award is already payable and can't be replaced", "already_payable");
-      const id = rid("aw"), ruleId = rid("ru");
+      const id = rid("aw"), ruleId = t.schedule ? null : rid("ru");
       await insertAward(c, { id, ruleId, sponsorId, recipientId: orig.recipientId, replacesId: orig.id, t });
       await c.query("UPDATE scholarship_awards SET status = 'replaced', replaced_by_award_id = $2, replaced_at = now() WHERE id = $1", [orig.id, id]);
       await c.query("UPDATE scholarship_invites SET revoked_at = now() WHERE award_id = $1 AND redeemed_at IS NULL AND revoked_at IS NULL", [orig.id]);
@@ -211,7 +232,7 @@ export function createScholarshipStore({ pool }) {
       const carried = orig.recipientId ? "recipient" : "new_invite";
       await logEvent(c, { awardId: orig.id, actorId: sponsorId, event: "award_replaced", detail: { replacementId: id, carriedOver: carried } });
       await logEvent(c, { awardId: id, actorId: sponsorId, event: "award_issued_as_replacement",
-        detail: { replacesId: orig.id, soloRule: t.soloRule, carriedOver: carried, installmentCents: installmentCents(t.amountCents, t.percentBp) } });
+        detail: t.schedule ? { replacesId: orig.id, carriedOver: carried, schedule: t.schedule } : { replacesId: orig.id, soloRule: t.soloRule, carriedOver: carried, installmentCents: installmentCents(t.amountCents, t.percentBp) } });
       return { id, ruleId, replacesId: orig.id, soloRule: t.soloRule, carriedOver: carried,
         inviteCode: invite ? invite.code : null, inviteExpiresAt: invite ? invite.expiresAt : null };
     });
@@ -263,10 +284,13 @@ export function createScholarshipStore({ pool }) {
         await c.query("UPDATE scholarship_invites SET redeemed_by_account_id = $2, redeemed_at = now() WHERE id = $1", [row.id, accountId]);
         await c.query("UPDATE scholarship_awards SET recipient_account_id = $2 WHERE id = $1 AND recipient_account_id IS NULL", [award.id, accountId]);
         const rule = (await rulesFor(award.id, c)).find((r) => r.milestone === "first_solo");
+        const schedule = rule ? [] : await ms.milestonesFor(award.id, c);
+        const soloMs = schedule.find((m) => m.kind === "first_solo");
         const entries = await recipientEntries(accountId, c);
-        const ruleKey = rule ? rule.soloRule : DEFAULT_SOLO_RULE;
-        const conflict = conflictEntries(entries, award, ruleKey);
-        const undated = undatedSoloEntries(entries, ruleKey);
+        // a schedule without a solo milestone has no first-ever check at redemption (null rule -> no conflict lists)
+        const ruleKey = rule ? rule.soloRule : soloMs ? soloMs.soloRule : schedule.length ? null : DEFAULT_SOLO_RULE;
+        const conflict = ruleKey ? conflictEntries(entries, award, ruleKey) : [];
+        const undated = ruleKey ? undatedSoloEntries(entries, ruleKey) : [];
         await logEvent(c, { awardId: award.id, actorId: accountId, event: "invite_redeemed", detail: { conflictEntries: conflict.length, undatedSoloEntries: undated.length } });
         return { id: award.id, soloRule: ruleKey, conflict: conflict.map(conflictRow), undated: undated.map(conflictRow) };
       });
@@ -419,7 +443,8 @@ export function createScholarshipStore({ pool }) {
     const e = (await recipientEntries(accountId)).find((x) => x && x.id === entryId);
     if (!e) return null;
     const { rows } = await pool.query(
-      "SELECT a.id, a.title, r.solo_rule FROM scholarship_awards a JOIN scholarship_rules r ON r.award_id = a.id " +
+      "SELECT a.id, a.title, COALESCE(r.solo_rule, m.solo_rule) AS solo_rule FROM scholarship_awards a LEFT JOIN scholarship_rules r ON r.award_id = a.id " +
+      "LEFT JOIN scholarship_milestones m ON m.award_id = a.id AND m.kind = 'first_solo' " +
       "WHERE a.recipient_account_id = $1 AND a.status = 'active' ORDER BY a.created_at DESC LIMIT 20", [accountId]);
     return { entry: { id: e.id, date: e.date || "", soloTenths: soloTenths(e), solo: Number(e.solo) || 0, dual: Number(e.dual) || 0 }, awards: rows.map((r) => ({ id: r.id, title: r.title, soloRule: r.solo_rule })) };
   }
@@ -436,6 +461,8 @@ export function createScholarshipStore({ pool }) {
     const award = await loadAward(awardId);
     const rel = relation(award, accountId);
     if (!rel) return null;
+    const schedule = await ms.milestonesFor(award.id);
+    if (schedule.length) return scheduleAwardView(accountId, award, rel);
     const [rules, installments, payeeRows, inviteRows] = await Promise.all([rulesFor(award.id), installmentsFor(award.id),
       pool.query("SELECT id, name, kind FROM scholarship_payees WHERE id = $1", [award.payeeId]),
       rel === "sponsor" ? pool.query("SELECT expires_at, revoked_at, redeemed_at FROM scholarship_invites WHERE award_id = $1 ORDER BY created_at DESC LIMIT 1", [award.id]) : { rows: [] }]);
@@ -444,7 +471,8 @@ export function createScholarshipStore({ pool }) {
     const soloRule = rule ? rule.soloRule : DEFAULT_SOLO_RULE;
     const replaced = award.status === "replaced";
     const allEntries = await recipientEntries(award.recipientId);
-    const state = installmentState({ confirmation: inst, entries: allEntries, award, soloRule, replaced });
+    const disbursement = inst ? (await ms.disbursementsFor(award.id)).find((d) => d.installmentId === inst.id) || null : null;
+    const state = disbursement ? "paid" : installmentState({ confirmation: inst, entries: allEntries, award, soloRule, replaced });
     const entries = rel === "sponsor" ? [] : allEntries;
     const conflict = rel === "sponsor" || state !== "conflict" ? [] : conflictEntries(allEntries, award, soloRule).map(conflictRow);
     const undated = rel === "sponsor" || !["conflict", "clarify"].includes(state) ? [] : undatedSoloEntries(allEntries, soloRule).map(conflictRow);
@@ -460,8 +488,34 @@ export function createScholarshipStore({ pool }) {
     const replacedBy = await link(award.replacedBy), replaces = await link(award.replaces);
     const who = await names([award.sponsorId, award.recipientId, award.cfiId, ...installments.map((i) => i.confirmedBy), ...corrections.map((c) => c.changedBy)]);
     return { relation: rel, award, rules, rule, soloRule, installments, installment: inst, state, conflict, undated, corrections, replacedBy, replaces,
-      invite, payee: payeeRows.rows[0] || null, entries, names: who };
+      invite, payee: payeeRows.rows[0] || null, entries, names: { ...who, ...(disbursement ? await names([disbursement.recordedBy]) : {}) }, disbursement };
   }
 
-  return { roles, names, payees, cfis, createAward, replaceAward, reissueInvite, redeemInvite, correctionsFor, entryForReview, loadAward, rulesFor, installmentsFor, relation, listFor, confirmFirstSolo, viewFor, recipientEntries };
+  async function inviteState(award) {
+    if (award.status === "replaced") return { state: "replaced" };
+    if (award.recipientId) return { state: "redeemed" };
+    const { rows } = await pool.query("SELECT expires_at, revoked_at, redeemed_at FROM scholarship_invites WHERE award_id = $1 ORDER BY created_at DESC LIMIT 1", [award.id]);
+    const inv = rows[0];
+    return inv && !inv.revoked_at && !inv.redeemed_at && new Date(inv.expires_at).getTime() > Date.now() ? { state: "live", expiresAt: new Date(inv.expires_at).toISOString() } : { state: "expired" };
+  }
+
+  /** Phase 1 schedule award, shaped for the viewer (see milestones.mjs scheduleView for the privacy rules). */
+  async function scheduleAwardView(accountId, award, rel) {
+    const sv = await ms.scheduleView(award, rel);
+    const { rows: py } = await pool.query("SELECT id, name, kind FROM scholarship_payees WHERE id = $1", [award.payeeId]);
+    const link = async (id) => {
+      const other = id ? await loadAward(id) : null;
+      return other && relation(other, accountId) ? { id: other.id, title: other.title, status: other.status } : id ? { id: null } : null;
+    };
+    const solo = sv.milestones.find((m) => m.kind === "first_solo") || null;
+    const corrections = rel === "sponsor" || !award.recipientId || !solo ? [] : await correctionsFor(award.recipientId, award.createdAt);
+    const who = await names([award.sponsorId, award.recipientId, award.cfiId, ...sv.verifications.map((v) => v.confirmedBy),
+      ...sv.disbursements.map((d) => d.recordedBy), ...corrections.map((c) => c.changedBy), ...sv.lessonCorrections.map((c) => c.changedBy)]);
+    return { relation: rel, schedule: true, award, ...sv, corrections, payee: py[0] || null, names: who,
+      invite: rel === "sponsor" ? await inviteState(award) : null,
+      replacedBy: await link(award.replacedBy), replaces: await link(award.replaces),
+      entries: rel === "sponsor" ? [] : await recipientEntries(award.recipientId) };
+  }
+
+  return { ...msPublic(), roles, names, payees, cfis, createAward, replaceAward, reissueInvite, redeemInvite, correctionsFor, entryForReview, loadAward, rulesFor, installmentsFor, relation, listFor, confirmFirstSolo, viewFor, recipientEntries };
 }
