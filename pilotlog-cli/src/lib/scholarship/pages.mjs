@@ -5,7 +5,8 @@
  * "Payable" is a recorded state; these pages never offer to pay anything.
  */
 import { shellStart, shellEnd, registerPageCss } from "../cockpit/chrome.mjs";
-import { SOLO_RULES, DEFAULT_SOLO_RULE, STATE_LABELS, formatMoney, formatBp, ruleSentence, parsePercentToBp, installmentCents, qualifyingEntriesForRule, soloTenths } from "../../../../public/js/scholarship/terms.js";
+import { SOLO_RULES, DEFAULT_SOLO_RULE, STATE_LABELS, formatMoney, formatBp, ruleSentence, parsePercentToBp, installmentCents, qualifyingEntriesForRule, soloTenths,
+  MILESTONE_KINDS, MILESTONE_STATE_LABELS, SAMPLE_FIVE_MILESTONE_SCHEDULE, PAYOUT_METHOD_LABELS, milestoneLabel, dualTenths } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_JS = "/js/scholarship/scholarship.js";
 
@@ -52,7 +53,32 @@ registerPageCss("scholarship", () => [
   ".sc-preview{font:700 16px var(--mono);color:var(--gr)}",
   ".sc-msg{min-height:1.2em;font-size:12px}.sc-msg.err{color:#ff6b8b}.sc-msg.ok{color:var(--gr)}",
   ".sc-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}",
-  "@media (max-width:560px){.sc-kv{grid-template-columns:1fr}.sc-row{grid-template-columns:1fr}.sc-card h1{font-size:18px}}",
+  // Phase 1: milestone schedule, running totals, payout form and receipt, schedule builder
+  ".sc-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}",
+  ".sc-tile{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.sc-tile b{display:block;font:700 22px var(--mono);margin-top:4px}",
+  ".sc-tile.payable b{color:var(--am)}.sc-tile.paid b{color:var(--gr)}",
+  ".sc-bar{width:100%;height:10px;margin-top:12px;accent-color:var(--gr)}",
+  ".sc-ms{list-style:none;display:grid;gap:10px}",
+  ".sc-ms>li{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}",
+  ".sc-ms>li.payable{border-color:rgba(251,191,36,.55)}.sc-ms>li.paid{border-color:rgba(52,245,160,.45)}.sc-ms>li.ready{border-color:var(--cy);background:rgba(34,211,238,.05)}",
+  ".sc-ms>li.conflict{border-color:#ff6b8b}.sc-ms>li.clarify{border-color:#fb923c}",
+  ".sc-ms-head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}",
+  ".sc-ms-pos{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);font:700 12px var(--mono)}",
+  ".sc-ms-name{font:700 14px var(--mono)}.sc-ms-amt{font:700 14px var(--mono);margin-left:auto}",
+  ".sc-state.awaiting{color:var(--dim)}.sc-state.ready{color:var(--cy);border-color:rgba(34,211,238,.6)}.sc-state.paid{color:#03060f;background:var(--gr);border-color:var(--gr)}",
+  ".sc-ev{font-size:12px;font-family:var(--mono);color:var(--txt);display:grid;gap:4px}",
+  ".sc-ev ul{list-style:none;display:flex;flex-wrap:wrap;gap:6px}.sc-ev li{border:1px solid var(--line);border-radius:8px;padding:2px 8px}",
+  ".sc-feedback{border-left:3px solid var(--cy);padding:6px 10px;white-space:pre-wrap;font-size:13px}",
+  ".sc-receipt{border:1px solid rgba(52,245,160,.45);background:rgba(52,245,160,.06);border-radius:12px;padding:8px 12px;font:12px var(--mono)}",
+  ".sc-pick{list-style:none;display:grid;gap:6px}.sc-pick label{display:flex;gap:10px;align-items:center;font:600 12px var(--mono);text-transform:none;letter-spacing:0;color:var(--txt)}",
+  ".sc-form .sc-pick input{width:auto;padding:0;margin:0;flex:none}",
+  ".sc-form textarea{background:rgba(3,6,15,.6);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px var(--mono);min-height:90px;resize:vertical;text-transform:none;letter-spacing:0}",
+  ".sc-msrows{list-style:none;display:grid;gap:8px}",
+  ".sc-msrow{display:grid;grid-template-columns:28px 2fr 1.2fr 1fr auto;gap:8px;align-items:end;border:1px solid var(--line);border-radius:12px;padding:8px 10px}",
+  ".sc-msdetail{display:grid;align-items:end;min-height:100%}.sc-msdetail>span{padding-bottom:12px}",
+  ".sc-msrow .sc-ms-pos{margin-bottom:8px}",
+  ".sc-sum{font:700 13px var(--mono)}.sc-sum.ok{color:var(--gr)}.sc-sum.err{color:#ff6b8b}",
+  "@media (max-width:560px){.sc-kv{grid-template-columns:1fr}.sc-row{grid-template-columns:1fr}.sc-card h1{font-size:18px}.sc-totals{grid-template-columns:1fr 1fr}.sc-msrow{grid-template-columns:28px 1fr 1fr}.sc-msrow [data-ms-remove]{grid-column:2/-1}.sc-ms-amt{margin-left:0}}",
 ].join("\n"));
 
 const ROLE_LABEL = { sponsor: "SPONSOR", cfi: "CFI", recipient: "STUDENT" };
@@ -100,6 +126,7 @@ export function renderNewAward(esc, { user, cfis = [], payees = [], defaults = {
   const opt = (rows) => rows.map((r) => '<option value="' + esc(r.id) + '">' + esc(r.name) + "</option>").join("");
   const field = (label, name, attrs = "") => "<label>" + esc(label) + '<input name="' + name + '" ' + attrs + "></label>";
   const chosen = defaults.soloRule && SOLO_RULES[defaults.soloRule] ? defaults.soloRule : DEFAULT_SOLO_RULE;
+  const scheduleMode = defaults.mode === "schedule";
   let initialBp = 2000;
   try { initialBp = parsePercentToBp(String(defaults.percent || '20')); } catch { /* keep the default */ }
   const radio = (key) => '<label><input type="radio" name="soloRule" value="' + key + '"' + (key === chosen ? " checked" : "") + '><span>' + esc(SOLO_RULES[key].label)
@@ -108,17 +135,22 @@ export function renderNewAward(esc, { user, cfis = [], payees = [], defaults = {
     + '<div class="sc-wrap"><section class="glass sc-card"><div class="eyebrow">Sponsor · New award</div><h1>NEW AWARD</h1>'
     + '<div class="sc-note" role="note">' + esc(PROTOTYPE) + "</div></section>"
     + '<section class="glass sc-card" id="scFormCard"><form class="sc-form" id="scAwardForm" novalidate>'
-    + field("Award title", "title", 'value="' + esc(defaults.title || "First-solo scholarship (sample)") + '" maxlength="120" required')
+    + field("Award title", "title", 'value="' + esc(defaults.title || (scheduleMode ? "Milestone scholarship (sample)" : "First-solo scholarship (sample)")) + '" maxlength="120" required')
     + '<label>Assigned CFI<select name="cfiAccountId" required>' + opt(cfis) + "</select></label>"
     + '<div class="sc-row">' + field("Award starts", "startsOn", 'type="date" value="' + esc(defaults.startsOn || "") + '" required')
     + field("Award ends", "endsOn", 'type="date" value="' + esc(defaults.endsOn || "") + '" required') + "</div>"
     + '<label>Payee (school)<select name="payeeId" required>' + opt(payees) + "</select></label>"
-    + '<div class="sc-row">' + field("Award amount (USD)", "amount", 'inputmode="decimal" value="' + esc(defaults.amount || "5000") + '" required')
-    + field("Percent of the award (%)", "percent", 'inputmode="decimal" value="' + esc(defaults.percent || "20") + '" required') + "</div>"
+    + '<fieldset class="sc-radio" id="scAwardType"><legend>Award type</legend>'
+    + '<label><input type="radio" name="awardType" value="single"' + (scheduleMode ? "" : " checked") + '><span>Single first-solo milestone (percentage of the award)<span class="dim">The PR #59 award: one solo milestone pays a percentage.</span></span></label>'
+    + '<label><input type="radio" name="awardType" value="schedule"' + (scheduleMode ? " checked" : "") + '><span>Milestone schedule<span class="dim">Ordered milestones (onboarding, dual lessons, progress review, solo), each with its own amount.</span></span></label></fieldset>'
+    + '<div class="sc-row">' + field("Award amount (USD)", "amount", 'inputmode="decimal" value="' + esc(defaults.amount || (scheduleMode ? "1000" : "5000")) + '" required')
+    + '<span id="scPercentWrap"' + (scheduleMode ? " hidden" : "") + ">" + field("Percent of the award (%)", "percent", 'inputmode="decimal" value="' + esc(defaults.percent || "20") + '" required') + "</span></div>"
+    + '<div id="scSingleFields"' + (scheduleMode ? " hidden" : "") + '>'
     + '<fieldset class="sc-radio" id="scRulePicker"><legend>Which solo earns the installment?</legend>' + radio("first_ever_solo") + radio("any_solo") + "</fieldset>"
     + '<input type="hidden" name="milestone" value="first_solo">'
     + '<p id="scRuleSentence" data-rule-sentence>' + esc(ruleSentence(chosen, initialBp)) + '</p>'
-    + '<p>Installment from these terms: <span class="sc-preview" id="scPreview">—</span></p>'
+    + '<p>Installment from these terms: <span class="sc-preview" id="scPreview">—</span></p></div>'
+    + scheduleBuilderHtml(esc, { open: scheduleMode })
     + '<p class="dim">You don\'t pick the student by email. After you create the award you get a single-use invite code to give to the student, who redeems it while signed in.</p>'
     + '<div class="sc-actions"><button class="btn" type="submit" id="scCreate">Create award and invite code</button><a class="btn ghost" href="/scholarship">Cancel</a></div>'
     + '<p class="sc-msg" id="scMsg" role="status"></p></form>'
@@ -156,7 +188,7 @@ function steps(esc, state) {
   const at = flag ? 0 : order.indexOf(state);
   const off = state === "replaced";
   return '<ol class="sc-steps' + (off ? " off" : "") + '" id="scSteps" data-state="' + esc(state) + '">' + order.map((k, i) => {
-    const cls = off ? "" : state === "payable" || i < at ? "done" : i === at ? "now" + (flag ? " " + flag.cls : "") : "";
+    const cls = off ? "" : state === "payable" || state === "paid" || i < at ? "done" : i === at ? "now" + (flag ? " " + flag.cls : "") : "";
     return '<li data-step="' + k + '" class="' + cls + '"' + (flag && i === 0 ? ' data-flag="' + flag.cls + '"' : "") + (!off && i === at ? ' aria-current="step"' : "") + ">"
       + esc(STATE_LABELS[k]) + (flag && i === 0 ? ' <span class="sc-tag" data-flag="' + flag.cls + '">' + esc(flag.tag) + "</span>" : "") + "</li>";
   }).join("") + "</ol>";
@@ -184,6 +216,7 @@ function undatedPanel(esc, award, undated) {
 }
 
 export function renderAward(esc, { user, view }) {
+  if (view.schedule) return renderScheduleAward(esc, { user, view });
   const { relation, award, rule, soloRule, installment: inst, state, conflict, undated, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
   const firstEver = soloRule === "first_ever_solo";
   const replaced = state === "replaced";
@@ -209,6 +242,8 @@ export function renderAward(esc, { user, view }) {
   let instHtml = '<section class="glass sc-card" id="scInstallment" data-rule="' + esc(rule ? rule.id : "") + '" data-solo-rule="' + esc(soloRule) + '"><h2>First-solo milestone</h2>'
     + (replaced
       ? '<div class="sc-amt off" id="scAmount">' + esc(formatMoney(amount)) + "</div>"
+      : inst && view.disbursement
+        ? '<div class="sc-amt" id="scAmount" data-amount-kind="paid">' + esc(formatMoney(inst.payableCents) + " paid") + "</div>"
       : inst
         ? '<div class="sc-amt" id="scAmount" data-amount-kind="payable">' + esc(formatMoney(inst.payableCents) + " payable") + "</div>"
         : '<div class="sc-amt" id="scAmount" data-amount-kind="potential"><span class="sc-amtlbl">Potential installment</span>' + esc(formatMoney(amount)) + "</div>")
@@ -219,8 +254,11 @@ export function renderAward(esc, { user, view }) {
     if (relation !== "sponsor") rows.push(["Evidence: entry id", inst.entryId]);
     rows.push(["Qualifying flight date", inst.entryDate], ["Solo time", hours(inst.entrySoloTenths)], ["Confirmed by (CFI)", names[inst.confirmedBy] || "—"], ["Confirmed at", utc(inst.confirmedAt)]);
     if (inst.soloRule === "first_ever_solo") rows.push(["First-ever solo attested by", (names[inst.attestedBy] || "—") + " at " + utc(inst.attestedAt)]);
-    rows.push(["Payable amount", formatMoney(inst.payableCents)], ["Payee", payee ? payee.name : "—"], ["Status", "Payable (recorded, not paid)"], ["Evidence commitment", inst.evidenceSha256]);
+    rows.push(["Payable amount", formatMoney(inst.payableCents)], ["Payee", payee ? payee.name : "—"],
+      ["Status", view.disbursement ? "Paid (recorded by the sponsor; paid outside PilotLog)" : "Payable (recorded, not paid)"], ["Evidence commitment", inst.evidenceSha256]);
     instHtml += '<div class="sc-wrap">' + kv(esc, rows) + "</div>";
+    if (view.disbursement) instHtml += receiptHtml(esc, relation, view.disbursement, names);
+    else if (relation === "sponsor" && !replaced) instHtml += payoutForm(esc, { installmentId: inst.id, amountCents: inst.payableCents, startsOn: award.startsOn });
   } else if (replaced) {
     instHtml += '<p class="dim">Nothing more can happen on this award: it can\'t be confirmed, and no installment will be recorded for it.</p>';
   } else if (relation === "sponsor") {
@@ -331,3 +369,194 @@ export function renderForbidden(esc, user, message) {
 }
 
 export { ROLE_LABEL };
+
+// ───────────────────────── Phase 1: milestone schedules ─────────────────────────
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const day = (iso) => String(iso || "").slice(0, 10);
+
+/** Sponsor-only form: record a payment made OUTSIDE PilotLog (nothing is sent from here). */
+function payoutForm(esc, { milestoneId = null, installmentId = null, amountCents, startsOn }) {
+  const target = milestoneId ? 'data-payout-milestone="' + esc(milestoneId) + '"' : 'data-payout-installment="' + esc(installmentId) + '"';
+  const opts = Object.entries(PAYOUT_METHOD_LABELS).map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + "</option>").join("");
+  return '<form class="sc-form sc-payout" ' + target + ' novalidate><div class="sc-row"><label>Payment method<select name="method">' + opts + "</select></label>"
+    + '<label>Payment date<input type="date" name="paymentDate" value="' + esc(todayIso()) + '" min="' + esc(startsOn) + '" required></label></div>'
+    + '<label>Reference note<input name="reference" maxlength="200" placeholder="e.g. check no. 1042 or ACH trace reference" required></label>'
+    + '<p class="dim small">Record a ' + esc(formatMoney(amountCents)) + " payment you made to the school outside PilotLog. PilotLog doesn't move money.</p>"
+    + '<div class="sc-actions"><button class="btn sm" type="submit">Record manual payout</button></div><p class="sc-msg" role="status"></p></form>';
+}
+
+function receiptHtml(esc, relation, d, names) {
+  if (relation === "sponsor") {
+    return '<div class="sc-receipt" data-receipt="' + esc(d.id) + '"><b>Paid ' + esc(formatMoney(d.amountCents)) + "</b> by " + esc(PAYOUT_METHOD_LABELS[d.method] || d.method)
+      + " on " + esc(d.paymentDate) + " · reference: " + esc(d.referenceNote) + "<br>Manual USD payout recorded " + esc(utc(d.paidAt)) + " by " + esc(names[d.recordedBy] || "the sponsor")
+      + ". Paid outside PilotLog.</div>";
+  }
+  return '<div class="sc-receipt" data-receipt><b>Paid ' + esc(formatMoney(d.amountCents)) + "</b> on " + esc(d.paymentDate) + " (recorded by the sponsor; paid to the school outside PilotLog).</div>";
+}
+
+function evidenceHtml(esc, relation, m, v, names, changedAfter) {
+  const cfi = esc(names[v.confirmedBy] || "the assigned CFI");
+  const when = esc(day(v.confirmedAt));
+  let h = '<div class="sc-ev" data-evidence="' + esc(m.kind) + '">';
+  if (m.kind === "onboarding") h += "<span>Onboarding confirmed by " + cfi + " on " + when + ".</span>";
+  if (m.kind === "cumulative_lessons") {
+    const flights = (v.evidence && v.evidence.lessons ? v.evidence.lessons.entries : []);
+    h += "<span>" + flights.length + " dual lessons confirmed by " + cfi + " on " + when + ":</span><ul>"
+      + flights.map((f) => "<li>" + esc(f.date) + " · dual " + esc(hours(f.dualTenths)) + "</li>").join("") + "</ul>";
+  }
+  if (m.kind === "progress_review") {
+    h += "<span>Progress review submitted by " + cfi + " on " + when + ".</span>";
+    h += relation === "sponsor" ? '<span class="dim">The written feedback is shared with the student only.</span>'
+      : '<span>CFI feedback:</span><div class="sc-feedback" data-feedback>' + esc(v.reviewNotes || "") + "</div>";
+  }
+  if (m.kind === "first_solo" && v.evidence && v.evidence.solo) {
+    h += "<span>Solo flight " + esc(v.evidence.solo.date) + ", solo " + esc(hours(v.evidence.solo.soloTenths)) + ", confirmed by " + cfi + " on " + when
+      + (v.attestedBy ? " (first-ever solo attested)" : "") + ".</span>";
+  }
+  h += '<span class="dim">Evidence commitment ' + esc(String(v.evidenceSha256).slice(0, 16)) + "…</span>";
+  if (relation !== "sponsor" && changedAfter[v.id]) h += '<span class="sc-note clarify" data-changed-after>An entry in this evidence was corrected after the CFI confirmed it. See the correction history below.</span>';
+  return h + "</div>";
+}
+
+function milestoneHint(esc, relation, m, st, award, names) {
+  if (st.state === "replaced") return "This award was replaced; nothing more can happen here.";
+  if (st.state === "conflict") return relation === "sponsor" ? "The recipient's current record doesn't meet this milestone's first-solo rule. No flight details are shown here." : "A solo flight dated before the award starts is on record (see below).";
+  if (st.state === "clarify") return relation === "sponsor" ? "Eligibility pending clarification. The recipient has been asked to clarify part of their record." : "A solo entry has no date; add it and this re-checks itself.";
+  if (st.state !== "awaiting" && st.state !== "ready") return "";
+  if (!award.recipientId) return "Waiting for the student to redeem the invite code.";
+  const parts = [];
+  if (m.kind === "cumulative_lessons") {
+    const logged = st.progress ? st.progress.logged : 0;
+    parts.push(relation === "sponsor" ? "Needs " + m.targetCount + " dual lessons inside the award period."
+      : logged >= m.targetCount ? logged + " qualifying dual lessons logged in the award period (needs " + m.targetCount + ")."
+      : logged + " of " + m.targetCount + " qualifying dual lessons logged in the award period.");
+  }
+  if (m.kind === "first_solo" && st.state === "awaiting") parts.push("Waiting for a solo flight inside the award period.");
+  if (st.blockedBy) parts.push("Unlocks after milestone " + st.blockedBy + " is confirmed.");
+  if (st.state === "ready") parts.push(relation === "cfi" ? "Ready for you to confirm." : "Ready for " + (names[award.cfiId] || "the assigned CFI") + " to confirm.");
+  return parts.join(" ");
+}
+
+function cfiActions(esc, m, st, view) {
+  if (st.state !== "ready") return "";
+  const who = esc(view.names[view.award.recipientId] || "the student");
+  const btn = (label) => '<div class="sc-actions"><button class="btn sm" type="submit">' + esc(label) + '</button></div><p class="sc-msg" role="status"></p>';
+  if (m.kind === "onboarding") {
+    return '<form class="sc-form" data-ms-confirm="' + esc(m.id) + '" data-ms-kind="onboarding" novalidate><p class="dim small">Confirm that ' + who + " has started training with you under this award.</p>" + btn("Confirm onboarding") + "</form>";
+  }
+  if (m.kind === "cumulative_lessons") {
+    const lessons = view.lessons;
+    return '<form class="sc-form" data-ms-confirm="' + esc(m.id) + '" data-ms-kind="cumulative_lessons" data-target="' + m.targetCount + '" novalidate>'
+      + '<p class="dim small">Select at least ' + m.targetCount + " dual lessons you gave " + who + " inside the award period. Only these flights' dates and dual time are shared with the sponsor.</p>"
+      + '<ul class="sc-pick">' + lessons.map((e, i) => '<li><label><input type="checkbox" name="entryIds" value="' + esc(e.id) + '"' + (i < m.targetCount ? " checked" : "") + "><span>"
+        + esc(e.date) + " · dual " + esc(hours(dualTenths(e))) + (e.from ? " · " + esc(e.from) + (e.to && e.to !== e.from ? "→" + esc(e.to) : "") : "") + "</span></label></li>").join("") + "</ul>"
+      + '<p class="dim small" data-pick-count></p>' + btn("Confirm " + m.targetCount + " dual lessons") + "</form>";
+  }
+  if (m.kind === "progress_review") {
+    return '<form class="sc-form" data-ms-confirm="' + esc(m.id) + '" data-ms-kind="progress_review" novalidate><label>Progress review feedback for ' + who
+      + '<textarea name="notes" maxlength="4000" required placeholder="What went well, what to work on next, and readiness for the next stage."></textarea></label>'
+      + '<p class="dim small">Your feedback is shown to the student. The sponsor sees only that the review was submitted, by whom and when.</p>' + btn("Submit progress review") + "</form>";
+  }
+  if (m.kind === "first_solo") {
+    const firstEver = m.soloRule === "first_ever_solo";
+    return '<form class="sc-form" data-ms-confirm="' + esc(m.id) + '" data-ms-kind="first_solo" novalidate>'
+      + (firstEver ? '<label class="sc-attest"><input type="checkbox" name="attestFirstEver"><span>I attest that this was ' + who + "'s first-ever solo flight.</span></label>" : "")
+      + '<ul class="sc-pick">' + view.soloCandidates.map((e, i) => '<li><label><input type="radio" name="entryId" value="' + esc(e.id) + '"' + (i === 0 ? " checked" : "") + "><span>" + esc(e.date) + " · solo " + esc(hours(soloTenths(e))) + "</span></label></li>").join("") + "</ul>"
+      + btn(firstEver ? "Attest and confirm first-ever solo" : "Confirm solo flight") + "</form>";
+  }
+  return "";
+}
+
+function scheduleHistoryHtml(esc, view) {
+  const { lessonCorrections = [], corrections = [], names } = view;
+  if (!lessonCorrections.length && !corrections.length) return "";
+  const line = (date, tenths, what) => (date || "no date") + ", " + what + " " + hours(tenths);
+  return '<section class="glass sc-card" id="scHistory"><h2>Logbook correction history</h2>'
+    + '<p class="dim">Append-only: every edit or deletion of a lesson (dual) or solo entry since this award was issued, with old and new values, who and when. Progress is re-derived from the current logbook after every change; confirmed milestones keep the evidence captured when the CFI confirmed them.</p>'
+    + '<ul class="sc-list">'
+    + lessonCorrections.map((c) => '<li data-lesson-correction="' + esc(c.entryId) + '"><span class="mono">' + esc(utc(c.changedAt)) + " · " + esc(names[c.changedBy] || "student") + "<br><b>"
+      + esc(c.kind === "delete" ? "Deleted" : "Edited") + "</b> " + esc(line(c.oldDate, c.oldDualTenths, "dual")) + " → " + esc(c.kind === "delete" ? "removed from the logbook" : line(c.newDate, c.newDualTenths, "dual")) + "</span></li>").join("")
+    + corrections.map((c) => '<li data-correction="' + esc(c.entryId) + '"><span class="mono">' + esc(utc(c.changedAt)) + " · " + esc(names[c.changedBy] || "student") + "<br><b>"
+      + esc(c.kind === "delete" ? "Deleted" : "Edited") + "</b> " + esc(line(c.oldDate, c.oldSoloTenths, "solo")) + " → " + esc(c.kind === "delete" ? "removed from the logbook" : line(c.newDate, c.newSoloTenths, "solo")) + "</span></li>").join("")
+    + "</ul></section>";
+}
+
+export function renderScheduleAward(esc, { user, view }) {
+  const { relation, award, milestones, verifications, disbursements, states, totals, payee, names, invite, replacedBy, replaces } = view;
+  const replaced = award.status === "replaced";
+  const recipientName = award.recipientId ? (names[award.recipientId] || "—") : "Invite code not redeemed yet";
+  const terms = kv(esc, [
+    ["Sponsor", names[award.sponsorId] || "—"], ["Recipient", recipientName], ["Assigned CFI", names[award.cfiId] || "—"],
+    ["Award period", award.startsOn + " to " + award.endsOn], ["Award amount", formatMoney(award.amountCents)],
+    ["Payee", payee ? payee.name : "—"], ["Schedule", milestones.length + " milestones, confirmed in order by the assigned CFI"],
+  ]);
+  let notes = "";
+  if (replaced) notes += '<div class="sc-note" role="note" id="scReplaced"><b>Replaced.</b> This award was replaced on ' + esc(day(award.replacedAt)) + ". It is kept for the record; none of its milestones can be confirmed or paid."
+    + (replacedBy && replacedBy.id ? ' <a href="/scholarship/awards/' + esc(replacedBy.id) + '" data-award-link>Open the replacement</a>' : "") + "</div>";
+  if (replaces && replaces.id) notes += '<p class="dim" id="scReplaces">Replaces <a href="/scholarship/awards/' + esc(replaces.id) + '" data-award-link>' + esc(replaces.title) + "</a> (replaced, not payable).</p>";
+  if (relation === "sponsor" && !award.recipientId && !replaced) {
+    notes += '<div class="sc-note" role="note" id="scInviteStatus">The student hasn\'t redeemed the invite code yet.'
+      + (invite && invite.state === "live" ? " The code you were shown is still valid until " + esc(day(invite.expiresAt)) + "." : " The last code has expired or was replaced.") + "</div>"
+      + '<div class="sc-actions"><button class="btn sm" type="button" id="scReissue">Generate a new invite code</button></div>'
+      + '<div id="scInvitePanel" hidden><p class="dim">The old code no longer works. This one is shown once:</p><p class="sc-code" id="scInviteCode"></p></div><p class="sc-msg" id="scMsg" role="status"></p>';
+  }
+  const tile = (cls, label, cents, id) => '<div class="sc-tile ' + cls + '" id="' + id + '"><span class="sc-amtlbl">' + esc(label) + "</span><b>" + esc(formatMoney(cents)) + "</b></div>";
+  const totalsHtml = '<section class="glass sc-card" id="scTotals"><h2>Running totals</h2><div class="sc-totals">'
+    + tile("", "Total awarded", totals.awardedCents, "scTotAwarded") + tile("payable", "Payable (awaiting payout)", totals.payableCents, "scTotPayable")
+    + tile("paid", "Paid", totals.paidCents, "scTotPaid") + tile("", "Remaining (not yet earned)", totals.remainingCents, "scTotRemaining") + "</div>"
+    + '<progress class="sc-bar" max="' + totals.awardedCents + '" value="' + (totals.paidCents + totals.payableCents) + '" aria-label="Earned so far">' + esc(formatMoney(totals.paidCents + totals.payableCents)) + "</progress>"
+    + '<p class="dim small">Payable means the assigned CFI verified the milestone; Paid means the sponsor recorded a payment made to the school outside PilotLog. No money moves inside PilotLog.</p></section>';
+  const vBy = Object.fromEntries(verifications.map((v) => [v.milestoneId, v]));
+  const dBy = Object.fromEntries(disbursements.filter((d) => d.verificationId).map((d) => [d.verificationId, d]));
+  const items = milestones.map((m) => {
+    const st = states.find((s) => s.milestoneId === m.id);
+    const v = vBy[m.id] || null, d = v ? dBy[v.id] || null : null;
+    const hint = milestoneHint(esc, relation, m, st, award, names);
+    let body = hint ? '<p class="dim small" data-hint>' + esc(hint) + "</p>" : "";
+    if (v) body += evidenceHtml(esc, relation, m, v, names, view.changedAfter || {});
+    if (d) body += receiptHtml(esc, relation, d, names);
+    else if (v && relation === "sponsor" && !replaced) body += payoutForm(esc, { milestoneId: m.id, amountCents: m.amountCents, startsOn: award.startsOn });
+    else if (v && relation !== "sponsor") body += '<p class="dim small">Payable to ' + esc(payee ? payee.name : "the school") + ". The sponsor records the payout once it has been paid outside PilotLog.</p>";
+    if (relation === "cfi" && !replaced) body += cfiActions(esc, m, st, view);
+    if (relation === "recipient" && m.kind === "first_solo" && (st.state === "conflict" || st.state === "clarify")) {
+      const rows = st.state === "conflict" ? view.soloConflict : view.soloUndated;
+      body += '<ul class="sc-list">' + rows.map((e) => '<li><span class="mono">' + esc((e.date || "no date") + ", solo " + hours(soloTenths(e))) + '</span><a class="btn sm" href="/scholarship/entries/' + esc(e.id) + "?award=" + esc(award.id) + '" data-review-entry>' + (st.state === "conflict" ? "Review entry" : "Add the date") + "</a></li>").join("") + "</ul>";
+    }
+    return '<li class="' + esc(st.state) + '" data-milestone="' + esc(m.id) + '" data-kind="' + esc(m.kind) + '" data-state="' + esc(st.state) + '">'
+      + '<div class="sc-ms-head"><span class="sc-ms-pos">' + m.position + '</span><span class="sc-ms-name">' + esc(milestoneLabel(m)) + "</span>"
+      + '<span class="sc-state ' + esc(st.state) + '">' + esc(MILESTONE_STATE_LABELS[st.state]) + '</span><span class="sc-ms-amt">' + esc(formatMoney(m.amountCents)) + "</span></div>" + body + "</li>";
+  }).join("");
+  const privacy = relation === "sponsor"
+    ? '<p class="dim" id="scPrivacy">You see each milestone\'s status and, once the CFI confirms it, the confirmed evidence only. The student\'s logbook, unconfirmed flights and the CFI\'s written feedback stay private.</p>' : "";
+  const scheduleHtml = '<section class="glass sc-card" id="scSchedule"><h2>Milestone schedule</h2>' + privacy + '<ol class="sc-ms" id="scMilestones">' + items + "</ol></section>";
+  return head(esc, award.title, user)
+    + '<div class="sc-wrap" id="scAward" data-award="' + esc(award.id) + '" data-relation="' + esc(relation) + '" data-status="' + esc(award.status) + '" data-scheduled="1">'
+    + '<section class="glass sc-card"><div class="eyebrow">' + esc(REL_LABEL[relation]) + " · Scholarship</div><h1>" + esc(award.title.toUpperCase()) + "</h1>"
+    + terms + '<div class="sc-note" role="note">' + esc(PROTOTYPE) + "</div>" + notes
+    + '<div class="sc-actions"><a class="btn ghost" href="/scholarship">All awards</a></div></section>' + totalsHtml + scheduleHtml
+    + (relation === "sponsor" ? "" : scheduleHistoryHtml(esc, view)) + "</div>" + tail();
+}
+
+/** One editable schedule row for the new-award builder (also rendered inside a <template> for the browser to clone). */
+export function scheduleRowHtml(esc, row = {}, position = 1) {
+  const kind = row.kind || "cumulative_lessons";
+  const opt = (k, label) => '<option value="' + k + '"' + (k === kind ? " selected" : "") + ">" + esc(label) + "</option>";
+  const amount = row.amountCents ? String(row.amountCents / 100) : row.amount || "";
+  return '<li class="sc-msrow" data-ms-row><span class="sc-ms-pos" data-ms-pos>' + position + "</span>"
+    + '<label>Milestone<select name="msKind">' + opt("onboarding", "Onboarding") + opt("cumulative_lessons", "Dual lessons (cumulative)") + opt("progress_review", "CFI progress review + feedback") + opt("first_solo", "Solo flight") + "</select></label>"
+    + '<div class="sc-msdetail"><label data-ms-target' + (kind === "cumulative_lessons" ? "" : " hidden") + '>Lessons<input name="msTarget" inputmode="numeric" value="' + esc(String(row.targetCount || "")) + '"></label>'
+    + '<label data-ms-solo' + (kind === "first_solo" ? "" : " hidden") + '>Solo rule<select name="msSolo"><option value="first_ever_solo"' + (row.soloRule === "any_solo" ? "" : " selected") + '>First-ever solo</option><option value="any_solo"' + (row.soloRule === "any_solo" ? " selected" : "") + ">Any solo</option></select></label>"
+    + '<span class="dim small" data-ms-none' + (kind === "cumulative_lessons" || kind === "first_solo" ? " hidden" : "") + ">—</span></div>"
+    + '<label>Amount (USD)<input name="msAmount" inputmode="decimal" value="' + esc(amount) + '"></label>'
+    + '<button type="button" class="btn sm ghost" data-ms-remove>Remove</button></li>';
+}
+
+export function scheduleBuilderHtml(esc, { open = false } = {}) {
+  return '<div id="scScheduleFields"' + (open ? "" : " hidden") + '><p class="dim small">Each milestone is confirmed in order by the assigned CFI. Amounts are whole cents and must add up to the award amount.</p>'
+    + '<div class="sc-actions"><button type="button" class="btn sm" id="scPresetFive">Use the 5-milestone sample ($1,000)</button><button type="button" class="btn sm ghost" id="scAddMilestone">Add milestone</button></div>'
+    + '<ol class="sc-msrows" id="scMsRows">' + SAMPLE_FIVE_MILESTONE_SCHEDULE.map((r, i) => scheduleRowHtml(esc, r, i + 1)).join("") + "</ol>"
+    + '<template id="scMsRowTpl">' + scheduleRowHtml(esc, { kind: "cumulative_lessons" }, 0) + "</template>"
+    + '<p class="sc-sum" id="scScheduleSum" role="status"></p></div>';
+}
+

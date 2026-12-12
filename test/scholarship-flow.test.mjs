@@ -25,6 +25,7 @@ import { registerStudentRoutes } from '../pilotlog-cli/src/lib/accounts/studentR
 import { closeLegacyWrites } from '../pilotlog-cli/src/lib/accounts/legacyGuard.mjs';
 import { registerCockpitRoutes } from '../pilotlog-cli/src/cockpitRoutes.mjs';
 import { migrateScholarship, rollbackScholarship, SCHOLARSHIP_TABLES, SCHOLARSHIP_MIGRATION } from '../pilotlog-cli/src/lib/scholarship/schema.mjs';
+import { migrateScholarshipMilestones } from '../pilotlog-cli/src/lib/scholarship/schemaMilestones.mjs';
 import { registerScholarshipRoutes, SCHOLARSHIP_HEADERS } from '../pilotlog-cli/src/lib/scholarship/routes.mjs';
 import { seedScholarshipSample, SAMPLE_PAYEE } from '../pilotlog-cli/src/lib/scholarship/seed.mjs';
 import { STRICT_CSP } from '../pilotlog-cli/src/lib/cockpit/csp.mjs';
@@ -52,6 +53,7 @@ async function withSchema(fn) {
 /** The same wiring readApi does with both flags on: v2 sessions, student routes, scholarship routes, legacy write guard. */
 async function boot(pool) {
   await migrateScholarship(pool);
+  await migrateScholarshipMilestones(pool); // db.mjs migrate() applies both when the flag is on
   const accts = await seedScholarshipSample(pool);
   const app = express(); app.use(express.json());
   app.use('/js', express.static(path.join(ROOT, 'public/js')));
@@ -352,15 +354,21 @@ pgTest('readApi boot: flag off = no scholarship routes and no scholarship tables
     for (const p of ['/scholarship', '/scholarship/new', '/scholarship/redeem', '/scholarship/awards/aw_0000000000000001', '/api/v2/scholarship/awards/aw_0000000000000001']) {
       assert.equal((await fetch('http://127.0.0.1:' + p1 + p)).status, 404, p);
     }
-    for (const p of ['/api/v2/scholarship/awards', '/api/v2/scholarship/redeem', '/api/v2/scholarship/awards/aw_0000000000000001/invite', '/api/v2/scholarship/awards/aw_0000000000000001/confirm']) {
+    for (const p of ['/api/v2/scholarship/awards', '/api/v2/scholarship/redeem', '/api/v2/scholarship/awards/aw_0000000000000001/invite', '/api/v2/scholarship/awards/aw_0000000000000001/confirm',
+      // Phase 1 (scholarship_002) routes are not mounted either
+      '/api/v2/scholarship/awards/aw_0000000000000001/milestones/ms_0000000000000001/confirm', '/api/v2/scholarship/awards/aw_0000000000000001/milestones/ms_0000000000000001/payout',
+      '/api/v2/scholarship/awards/aw_0000000000000001/installments/in_0000000000000001/payout']) {
       assert.equal((await fetch('http://127.0.0.1:' + p1 + p, { method: 'POST', headers: { origin: 'http://127.0.0.1:' + p1, 'content-type': 'application/json' }, body: '{}' })).status, 404, p);
     }
     assert.equal((await pool.query("SELECT to_regclass('scholarship_awards') AS t")).rows[0].t, null, 'flag off: no scholarship tables');
+    assert.equal((await pool.query("SELECT to_regclass('scholarship_milestones') AS t")).rows[0].t, null, 'flag off: no scholarship_002 tables');
+    assert.equal((await fetch('http://127.0.0.1:' + p1 + '/scholarship/new?schedule=1')).status, 404);
   } finally { off.kill(); }
   const on = await boot({ DATABASE_URL: url, PILOTLOG_ACCOUNTS_V2: 'true', PILOTLOG_ENABLE_SCHOLARSHIP: 'true' }, p2);
   try {
     assert.equal((await fetch('http://127.0.0.1:' + p2 + '/scholarship')).status, 401);
     assert.notEqual((await pool.query("SELECT to_regclass('scholarship_awards') AS t")).rows[0].t, null);
+    assert.notEqual((await pool.query("SELECT to_regclass('scholarship_disbursements') AS t")).rows[0].t, null, 'flag on: scholarship_002 applied by migrate()');
   } finally { on.kill(); }
 }));
 

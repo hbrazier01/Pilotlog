@@ -213,7 +213,177 @@ export const STATE_LABELS = Object.freeze({
   pending: 'Awaiting solo flight',
   awaiting_cfi: 'Flight logged, awaiting CFI confirmation',
   payable: 'Payable',
+  paid: 'Paid',
   conflict: "Doesn't meet this award's rule",
   clarify: 'Eligibility pending clarification',
   replaced: "Replaced: can't become payable",
 });
+
+// ───────────────────────── Phase 1: multi-milestone schedules (all amounts integer cents) ─────────────────────────
+
+/**
+ * Milestone kinds a sponsor can put in an award's schedule. The schedule is ordered (position 1..n) and confirmed in
+ * order: a milestone becomes "Ready for CFI confirmation" only when its own condition is met AND every earlier milestone
+ * is already verified.
+ *   onboarding          the student has redeemed the invite code; the assigned CFI confirms onboarding.
+ *   cumulative_lessons  at least targetCount qualifying dual-instruction flights (dual > 0, dated inside the award period)
+ *                       on the recipient's logbook; the CFI confirms once at the threshold, naming the entries.
+ *   progress_review     the assigned CFI submits a progress review with written feedback (required).
+ *   first_solo          the PR #59 solo milestone (soloRule first_ever_solo | any_solo), inside a schedule.
+ */
+export const MILESTONE_KINDS = Object.freeze({
+  onboarding: Object.freeze({ key: 'onboarding', label: 'Onboarding', evidence: 'The student redeems the invite code and the assigned CFI confirms onboarding.' }),
+  cumulative_lessons: Object.freeze({ key: 'cumulative_lessons', label: 'Dual lessons', evidence: 'Qualifying dual-instruction flights (dual time above 0, dated inside the award period), named by the assigned CFI at the threshold.' }),
+  progress_review: Object.freeze({ key: 'progress_review', label: 'CFI progress review + feedback', evidence: 'The assigned CFI submits a progress review with written feedback for the student.' }),
+  first_solo: Object.freeze({ key: 'first_solo', label: 'First solo', evidence: 'One solo flight inside the award period, confirmed by the assigned CFI under the rule the sponsor chose.' }),
+});
+export const MAX_SCHEDULE_MILESTONES = 12;
+export const MAX_LESSON_TARGET = 200;
+
+/** The fictional $1,000 five-milestone sample (Holland's Phase 1 walkthrough). */
+export const SAMPLE_FIVE_MILESTONE_SCHEDULE = Object.freeze([
+  Object.freeze({ kind: 'onboarding', amountCents: 10000 }),
+  Object.freeze({ kind: 'cumulative_lessons', targetCount: 2, amountCents: 20000 }),
+  Object.freeze({ kind: 'cumulative_lessons', targetCount: 5, amountCents: 25000 }),
+  Object.freeze({ kind: 'cumulative_lessons', targetCount: 8, amountCents: 25000 }),
+  Object.freeze({ kind: 'progress_review', amountCents: 20000 }),
+]);
+export const SAMPLE_FIVE_MILESTONE_TOTAL_CENTS = 100000;
+
+export function milestoneLabel(m) {
+  if (!m) return '';
+  if (m.kind === 'cumulative_lessons') return m.targetCount + ' dual lesson' + (m.targetCount === 1 ? '' : 's');
+  if (m.kind === 'first_solo') return m.soloRule === 'any_solo' ? 'A solo flight' : 'First-ever solo';
+  return (MILESTONE_KINDS[m.kind] || { label: m.kind }).label;
+}
+
+/**
+ * Validate and normalise a schedule against the award total. Each item: { kind, amountCents (integer) | amount
+ * (dollars text), targetCount? (cumulative_lessons), soloRule? (first_solo) }. Returns
+ * [{ position, kind, amountCents, targetCount, soloRule }]. Throws Error with a readable message (and .code).
+ * Rules: 1..12 milestones; amounts are positive integer cents; they sum EXACTLY to the award total; at most one
+ * onboarding, one progress_review and one first_solo; cumulative targets are whole numbers 1..200, strictly increasing
+ * in schedule order.
+ */
+export function parseSchedule(input, awardAmountCents) {
+  const fail = (code, msg) => { const e = new Error(msg); e.code = code; throw e; };
+  if (!Array.isArray(input) || input.length < 1) fail('bad_schedule', 'the schedule needs at least one milestone');
+  if (input.length > MAX_SCHEDULE_MILESTONES) fail('bad_schedule', 'a schedule has at most ' + MAX_SCHEDULE_MILESTONES + ' milestones');
+  if (!Number.isSafeInteger(awardAmountCents) || awardAmountCents <= 0) fail('bad_terms', 'award amount must be positive integer cents');
+  const seen = { onboarding: 0, progress_review: 0, first_solo: 0 };
+  let lastTarget = 0, total = 0;
+  const out = input.map((raw, i) => {
+    const n = i + 1;
+    const m = raw && typeof raw === 'object' ? raw : {};
+    const kind = String(m.kind ?? '');
+    if (!Object.hasOwn(MILESTONE_KINDS, kind)) fail('bad_milestone', 'milestone ' + n + ': unknown kind');
+    let amountCents;
+    if (m.amountCents !== undefined && m.amountCents !== null && m.amountCents !== '') {
+      if (typeof m.amountCents !== 'number' || !Number.isSafeInteger(m.amountCents)) fail('bad_amount', 'milestone ' + n + ': amountCents must be an integer number of cents');
+      amountCents = m.amountCents;
+    } else {
+      try { amountCents = parseDollarsToCents(m.amount); } catch (err) { fail('bad_amount', 'milestone ' + n + ': ' + err.message); }
+    }
+    if (amountCents <= 0 || amountCents > MAX_AMOUNT_CENTS) fail('bad_amount', 'milestone ' + n + ': amount must be above $0');
+    total += amountCents;
+    let targetCount = null, soloRule = null;
+    if (kind === 'cumulative_lessons') {
+      const t = typeof m.targetCount === 'string' && /^\d{1,3}$/.test(m.targetCount.trim()) ? Number(m.targetCount.trim()) : m.targetCount;
+      if (!Number.isSafeInteger(t) || t < 1 || t > MAX_LESSON_TARGET) fail('bad_target', 'milestone ' + n + ': lesson target must be a whole number from 1 to ' + MAX_LESSON_TARGET);
+      if (t <= lastTarget) fail('bad_target', 'milestone ' + n + ': lesson targets must increase through the schedule');
+      lastTarget = t; targetCount = t;
+    } else {
+      seen[kind] += 1;
+      if (seen[kind] > 1) fail('bad_schedule', 'a schedule can have only one ' + MILESTONE_KINDS[kind].label.toLowerCase() + ' milestone');
+      if (kind === 'first_solo') {
+        const r = m.soloRule === undefined || m.soloRule === null || m.soloRule === '' ? DEFAULT_SOLO_RULE : m.soloRule;
+        if (typeof r !== 'string' || !Object.hasOwn(SOLO_RULES, r)) fail('bad_solo_rule', 'milestone ' + n + ': choose one of the solo rules offered');
+        soloRule = r;
+      }
+    }
+    return { position: n, kind, amountCents, targetCount, soloRule };
+  });
+  if (total !== awardAmountCents) fail('schedule_sum', 'milestone amounts add up to ' + formatMoney(total) + ' but the award is ' + formatMoney(awardAmountCents) + '; they must match');
+  return out;
+}
+
+/** Dual hours on an entry, in whole tenths. */
+export function dualTenths(entry) {
+  const v = Number(entry && entry.dual);
+  return Number.isFinite(v) && v > 0 ? Math.round(v * 10) : 0;
+}
+
+/** A qualifying dual lesson: valid id, dual time above 0, dated inside the award period. Pure. Returns { ok, reason }. */
+export function lessonEntryQualifies(entry, award) {
+  if (!entry || typeof entry !== 'object') return { ok: false, reason: 'no such entry' };
+  if (!ENTRY_ID_RE.test(String(entry.id || ''))) return { ok: false, reason: 'entry has no valid id' };
+  if (dualTenths(entry) <= 0) return { ok: false, reason: 'entry has no dual instruction time' };
+  const d = String(entry.date || '');
+  if (!isIsoDate(d)) return { ok: false, reason: 'entry has no valid date' };
+  if (d < award.startsOn) return { ok: false, reason: 'entry is dated before the award period' };
+  if (d > award.endsOn) return { ok: false, reason: 'entry is dated after the award period' };
+  return { ok: true, reason: '' };
+}
+
+export function qualifyingLessons(entries, award) {
+  const seen = new Set();
+  return (Array.isArray(entries) ? entries : [])
+    .filter((e) => lessonEntryQualifies(e, award).ok && !seen.has(e.id) && seen.add(e.id))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+}
+
+export const MILESTONE_STATE_LABELS = Object.freeze({
+  awaiting: 'Awaiting',
+  ready: 'Ready for CFI confirmation',
+  payable: 'Payable',
+  paid: 'Paid',
+  conflict: "Doesn't meet this award's rule",
+  clarify: 'Eligibility pending clarification',
+  replaced: "Replaced: can't become payable",
+});
+
+/**
+ * Per-milestone state, derived on every read (only verifications and disbursements are stored).
+ *   milestones     [{ id, position, kind, amountCents, targetCount, soloRule }]
+ *   verifications  { [milestoneId]: verification }   disbursements { [verificationId]: disbursement }
+ * Returns [{ milestoneId, state, blockedBy (position of the first unverified earlier milestone or null), progress }].
+ * progress: { count, target } for cumulative_lessons (count of qualifying lessons now on the logbook), else null.
+ */
+export function scheduleStates({ milestones = [], verifications = {}, disbursements = {}, award, entries = [], replaced = false }) {
+  const ordered = [...milestones].sort((a, b) => a.position - b.position);
+  const lessons = qualifyingLessons(entries, award).length;
+  let firstUnverified = null;
+  return ordered.map((m) => {
+    const v = verifications[m.id] || null;
+    const progress = m.kind === 'cumulative_lessons' ? { count: Math.min(lessons, m.targetCount), logged: lessons, target: m.targetCount } : null;
+    const blockedBy = firstUnverified;
+    let state;
+    if (v) state = disbursements[v.id] ? 'paid' : 'payable';
+    else if (replaced) state = 'replaced';
+    else if (m.kind === 'first_solo' && conflictEntries(entries, award, m.soloRule).length) state = 'conflict';
+    else if (m.kind === 'first_solo' && undatedSoloEntries(entries, m.soloRule).length) state = 'clarify';
+    else {
+      const met = m.kind === 'onboarding' ? !!award.recipientId
+        : m.kind === 'cumulative_lessons' ? !!award.recipientId && lessons >= m.targetCount
+        : m.kind === 'progress_review' ? !!award.recipientId
+        : !!award.recipientId && qualifyingEntriesForRule(entries, award, m.soloRule).length > 0;
+      state = met && blockedBy === null ? 'ready' : 'awaiting';
+    }
+    if (!v && firstUnverified === null) firstUnverified = m.position;
+    return { milestoneId: m.id, state, blockedBy: v ? null : blockedBy, progress };
+  });
+}
+
+/** Running totals in cents: awarded, payable (verified, not yet paid), paid, remaining (not yet earned = awarded - payable - paid). */
+export function scheduleTotals(awardAmountCents, milestones = [], states = []) {
+  const byId = Object.fromEntries(milestones.map((m) => [m.id, m]));
+  let payable = 0, paid = 0;
+  for (const s of states) {
+    const amt = byId[s.milestoneId] ? byId[s.milestoneId].amountCents : 0;
+    if (s.state === 'payable') payable += amt;
+    if (s.state === 'paid') paid += amt;
+  }
+  return { awardedCents: awardAmountCents, payableCents: payable, paidCents: paid, remainingCents: awardAmountCents - payable - paid };
+}
+
+export const PAYOUT_METHOD_LABELS = Object.freeze({ ach: 'ACH transfer', check: 'Check', wire: 'Wire transfer', other: 'Other' });

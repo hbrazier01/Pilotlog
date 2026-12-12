@@ -4,7 +4,7 @@
 //   {entryId, ruleId, attestFirstEver}. Under the first-ever rule the buttons stay disabled until the CFI ticks the attestation.
 // - Redeem page: the signed-in student posts {code}.
 // Who confirms is decided by the server from the session cookie; nothing about the reviewer is sent from here.
-import { parseDollarsToCents, parsePercentToBp, installmentCents, formatMoney, ruleSentence } from './terms.js';
+import { parseDollarsToCents, parsePercentToBp, installmentCents, formatMoney, ruleSentence, parseSchedule, SAMPLE_FIVE_MILESTONE_SCHEDULE } from './terms.js';
 
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -15,6 +15,71 @@ async function post(url, body) {
 function say(el, text, kind) { if (el) { el.className = 'sc-msg' + (kind ? ' ' + kind : ''); el.textContent = text || ''; } }
 
 const form = document.getElementById('scAwardForm');
+// Phase 1 schedule builder (award type "Milestone schedule"): rows of { kind, lessons target, solo rule, amount }.
+const scheduleMode = () => !!form && form.querySelector('input[name=awardType]:checked')?.value === 'schedule';
+function readSchedule() {
+  return [...document.querySelectorAll('#scMsRows [data-ms-row]')].map((li) => {
+    const kind = li.querySelector('[name=msKind]').value;
+    const row = { kind, amount: li.querySelector('[name=msAmount]').value };
+    if (kind === 'cumulative_lessons') row.targetCount = li.querySelector('[name=msTarget]').value;
+    if (kind === 'first_solo') row.soloRule = li.querySelector('[name=msSolo]').value;
+    return row;
+  });
+}
+function syncRows() {
+  const rows = [...document.querySelectorAll('#scMsRows [data-ms-row]')];
+  rows.forEach((li, i) => {
+    li.querySelector('[data-ms-pos]').textContent = String(i + 1);
+    const kind = li.querySelector('[name=msKind]').value;
+    li.querySelector('[data-ms-target]').hidden = kind !== 'cumulative_lessons';
+    li.querySelector('[data-ms-solo]').hidden = kind !== 'first_solo';
+    li.querySelector('[data-ms-none]').hidden = kind === 'cumulative_lessons' || kind === 'first_solo';
+  });
+  const sum = document.getElementById('scScheduleSum');
+  if (!sum || !form) return;
+  let award = null;
+  try { award = parseDollarsToCents(form.elements.amount.value); } catch { /* shown below */ }
+  try {
+    if (award === null) throw new Error('enter the award amount');
+    const s = parseSchedule(readSchedule(), award);
+    sum.className = 'sc-sum ok';
+    sum.textContent = s.length + ' milestones · total ' + formatMoney(s.reduce((t, m) => t + m.amountCents, 0)) + ' of ' + formatMoney(award) + ' award ✓';
+  } catch (err) { sum.className = 'sc-sum err'; sum.textContent = err.message; }
+}
+function addRow(row) {
+  const tpl = document.getElementById('scMsRowTpl');
+  const li = tpl.content.firstElementChild.cloneNode(true);
+  if (row) {
+    li.querySelector('[name=msKind]').value = row.kind;
+    li.querySelector('[name=msAmount]').value = String(row.amountCents / 100);
+    if (row.targetCount) li.querySelector('[name=msTarget]').value = String(row.targetCount);
+  }
+  document.getElementById('scMsRows').append(li);
+}
+if (form && document.getElementById('scMsRows')) {
+  const toggle = () => {
+    const on = scheduleMode();
+    document.getElementById('scScheduleFields').hidden = !on;
+    document.getElementById('scSingleFields').hidden = on;
+    document.getElementById('scPercentWrap').hidden = on;
+    syncRows();
+  };
+  for (const r of form.querySelectorAll('input[name=awardType]')) r.addEventListener('change', toggle);
+  document.getElementById('scMsRows').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-ms-remove]');
+    if (b) { b.closest('[data-ms-row]').remove(); syncRows(); }
+  });
+  document.getElementById('scAddMilestone').addEventListener('click', () => { addRow(null); syncRows(); });
+  document.getElementById('scPresetFive').addEventListener('click', () => {
+    document.getElementById('scMsRows').replaceChildren();
+    for (const r of SAMPLE_FIVE_MILESTONE_SCHEDULE) addRow(r);
+    form.elements.amount.value = '1000';
+    syncRows();
+  });
+  form.addEventListener('input', syncRows);
+  form.addEventListener('change', syncRows);
+  toggle();
+}
 if (form) {
   const preview = document.getElementById('scPreview');
   const sentence = document.getElementById('scRuleSentence');
@@ -39,11 +104,10 @@ if (form) {
     btn.disabled = true; say(msg, 'Creating…');
     const f = form.elements;
     try {
-      const j = await post('/api/v2/scholarship/awards', {
-        title: f.title.value, cfiAccountId: f.cfiAccountId.value, payeeId: f.payeeId.value,
-        startsOn: f.startsOn.value, endsOn: f.endsOn.value, amount: f.amount.value, percent: f.percent.value, milestone: f.milestone.value,
-        soloRule: form.querySelector('input[name=soloRule]:checked')?.value,
-      });
+      const base = { title: f.title.value, cfiAccountId: f.cfiAccountId.value, payeeId: f.payeeId.value, startsOn: f.startsOn.value, endsOn: f.endsOn.value, amount: f.amount.value };
+      const j = await post('/api/v2/scholarship/awards', scheduleMode()
+        ? { ...base, schedule: readSchedule() }
+        : { ...base, percent: f.percent.value, milestone: f.milestone.value, soloRule: form.querySelector('input[name=soloRule]:checked')?.value });
       // Show the code once, instead of redirecting: it can't be shown again (only its hash is stored).
       say(msg, 'Award created.', 'ok');
       form.hidden = true;
@@ -175,6 +239,54 @@ if (replaceForm && award) {
       if (j.inviteCode) { const c = document.getElementById('scReplaceCode'); c.textContent = j.inviteCode; c.hidden = false; }
       document.getElementById('scReplaceOpen').href = j.href;
       document.getElementById('scReplaceResult').hidden = false;
+    } catch (err) { say(msg, err.message, 'err'); btn.disabled = false; }
+  });
+}
+
+// Phase 1: the assigned CFI verifies a milestone (onboarding / dual lessons / progress review / solo). The server decides who
+// is confirming from the session; only the evidence (entry ids, notes, attestation) is sent from here.
+for (const f of document.querySelectorAll('form[data-ms-confirm]')) {
+  const msg = f.querySelector('.sc-msg');
+  const count = f.querySelector('[data-pick-count]');
+  const target = Number(f.dataset.target || 0);
+  const picked = () => [...f.querySelectorAll('input[name=entryIds]:checked')].map((x) => x.value);
+  const recount = () => { if (count) count.textContent = picked().length + ' selected (needs at least ' + target + ')'; };
+  f.addEventListener('change', recount);
+  recount();
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = f.querySelector('button[type=submit]');
+    const kind = f.dataset.msKind;
+    const body = {};
+    if (kind === 'cumulative_lessons') body.entryIds = picked();
+    if (kind === 'progress_review') body.notes = f.elements.notes.value;
+    if (kind === 'first_solo') {
+      body.entryId = f.querySelector('input[name=entryId]:checked')?.value || '';
+      if (f.elements.attestFirstEver) {
+        if (!f.elements.attestFirstEver.checked) { say(msg, 'Tick the first-ever solo attestation first.', 'err'); return; }
+        body.attestFirstEver = true;
+      }
+    }
+    btn.disabled = true; say(msg, 'Confirming…');
+    try {
+      await post('/api/v2/scholarship/awards/' + encodeURIComponent(award.dataset.award) + '/milestones/' + encodeURIComponent(f.dataset.msConfirm) + '/confirm', body);
+      location.reload();
+    } catch (err) { say(msg, err.message, 'err'); btn.disabled = false; }
+  });
+}
+
+// Phase 1: the sponsor records a manual USD payout made OUTSIDE PilotLog (method, date, reference). Nothing is paid from here.
+for (const f of document.querySelectorAll('form.sc-payout')) {
+  const msg = f.querySelector('.sc-msg');
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = f.querySelector('button[type=submit]');
+    btn.disabled = true; say(msg, 'Recording…');
+    const path = f.dataset.payoutMilestone ? 'milestones/' + encodeURIComponent(f.dataset.payoutMilestone) : 'installments/' + encodeURIComponent(f.dataset.payoutInstallment);
+    try {
+      await post('/api/v2/scholarship/awards/' + encodeURIComponent(award.dataset.award) + '/' + path + '/payout',
+        { method: f.elements.method.value, paymentDate: f.elements.paymentDate.value, reference: f.elements.reference.value });
+      location.reload();
     } catch (err) { say(msg, err.message, 'err'); btn.disabled = false; }
   });
 }
