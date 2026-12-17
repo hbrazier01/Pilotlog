@@ -745,7 +745,7 @@ pgTest('CFI re-check (lessons): an edit or delete that breaks the confirmed evid
     assert.deepEqual(states(v), ['paid', 'payable', 'payable', 'payable']);
     assert.deepEqual(v.body.totals, { awardedCents: 100000, readyToPayCents: 90000, onHoldCents: 0, paidCents: 10000, notYetEarnedCents: 0 });
     const ev = (await pool.query("SELECT event, count(*)::int AS n FROM scholarship_events WHERE award_id = $1 AND event IN ('milestone_rechecked', 'milestone_recheck_refused') GROUP BY 1 ORDER BY 1", [award.id])).rows;
-    assert.deepEqual(ev.map((x) => [x.event, x.n]), [['milestone_recheck_refused', 6], ['milestone_rechecked', 3]]);
+    assert.deepEqual(Object.fromEntries(ev.map((x) => [x.event, x.n])), { milestone_recheck_refused: 6, milestone_rechecked: 3 }); // no ORDER BY collation dependence
     await assert.rejects(pool.query('UPDATE scholarship_mv_invalidations SET issue = $1', ['x']), /append_only/);
     await assert.rejects(pool.query('DELETE FROM scholarship_milestone_verifications WHERE milestone_id = $1', [m1]), /append_only/);
   } finally { await s.close(); }
