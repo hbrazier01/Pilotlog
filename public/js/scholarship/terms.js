@@ -436,4 +436,32 @@ export function zonedDate(value, timeZone = PAYOUT_TIME_ZONE) {
   return parts.year + '-' + parts.month + '-' + parts.day;
 }
 
+/**
+ * Sponsor view of one milestone: at most three calendar dates (America/Denver), nothing else from the evidence.
+ *   achievementDate   the date the milestone was achieved, from the LATEST verification (so a CFI re-check can change it):
+ *     cumulative_lessons  the date of the Nth qualifying lesson in the confirmed evidence (entries ordered by date, then id)
+ *     first_solo          the confirmed solo entry's date
+ *     onboarding          the date the student redeemed the invite (the onboarding event); the confirmation date if unknown
+ *     progress_review     the confirmation date (the review is written when the CFI submits it; no separate event)
+ *   verificationDate  the date of the FIRST CFI confirmation (a re-check doesn't change it)
+ *   paymentDate       the payment date the sponsor recorded, or null
+ * v: latest verification; first: first verification; d: disbursement (any may be null).
+ */
+export function sponsorMilestoneDates(m, v, first, d) {
+  if (!v) return { achievementDate: null, verificationDate: null, paymentDate: d ? d.paymentDate : null };
+  const ev = v.evidence || {};
+  let achieved = null;
+  if (m.kind === 'cumulative_lessons' && ev.lessons && Array.isArray(ev.lessons.entries)) {
+    const list = [...ev.lessons.entries].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id || '').localeCompare(String(b.id || '')));
+    const nth = list[Math.max(1, Number(m.targetCount) || 1) - 1];
+    achieved = nth ? String(nth.date) : null;
+  } else if (m.kind === 'first_solo' && ev.solo) {
+    achieved = ev.solo.date ? String(ev.solo.date) : null;
+  } else if (m.kind === 'onboarding') {
+    achieved = ev.onboarding && ev.onboarding.redeemedAt ? zonedDate(ev.onboarding.redeemedAt) : null;
+  }
+  const confirmed = zonedDate(v.confirmedAt) || null;
+  return { achievementDate: achieved || confirmed, verificationDate: zonedDate((first || v).confirmedAt) || null, paymentDate: d ? d.paymentDate : null };
+}
+
 export const PAYOUT_METHOD_LABELS = Object.freeze({ ach: 'ACH transfer', check: 'Check', wire: 'Wire transfer', other: 'Other' });

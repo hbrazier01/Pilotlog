@@ -13,12 +13,12 @@ An award is now either:
 
 Milestone kinds:
 
-| kind | confirmed by the assigned CFI when… | evidence shared with the sponsor |
+| kind | confirmed by the assigned CFI when… | sponsor sees (achievement date) |
 |---|---|---|
-| `onboarding` | the student is onboarded (CFI notes, attestation) | state + confirmation date |
-| `cumulative_lessons` (target N) | the CFI selects ≥ N **distinct** recipient logbook entries with dual > 0 inside the award period | the selected entries' dates and dual time only |
-| `progress_review` | the CFI submits written feedback (required, max 4000 chars) | state + date; **the feedback goes to the student only** |
-| `first_solo` (rule `first_ever_solo` / `any_solo`) | same rules and attestation as PR #59 | date + solo time |
+| `onboarding` | the student is onboarded (CFI notes, attestation) | state + the date the student redeemed the invite |
+| `cumulative_lessons` (target N) | the CFI selects ≥ N **distinct** recipient logbook entries with dual > 0 inside the award period | the date of the Nth qualifying lesson |
+| `progress_review` | the CFI submits written feedback (required, max 4000 chars) | the confirmation date |
+| `first_solo` (rule `first_ever_solo` / `any_solo`) | same rules and attestation as PR #59 | the solo entry's date |
 
 Lesson targets must increase strictly across the schedule. Milestones confirm **in order**: a later one returns 409 `earlier_milestone_pending` until the one before it is confirmed.
 
@@ -58,7 +58,7 @@ Only date, dual and solo are read. **Routine edits** (remarks, airports, aircraf
 
 - **Atomic check.** `recordPayout` locks the award, then the milestone's latest verification (FOR UPDATE), then the recipient's logbook row (FOR SHARE), and re-evaluates the evidence before it inserts, all in one transaction. The database guard (`scholarship_ds_guard`) does the same check again on insert. It refuses a superseded verification (`scholarship_ds_stale_verification`) or evidence that no longer qualifies (`scholarship_ds_needs_recheck`). A logbook edit and a payout therefore serialise on the logbook row. A stale sponsor screen gets 409 `needs_cfi_recheck`. If the payout commits first, the edit lands after it and the milestone is flagged.
 - **One payout per milestone.** `milestone_id` is UNIQUE on disbursements. A retry or double-click produces exactly one row, and the others get 409 `already_paid`.
-- **Payouts are kept.** If a later correction breaks the evidence behind a **paid** milestone, the payout record stays exactly as it was. The sponsor sees **Paid · Updated after payout** with no details, and still sees the evidence that was paid. The student and CFI see **Needs CFI re-check**, and the CFI can re-check. After a re-check the sponsor still sees "Updated after payout".
+- **Payouts are kept.** If a later correction breaks the evidence behind a **paid** milestone, the payout record stays exactly as it was. The sponsor sees **Paid · Updated after payout** with no details. The student and CFI see **Needs CFI re-check**, and the CFI can re-check. After a re-check the sponsor still sees "Updated after payout".
 - **Payment date** must be on or after the CFI's confirmation date (from the latest valid confirmation), and not in the future. Same-day payment is allowed. Earlier dates get 422 `payment_before_confirmation` with `confirmedOn`. **Time zone: America/Denver.** "Today" and the confirmation date are both taken as calendar dates in America/Denver: in the browser and server (`zonedDate` in `terms.js`) and in the database guard (`confirmed_at AT TIME ZONE 'America/Denver'`). For example, a confirmation at 2026-12-02 06:30 UTC is 2026-12-01 in Denver, so 2026-12-01 is accepted. The same rule applies to PR #59 installment payouts.
 
 ## Schema (migration `scholarship_002_milestones_payouts`, additive)
@@ -86,8 +86,37 @@ Rollback (`rollbackScholarshipMilestones`) drops only what 002 created. `rollbac
 
 ## Privacy
 
-- **Sponsor**: per-milestone state, confirmation dates and amounts, the confirmed entries' date and dual time, plus their own payout records (method and reference). They never see live lesson counts, entry ids, airports, aircraft, remarks, unconfirmed flights, review feedback, correction history, re-check reasons or re-check evidence. For a milestone that needs a re-check they see only "Needs CFI re-check". For a paid milestone corrected later they see only "Updated after payout" and keep the evidence and payment record they paid against.
-- **Student and CFI**: everything about the student's own progress, the CFI feedback and corrections, and the payout status and date only. They don't see the method or reference.
+### Sponsor: three dates per milestone, nothing more
+
+For each confirmed milestone, the sponsor's API (\`schedule[].dates\`) and page show **at most three calendar dates**, all in America/Denver (\`sponsorMilestoneDates\` in \`terms.js\`):
+
+| date | definition |
+|---|---|
+| **Achievement date** | \`cumulative_lessons\`: the date of the **Nth qualifying lesson** in the confirmed evidence (the confirmed entries ordered by date, then id; N = target). \`first_solo\`: the confirmed solo entry's date. \`onboarding\`: the date the student **redeemed the invite**, which is the natural onboarding event (the confirmation date if that isn't recorded). \`progress_review\`: the **confirmation date**, because the review is the CFI's written submission and has no separate event. |
+| **CFI verification date** | the date of the **first** CFI confirmation of the milestone. A re-check doesn't change it. |
+| **Payment date** | the payment date the sponsor recorded, or "—" until then. |
+
+The achievement date comes from the **latest** verification, so **a CFI re-check can change the achievement date**. That is the most a re-check reveals to the sponsor. It closes the earlier leak where the sponsor could compare the old and new lesson lists.
+
+The sponsor does not get:
+- the verification record
+- the list of confirmed lessons, or any other lesson dates
+- dual or solo times
+- lesson counts (live or confirmed)
+- the evidence commitment
+- CFI or review notes
+- corrections or correction history
+- entry ids, routes, aircraft or remarks
+- re-check reasons or history
+- award timestamps such as created or replaced
+
+The sponsor still sees the milestone status (including "Needs CFI re-check" and "Updated after payout", with no details), the amounts and totals, and their own payment record (method and reference). Unconfirmed milestones show no dates.
+
+The sponsor's award JSON leaves out \`createdAt\` and \`replacedAt\`.
+
+This applies to schedule awards. PR #59 single-rule awards keep their existing sponsor view (the one qualifying flight's date and solo time).
+
+- **Student and CFI**: unchanged. They see everything about the student's own progress, the confirmed lesson list, the CFI feedback and corrections, and the payout status and date only. They don't see the method or reference.
 
 ## Walkthrough
 
@@ -99,12 +128,13 @@ The steps are: issued, redeemed, onboarding_confirmed, lessons_logged_3, lessons
 
 ## Tests
 
-`test/scholarship-milestones.test.mjs` has 22 tests: 4 pure tests plus 18 against Postgres via `PILOTLOG_TEST_DATABASE_URL`. They cover parsing and validation, ordering, distinct and qualifying lessons, authz (401/403/404), duplicate and concurrent confirms and payouts, payout-before-verify (API and DB), sponsor privacy in the API and HTML, corrections, solo kinds, replacement races, PR #59 installment payout, the walkthrough and migration rollback. The payout fixes add tests for:
+`test/scholarship-milestones.test.mjs` has 23 tests: 4 pure tests plus 19 against Postgres via `PILOTLOG_TEST_DATABASE_URL`. They cover parsing and validation, ordering, distinct and qualifying lessons, authz (401/403/404), duplicate and concurrent confirms and payouts, payout-before-verify (API and DB), sponsor privacy in the API and HTML, corrections, solo kinds, replacement races, PR #59 installment payout, the walkthrough and migration rollback. The payout fixes add tests for:
 
 - CFI re-check of lessons and of first solo (each invalidation case, sticky after revert, authz, strict order, refused re-checks)
 - payouts kept after a correction, routine edits, and a double-click
 - the edit-vs-payout race in both orders
 - payment-date edges in America/Denver: the day before, the same day and the day after
+- sponsor privacy: the three dates are present and correct at every walkthrough step, and unrelated lesson dates (including a seeded non-qualifying lesson with a distinctive date), notes, corrections, entry details and counts are absent from the sponsor JSON and HTML, including while a re-check is needed, after a re-check and on "Updated after payout"
 
 ## Open questions
 
@@ -112,7 +142,7 @@ The steps are: issued, redeemed, onboarding_confirmed, lessons_logged_3, lessons
 - Later confirmed milestones keep their own state when an earlier one needs a re-check (see above). An alternative is to also hold their payouts.
 - "On hold: needs CFI re-check" is its own total, not part of "Not yet earned".
 - The re-check flag is sticky. Reverting an edit doesn't restore Payable; only the CFI does.
-- After a paid milestone is re-checked, the sponsor keeps seeing "Updated after payout" with the paid evidence and no details.
+- After a paid milestone is re-checked, the sponsor keeps seeing "Updated after payout" with no details.
 - "Instructor aboard" on a solo entry means more dual time than the CFI confirmed. The logbook has no separate instructor-aboard field.
 - PR #59 single-rule installments get the payment-date rule but not the re-check flow (their own correction history from PR #59 is unchanged).
 - Account deletion and record retention are still open, as in PR #59.

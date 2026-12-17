@@ -272,18 +272,22 @@ export function schedulePublicView(view) {
     const st = states.find((s) => s.milestoneId === m.id) || { state: "awaiting", blockedBy: null, progress: null };
     const v = latest[m.id] || null;
     const d = dByM[m.id] || null;
-    // PRIVACY: once paid, the sponsor keeps seeing the evidence that was paid; a later re-check, its reason and the
-    // corrections behind it are never sent to the sponsor (only the flag updatedAfterPayout, with no details).
-    const shown = sponsor && d ? verifications.find((x) => x.id === d.verificationId) || v : v;
+    const shown = v;
     const flags = sponsor ? { updatedAfterPayout: !!st.updatedAfterPayout }
       : { needsRecheck: !!st.needsRecheck, recheckReason: st.recheckReason || null, recheckReasonText: st.recheckReason ? RECHECK_REASONS[st.recheckReason] || null : null,
         updatedAfterPayout: !!st.updatedAfterPayout, verificationHistory: verifications.filter((x) => x.milestoneId === m.id).map((x) => ({ id: x.id, confirmedAt: x.confirmedAt, supersedesId: x.supersedesId })) };
     return { id: m.id, position: m.position, kind: m.kind, label: milestoneLabel(m), amountCents: m.amountCents, targetCount: m.targetCount, soloRule: m.soloRule,
       state: st.state, stateLabel: MILESTONE_STATE_LABELS[st.state], blockedBy: st.blockedBy, ...(sponsor ? {} : { blockedReason: st.blockedReason || null }), ...flags,
-      progress: sponsor ? null : st.progress, verification: verificationFor(relation, shown, view.changedAfter || {}), payout: payoutFor(relation, d) };
+      ...(sponsor ? {} : { progress: st.progress, verification: verificationFor(relation, shown, view.changedAfter || {}) }),
+      ...(sponsor ? { dates: (view.sponsorDates || {})[m.id] || { achievementDate: null, verificationDate: null, paymentDate: null } } : {}),
+      payout: payoutFor(relation, d) };
   });
   const out = { relation, scheduled: true, award: { ...award }, payee, names, totals, schedule, replacedBy, replaces };
-  if (sponsor) return { ...out, invite };
+  if (sponsor) {
+    // PRIVACY: the sponsor's award object carries no timestamps (e.g. when the invite was redeemed).
+    const { createdAt, redeemedAt, replacedAt, ...awardDates } = out.award; // eslint-disable-line no-unused-vars
+    return { ...out, award: awardDates, invite };
+  }
   const row = (e) => ({ id: e.id, date: e.date || null, dualTenths: dualTenths(e), soloTenths: soloTenths(e) });
   return { ...out,
     lessons: view.lessons.map(row), soloCandidates: view.soloCandidates.map(row),

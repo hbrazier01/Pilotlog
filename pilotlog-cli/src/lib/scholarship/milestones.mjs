@@ -26,7 +26,7 @@ import { isValidStudentId } from "../accounts/ids.mjs";
 import {
   parseSchedule, lessonEntryQualifies, dualTenths, soloTenths, entryQualifies, entryQualifiesForRule, isIsoDate,
   scheduleStates, scheduleTotals, qualifyingLessons, qualifyingEntriesForRule, conflictEntries, undatedSoloEntries,
-  zonedDate, PAYOUT_TIME_ZONE,
+  zonedDate, PAYOUT_TIME_ZONE, sponsorMilestoneDates,
 } from "../../../../public/js/scholarship/terms.js";
 import { PAYOUT_METHODS } from "./schemaMilestones.mjs";
 
@@ -334,8 +334,15 @@ export function createMilestoneOps({ pool, tx, logEvent, loadAward, recipientEnt
         if (hit) changedAfter[v.id] = true;
       }
     }
+    const sponsorDates = {};
+    if (sponsor) {
+      for (const m of milestones) {
+        const first = verifications.find((x) => x.milestoneId === m.id && !x.supersedesId) || null;
+        sponsorDates[m.id] = sponsorMilestoneDates(m, vByM[m.id] || null, first, dByM[m.id] || null);
+      }
+    }
     return {
-      milestones, verifications, latest: vByM, disbursementsByMilestone: dByM, disbursements, states, totals,
+      milestones, verifications, latest: vByM, disbursementsByMilestone: dByM, disbursements, states, totals, sponsorDates,
       lessons: sponsor ? [] : qualifyingLessons(allEntries, award),
       soloCandidates: sponsor || !solo ? [] : qualifyingEntriesForRule(allEntries, award, solo.soloRule),
       soloConflict: sponsor || !solo ? [] : conflictEntries(allEntries, award, solo.soloRule),

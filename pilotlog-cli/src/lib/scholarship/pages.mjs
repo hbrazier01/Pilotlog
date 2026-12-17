@@ -391,6 +391,20 @@ function payoutForm(esc, { milestoneId = null, installmentId = null, amountCents
     + '<div class="sc-actions"><button class="btn sm" type="submit">Record manual payout</button></div><p class="sc-msg" role="status"></p></form>';
 }
 
+/**
+ * Sponsor milestone body: at most three calendar dates (America/Denver) plus the sponsor's own payment record
+ * (method and reference). No lesson lists, lesson dates, counts, dual/solo times, notes or evidence details.
+ */
+function sponsorDatesHtml(esc, dates, d) {
+  const dd = (x) => (x ? esc(x) : "—");
+  let h = '<dl class="sc-kv sc-dates" data-sponsor-dates><dt>Achievement date</dt><dd data-date="achievement">' + dd(dates.achievementDate)
+    + "</dd><dt>CFI verification date</dt><dd data-date=\"verification\">" + dd(dates.verificationDate)
+    + "</dd><dt>Payment date</dt><dd data-date=\"payment\">" + dd(dates.paymentDate) + "</dd></dl>";
+  if (d) h += '<div class="sc-receipt" data-receipt="' + esc(d.id) + '"><b>Paid ' + esc(formatMoney(d.amountCents)) + "</b> by " + esc(PAYOUT_METHOD_LABELS[d.method] || d.method)
+    + " · reference: " + esc(d.referenceNote) + ". Recorded by the sponsor; paid to the school outside PilotLog.</div>";
+  return h;
+}
+
 function receiptHtml(esc, relation, d, names) {
   if (relation === "sponsor") {
     return '<div class="sc-receipt" data-receipt="' + esc(d.id) + '"><b>Paid ' + esc(formatMoney(d.amountCents)) + "</b> by " + esc(PAYOUT_METHOD_LABELS[d.method] || d.method)
@@ -546,14 +560,17 @@ export function renderScheduleAward(esc, { user, view }) {
   const items = milestones.map((m) => {
     const st = states.find((s) => s.milestoneId === m.id);
     const d = dByM[m.id] || null;
-    // PRIVACY: once paid, the sponsor sees the evidence that was paid, never a later re-check.
-    const v = relation === "sponsor" && d ? verifications.find((x) => x.id === d.verificationId) || latest[m.id] || null : latest[m.id] || null;
+    const v = latest[m.id] || null;
     const hint = milestoneHint(esc, relation, m, st, award, names);
     let body = hint ? '<p class="dim small" data-hint>' + esc(hint) + "</p>" : "";
-    if (v) body += evidenceHtml(esc, relation, m, v, names, view.changedAfter || {});
-    if (d) body += receiptHtml(esc, relation, d, names);
-    else if (v && st.state === "payable" && relation === "sponsor" && !replaced) body += payoutForm(esc, { milestoneId: m.id, amountCents: m.amountCents, startsOn: award.startsOn, confirmedOn: zonedDate(v.confirmedAt) });
-    else if (v && st.state === "payable" && relation !== "sponsor") body += '<p class="dim small">Payable to ' + esc(payee ? payee.name : "the school") + ". The sponsor records the payout once it has been paid outside PilotLog.</p>";
+    if (relation === "sponsor") {
+      if (v) body += sponsorDatesHtml(esc, (view.sponsorDates || {})[m.id] || {}, d);
+    } else {
+      if (v) body += evidenceHtml(esc, relation, m, v, names, view.changedAfter || {});
+      if (d) body += receiptHtml(esc, relation, d, names);
+    }
+    if (!d && v && st.state === "payable" && relation === "sponsor" && !replaced) body += payoutForm(esc, { milestoneId: m.id, amountCents: m.amountCents, startsOn: award.startsOn, confirmedOn: zonedDate(v.confirmedAt) });
+    else if (!d && v && st.state === "payable" && relation !== "sponsor") body += '<p class="dim small">Payable to ' + esc(payee ? payee.name : "the school") + ". The sponsor records the payout once it has been paid outside PilotLog.</p>";
     if (relation === "cfi" && !replaced) body += cfiActions(esc, m, st, view);
     if (relation === "recipient" && m.kind === "first_solo" && (st.state === "conflict" || st.state === "clarify")) {
       const rows = st.state === "conflict" ? view.soloConflict : view.soloUndated;
@@ -567,7 +584,7 @@ export function renderScheduleAward(esc, { user, view }) {
       + '<span class="sc-ms-amt">' + esc(formatMoney(m.amountCents)) + "</span></div>" + body + "</li>";
   }).join("");
   const privacy = relation === "sponsor"
-    ? '<p class="dim" id="scPrivacy">You see each milestone\'s status and, once the CFI confirms it, the confirmed evidence only. The student\'s logbook, unconfirmed flights and the CFI\'s written feedback stay private.</p>' : "";
+    ? '<p class="dim" id="scPrivacy">You see each milestone\'s status and, once the CFI confirms it, three dates: when it was achieved, when the CFI verified it, and when it was paid. The student\'s logbook, lesson dates, unconfirmed flights and the CFI\'s written feedback stay private.</p>' : "";
   const scheduleHtml = '<section class="glass sc-card" id="scSchedule"><h2>Milestone schedule</h2>' + privacy + '<ol class="sc-ms" id="scMilestones">' + items + "</ol></section>";
   return head(esc, award.title, user)
     + '<div class="sc-wrap" id="scAward" data-award="' + esc(award.id) + '" data-relation="' + esc(relation) + '" data-status="' + esc(award.status) + '" data-scheduled="1">'
