@@ -139,15 +139,15 @@ node testnet.mjs deploy          # deploy the unchanged AirLog with this wallet 
 #      PILOTLOG_MIDNIGHT_SEED_FILE=<seed file> PILOTLOG_MIDNIGHT_CONTRACT_ADDRESS=<address>
 ```
 
-A first wallet sync on Preview replays the whole chain and takes several minutes (the 10-minute attempt timeout below
-allows for that; the first anchor after a server restart is the slow one). Explorer: https://preview.midnightexplorer.com/.
+A first wallet sync on Preview replays the whole chain and takes several minutes (the connection keeps syncing across attempts, see
+*Failure handling*; the first anchor after a server restart is the slow one). Explorer: https://preview.midnightexplorer.com/.
 Results of the live run are recorded in the PR description once the faucet step is done.
 
 ## Failure handling
 
 | Situation | What happens | Code |
 | --- | --- | --- |
-| Midnight down / unreachable | The SDK keeps reconnecting rather than failing, so each attempt is bounded by `PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS` (default 10 min). On timeout the attempt is recorded as failed, the half-open client is dropped and stopped, and the next attempt reconnects. One failure ends the current batch, so other rows wait for the next run instead of each waiting out a timeout. | `anchor/midnightAdapter.mjs` `anchor()`; `midnight-anchor/anchor.mjs` (wallet stopped on setup failure); `anchorQueue.mjs` (`break` after a failure) |
+| Midnight down / unreachable | The SDK keeps reconnecting rather than failing, so each attempt is bounded by `PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS` (default 10 min) and recorded as failed on timeout. A connection that is still syncing is kept for the next attempt (a first Preview wallet sync took about 16 min), until it has been connecting for `PILOTLOG_MIDNIGHT_CONNECT_TIMEOUT_MS` (default 1 h); then it is aborted and its wallet stopped, and the next attempt reconnects. A connected client that hangs mid-transaction is closed. One failure ends the current batch, so other rows wait for the next run. Checked against a dead endpoint: the attempt failed after the timeout and no reconnect loop was left running. | `anchor/midnightAdapter.mjs` `anchor()`; `midnight-anchor/anchor.mjs` (`cfg.signal`, wallet stopped on setup failure); `anchorQueue.mjs` (`break` after a failure) |
 | Failed attempt | `status = 'failed'`, `attempts + 1`, `last_error` saved, `next_attempt_at = now + min(1 h, 30 s × 2^(attempts−1))`: 30 s, 1 min, 2 min, 4 min, 8 min. At most 6 attempts (`MAX_ANCHOR_ATTEMPTS`), about 15.5 min from first to last try; the 1 h cap is never reached with 6 attempts. | `store.mjs` `MAX_ANCHOR_ATTEMPTS`, `retryDelayMs`, `claimDue`, `markFailed` |
 | Retries used up | `next_attempt_at = NULL`; the worker stops trying. The owner (signed in, own snapshot only; others get 404) can press **Retry anchoring now** (`POST /api/v2/backups/:id/anchor/retry`), which grants one more attempt now. There is no admin or automatic re-try after that. | `store.mjs` `retryNow`; `routes.mjs` retry route; `public/js/backups/backups.js` |
 | Import / undo | Never blocked or failed by anchoring: the import saves first, the snapshot is taken after, and anchoring is only queued. If the snapshot itself fails, the import still returns 201 with `snapshot: null` and a warning. | `accounts/studentRoutes.mjs`; `service.mjs` (`snap` never throws) |

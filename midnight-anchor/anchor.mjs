@@ -79,8 +79,14 @@ export async function createAnchorClient(cfg) {
   const { wallet, seeds, keystore } = await FluentWalletBuilder.forEnvironment(env).withSeed(seed).buildWithoutStarting();
   seed = null;
   await WalletFactory.startWalletFacade(wallet, seeds);
+  // cfg.signal (optional AbortSignal): the app adapter aborts a connection that has been syncing for too long.
+  const aborted = new Promise((_, reject) => {
+    if (cfg.signal?.aborted) reject(new Error("midnight-anchor: connect aborted"));
+    cfg.signal?.addEventListener("abort", () => reject(new Error("midnight-anchor: connect aborted")), { once: true });
+  });
+  aborted.catch(() => {});
   try {
-    return await connect();
+    return await Promise.race([connect(), aborted]);
   } catch (err) {
     // Stop the wallet's reconnect loops if setup fails (e.g. Midnight is down), so nothing keeps running in the background.
     await wallet.stop().catch(() => {});

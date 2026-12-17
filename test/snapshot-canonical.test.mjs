@@ -119,16 +119,32 @@ test('Midnight adapter: refuses production, flag off, mainnet, and a public test
   assert.equal(seen.length, 1);
 });
 
-test('Midnight adapter: a hung network fails the attempt after PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS, and the next attempt reconnects', async () => {
-  let loads = 0;
-  const env = { ...ON, PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS: '1000' };
-  const ad = createMidnightTestnetAdapter({ env, loader: async () => { loads += 1; return { createAnchorClient: () => new Promise(() => {}) }; } });
-  assert.equal(midnightConfigFromEnv(env).attemptTimeoutMs, 1000);
-  assert.equal(midnightConfigFromEnv(ON).attemptTimeoutMs, 600000, 'default: 10 minutes per attempt');
+test('Midnight adapter: every attempt is bounded by PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS; a slow first sync is kept, a stuck connection is reset', async () => {
   const fp = canonicalizeLogbook([E1]).fingerprint;
-  const t0 = Date.now();
-  await assert.rejects(() => ad.anchor(fp), /did not answer within 1 s/);
-  assert.ok(Date.now() - t0 < 5000);
-  await assert.rejects(() => ad.anchor(fp), /timed out/);
-  assert.equal(loads, 2, 'the stuck client is dropped, so the retry starts a fresh connection');
+  assert.equal(midnightConfigFromEnv(ON).attemptTimeoutMs, 600000, 'default: 10 minutes per attempt');
+  assert.equal(midnightConfigFromEnv(ON).connectTimeoutMs, 3600000, 'default: keep a syncing connection up to 1 hour');
+  // 1) still connecting (e.g. a long first wallet sync): the attempt fails, but the same connection is reused next time
+  let loads = 0; const signals = [];
+  const slow = createMidnightTestnetAdapter({ env: { ...ON, PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS: '1000' },
+    loader: async () => { loads += 1; return { createAnchorClient: (cfg) => { signals.push(cfg.signal); return new Promise(() => {}); } }; } });
+  await assert.rejects(() => slow.anchor(fp), /timed out while connecting; still syncing/);
+  await assert.rejects(() => slow.anchor(fp), /still syncing/);
+  assert.equal(loads, 1); assert.equal(signals[0].aborted, false);
+  // 2) connecting for longer than PILOTLOG_MIDNIGHT_CONNECT_TIMEOUT_MS (Midnight down): reset and aborted; next try reconnects
+  loads = 0; signals.length = 0;
+  const dead = createMidnightTestnetAdapter({ env: { ...ON, PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS: '1000', PILOTLOG_MIDNIGHT_CONNECT_TIMEOUT_MS: '1000' },
+    loader: async () => { loads += 1; return { createAnchorClient: (cfg) => { signals.push(cfg.signal); return new Promise(() => {}); } }; } });
+  await assert.rejects(() => dead.anchor(fp), /connection reset/);
+  assert.equal(signals[0].aborted, true, 'the stuck connection is aborted (anchor.mjs stops its wallet)');
+  await assert.rejects(() => dead.anchor(fp), /connection reset/);
+  assert.equal(loads, 2);
+  // 3) connected, but the transaction hangs: the client is closed and the next attempt reconnects
+  loads = 0; let closed = 0;
+  const hung = createMidnightTestnetAdapter({ env: { ...ON, PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS: '1000' },
+    loader: async () => { loads += 1; return { createAnchorClient: async () => ({ anchorFingerprint: () => new Promise(() => {}), close: async () => { closed += 1; } }) }; } });
+  await assert.rejects(() => hung.anchor(fp), /\(attempt timed out\)/);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(closed, 1);
+  await assert.rejects(() => hung.anchor(fp), /attempt timed out/);
+  assert.equal(loads, 2);
 });

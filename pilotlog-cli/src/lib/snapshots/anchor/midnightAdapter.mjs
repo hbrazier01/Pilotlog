@@ -38,6 +38,9 @@ export function midnightConfigFromEnv(env = process.env) {
     blockfrostProjectId: env.PILOTLOG_MIDNIGHT_BLOCKFROST_PROJECT_ID || null,
     // One anchoring attempt (wallet connect + sync + prove + submit) may take this long before it counts as failed.
     attemptTimeoutMs: Math.max(1_000, Number(env.PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS || 600_000)),
+    // A first wallet sync on Preview replays the chain (~16 min observed). A connection still syncing when an attempt
+    // times out keeps going in the background for the next attempt, until it has been connecting this long.
+    connectTimeoutMs: Math.max(1_000, Number(env.PILOTLOG_MIDNIGHT_CONNECT_TIMEOUT_MS || 3_600_000)),
   };
 }
 
@@ -45,23 +48,46 @@ export function createMidnightTestnetAdapter({ env = process.env, loader = null 
   assertAnchorAllowed(env);
   const cfg = midnightConfigFromEnv(env);
   let clientP = null;
-  const client = () => (clientP ??= (async () => {
-    const mod = loader ? await loader(cfg) : await import(pathToFileURL(path.join(cfg.dir, "anchor.mjs")).href);
-    return mod.createAnchorClient(cfg);
-  })().catch((err) => { clientP = null; throw err; }));
+  let ready = false;
+  let startedAt = 0;
+  let ctrl = null;
+  const drop = () => {
+    const p = clientP, c = ctrl;
+    clientP = null; ready = false; ctrl = null;
+    c?.abort();
+    p?.then((x) => x?.close?.()).catch(() => {});
+  };
+  const client = () => {
+    if (!clientP) {
+      const mine = (ctrl = new AbortController());
+      startedAt = Date.now();
+      clientP = (async () => {
+        const mod = loader ? await loader(cfg) : await import(pathToFileURL(path.join(cfg.dir, "anchor.mjs")).href);
+        const c = await mod.createAnchorClient({ ...cfg, signal: mine.signal });
+        if (ctrl === mine) ready = true;
+        return c;
+      })();
+      clientP.catch(() => { if (ctrl === mine) { clientP = null; ready = false; ctrl = null; } });
+    }
+    return clientP;
+  };
   return {
     name: "midnight", network: "midnight-" + cfg.network,
     async anchor(fingerprint) {
       assertAnchorAllowed(env);
       const fp = assertFingerprint(fingerprint);
-      // If Midnight is down the SDK keeps reconnecting instead of failing, so every attempt is bounded: on timeout the
-      // attempt fails (the queue backs off and retries) and the half-open client is dropped so the next try reconnects.
+      // If Midnight is down the SDK keeps reconnecting instead of failing, so every attempt is bounded. On timeout the
+      // attempt fails (the queue backs off and retries). A connected client that hung mid-transaction is dropped; a
+      // connection that is still syncing is kept for the next attempt unless it has exceeded connectTimeoutMs.
       let timer;
       const timeout = new Promise((_, reject) => {
         timer = setTimeout(() => {
-          const stale = clientP; clientP = null;
-          stale?.then((c) => c?.close?.()).catch(() => {});
-          reject(new Error("Midnight did not answer within " + Math.round(cfg.attemptTimeoutMs / 1000) + " s (attempt timed out)"));
+          const wasReady = ready;
+          const giveUp = wasReady || Date.now() - startedAt >= cfg.connectTimeoutMs;
+          if (giveUp) drop();
+          reject(new Error(wasReady
+            ? "Midnight did not answer within " + Math.round(cfg.attemptTimeoutMs / 1000) + " s (attempt timed out)"
+            : "Midnight did not answer within " + Math.round(cfg.attemptTimeoutMs / 1000) + " s (attempt timed out while connecting" + (giveUp ? "; connection reset" : "; still syncing for the next attempt") + ")"));
         }, cfg.attemptTimeoutMs);
         timer.unref?.();
       });
