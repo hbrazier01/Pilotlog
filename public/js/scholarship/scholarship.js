@@ -267,9 +267,10 @@ for (const f of document.querySelectorAll('form[data-ms-confirm]')) {
         body.attestFirstEver = true;
       }
     }
-    btn.disabled = true; say(msg, 'Confirming…');
+    const action = f.dataset.msAction === 'recheck' ? 'recheck' : 'confirm';
+    btn.disabled = true; say(msg, action === 'recheck' ? 'Re-checking…' : 'Confirming…');
     try {
-      await post('/api/v2/scholarship/awards/' + encodeURIComponent(award.dataset.award) + '/milestones/' + encodeURIComponent(f.dataset.msConfirm) + '/confirm', body);
+      await post('/api/v2/scholarship/awards/' + encodeURIComponent(award.dataset.award) + '/milestones/' + encodeURIComponent(f.dataset.msConfirm) + '/' + action, body);
       location.reload();
     } catch (err) { say(msg, err.message, 'err'); btn.disabled = false; }
   });

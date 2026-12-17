@@ -6,7 +6,8 @@
  */
 import { shellStart, shellEnd, registerPageCss } from "../cockpit/chrome.mjs";
 import { SOLO_RULES, DEFAULT_SOLO_RULE, STATE_LABELS, formatMoney, formatBp, ruleSentence, parsePercentToBp, installmentCents, qualifyingEntriesForRule, soloTenths,
-  MILESTONE_KINDS, MILESTONE_STATE_LABELS, SAMPLE_FIVE_MILESTONE_SCHEDULE, PAYOUT_METHOD_LABELS, milestoneLabel, dualTenths } from "../../../../public/js/scholarship/terms.js";
+  MILESTONE_KINDS, MILESTONE_STATE_LABELS, SAMPLE_FIVE_MILESTONE_SCHEDULE, PAYOUT_METHOD_LABELS, milestoneLabel, dualTenths,
+  RECHECK_REASONS, UPDATED_AFTER_PAYOUT_LABEL, PAYOUT_TIME_ZONE, zonedDate } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_JS = "/js/scholarship/scholarship.js";
 
@@ -54,9 +55,11 @@ registerPageCss("scholarship", () => [
   ".sc-msg{min-height:1.2em;font-size:12px}.sc-msg.err{color:#ff6b8b}.sc-msg.ok{color:var(--gr)}",
   ".sc-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}",
   // Phase 1: milestone schedule, running totals, payout form and receipt, schedule builder
-  ".sc-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}",
+  ".sc-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}",
   ".sc-tile{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.sc-tile b{display:block;font:700 22px var(--mono);margin-top:4px}",
-  ".sc-tile.payable b{color:var(--am)}.sc-tile.paid b{color:var(--gr)}",
+  ".sc-tile.payable b{color:var(--am)}.sc-tile.paid b{color:var(--gr)}.sc-tile.hold b{color:#fdba74}.sc-tile.hold{border-color:rgba(251,146,60,.6)}",
+  ".sc-state.needs_recheck{color:#fdba74;border-color:rgba(251,146,60,.8);background:rgba(251,146,60,.1)}.sc-state.updated{color:#c4b5fd;border-color:rgba(167,139,250,.7);background:rgba(167,139,250,.08)}",
+  ".sc-ms>li.needs_recheck{border-color:rgba(251,146,60,.6);background:rgba(251,146,60,.04)}.sc-ms-head{flex-wrap:wrap}",
   ".sc-bar{width:100%;height:10px;margin-top:12px;accent-color:var(--gr)}",
   ".sc-ms{list-style:none;display:grid;gap:10px}",
   ".sc-ms>li{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}",
@@ -372,17 +375,19 @@ export { ROLE_LABEL };
 
 // ───────────────────────── Phase 1: milestone schedules ─────────────────────────
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => zonedDate(new Date()); // calendar date in PAYOUT_TIME_ZONE (America/Denver)
 const day = (iso) => String(iso || "").slice(0, 10);
 
 /** Sponsor-only form: record a payment made OUTSIDE PilotLog (nothing is sent from here). */
-function payoutForm(esc, { milestoneId = null, installmentId = null, amountCents, startsOn }) {
+function payoutForm(esc, { milestoneId = null, installmentId = null, amountCents, startsOn, confirmedOn = "" }) {
+  const min = confirmedOn && confirmedOn > startsOn ? confirmedOn : startsOn;
   const target = milestoneId ? 'data-payout-milestone="' + esc(milestoneId) + '"' : 'data-payout-installment="' + esc(installmentId) + '"';
   const opts = Object.entries(PAYOUT_METHOD_LABELS).map(([k, v]) => '<option value="' + esc(k) + '">' + esc(v) + "</option>").join("");
   return '<form class="sc-form sc-payout" ' + target + ' novalidate><div class="sc-row"><label>Payment method<select name="method">' + opts + "</select></label>"
-    + '<label>Payment date<input type="date" name="paymentDate" value="' + esc(todayIso()) + '" min="' + esc(startsOn) + '" required></label></div>'
+    + '<label>Payment date<input type="date" name="paymentDate" value="' + esc(todayIso()) + '" min="' + esc(min) + '" max="' + esc(todayIso()) + '" required></label></div>'
     + '<label>Reference note<input name="reference" maxlength="200" placeholder="e.g. check no. 1042 or ACH trace reference" required></label>'
-    + '<p class="dim small">Record a ' + esc(formatMoney(amountCents)) + " payment you made to the school outside PilotLog. PilotLog doesn't move money.</p>"
+    + '<p class="dim small">Record a ' + esc(formatMoney(amountCents)) + " payment you made to the school outside PilotLog. PilotLog doesn't move money."
+    + (confirmedOn ? " The payment date can't be before the CFI's confirmation on " + esc(confirmedOn) + " (dates in " + esc(PAYOUT_TIME_ZONE) + ")." : "") + "</p>"
     + '<div class="sc-actions"><button class="btn sm" type="submit">Record manual payout</button></div><p class="sc-msg" role="status"></p></form>';
 }
 
@@ -397,8 +402,9 @@ function receiptHtml(esc, relation, d, names) {
 
 function evidenceHtml(esc, relation, m, v, names, changedAfter) {
   const cfi = esc(names[v.confirmedBy] || "the assigned CFI");
-  const when = esc(day(v.confirmedAt));
+  const when = esc(zonedDate(v.confirmedAt));
   let h = '<div class="sc-ev" data-evidence="' + esc(m.kind) + '">';
+  if (relation !== "sponsor" && v.supersedesId) h += '<span data-rechecked>Re-checked by ' + cfi + " on " + when + " after a logbook correction (the earlier confirmation is kept in the record).</span>";
   if (m.kind === "onboarding") h += "<span>Onboarding confirmed by " + cfi + " on " + when + ".</span>";
   if (m.kind === "cumulative_lessons") {
     const flights = (v.evidence && v.evidence.lessons ? v.evidence.lessons.entries : []);
@@ -423,6 +429,19 @@ function milestoneHint(esc, relation, m, st, award, names) {
   if (st.state === "replaced") return "This award was replaced; nothing more can happen here.";
   if (st.state === "conflict") return relation === "sponsor" ? "The recipient's current record doesn't meet this milestone's first-solo rule. No flight details are shown here." : "A solo flight dated before the award starts is on record (see below).";
   if (st.state === "clarify") return relation === "sponsor" ? "Eligibility pending clarification. The recipient has been asked to clarify part of their record." : "A solo entry has no date; add it and this re-checks itself.";
+  const cfiName = names[award.cfiId] || "the assigned CFI";
+  const blocked = st.blockedBy ? " It can be re-checked after milestone " + st.blockedBy + (st.blockedReason === "recheck" ? " is re-checked." : " is confirmed.") : "";
+  if (st.state === "needs_recheck") {
+    // PRIVACY: the sponsor gets the state only; never the reason or the correction behind it.
+    if (relation === "sponsor") return "The assigned CFI needs to re-check this milestone before it can be paid. No details are shown here.";
+    return "Needs CFI re-check: " + (RECHECK_REASONS[st.recheckReason] || "the confirmed evidence no longer qualifies.") + " Payout is blocked until "
+      + (relation === "cfi" ? "you re-check it" : cfiName + " re-checks it") + "." + blocked;
+  }
+  if (st.state === "paid") {
+    if (relation === "sponsor") return st.updatedAfterPayout ? "Updated after payout. Your payment record is unchanged. No details are shown here." : "";
+    if (st.needsRecheck) return "Needs CFI re-check: " + (RECHECK_REASONS[st.recheckReason] || "the confirmed evidence no longer qualifies.") + " The payout already recorded stays as it is." + blocked;
+    return st.updatedAfterPayout ? "Re-checked by the CFI after the payout was recorded. The payout stays as it is." : "";
+  }
   if (st.state !== "awaiting" && st.state !== "ready") return "";
   if (!award.recipientId) return "Waiting for the student to redeem the invite code.";
   const parts = [];
@@ -433,37 +452,51 @@ function milestoneHint(esc, relation, m, st, award, names) {
       : logged + " of " + m.targetCount + " qualifying dual lessons logged in the award period.");
   }
   if (m.kind === "first_solo" && st.state === "awaiting") parts.push("Waiting for a solo flight inside the award period.");
-  if (st.blockedBy) parts.push("Unlocks after milestone " + st.blockedBy + " is confirmed.");
+  if (st.blockedBy) parts.push("Unlocks after milestone " + st.blockedBy + (st.blockedReason !== "recheck" ? " is confirmed." : relation === "sponsor" ? " is cleared by the assigned CFI." : " is re-checked by the CFI."));
   if (st.state === "ready") parts.push(relation === "cfi" ? "Ready for you to confirm." : "Ready for " + (names[award.cfiId] || "the assigned CFI") + " to confirm.");
   return parts.join(" ");
 }
 
 function cfiActions(esc, m, st, view) {
-  if (st.state !== "ready") return "";
+  const recheck = !!st.needsRecheck && !st.blockedBy && (m.kind === "cumulative_lessons" || m.kind === "first_solo");
+  if (st.state !== "ready" && !recheck) return "";
   const who = esc(view.names[view.award.recipientId] || "the student");
+  const open = (kind, extra = "") => '<form class="sc-form' + (recheck ? " sc-recheck" : "") + '" data-ms-confirm="' + esc(m.id) + '" data-ms-action="' + (recheck ? "recheck" : "confirm")
+    + '" data-ms-kind="' + kind + '"' + extra + " novalidate>"
+    + (recheck ? '<p class="sc-note clarify" data-recheck-note><b>Re-check.</b> ' + esc(RECHECK_REASONS[st.recheckReason] || "The confirmed evidence no longer qualifies.")
+      + " Name evidence that qualifies now; the earlier confirmation stays in the record.</p>" : "");
   const btn = (label) => '<div class="sc-actions"><button class="btn sm" type="submit">' + esc(label) + '</button></div><p class="sc-msg" role="status"></p>';
   if (m.kind === "onboarding") {
-    return '<form class="sc-form" data-ms-confirm="' + esc(m.id) + '" data-ms-kind="onboarding" novalidate><p class="dim small">Confirm that ' + who + " has started training with you under this award.</p>" + btn("Confirm onboarding") + "</form>";
+    return open("onboarding") + '<p class="dim small">Confirm that ' + who + " has started training with you under this award.</p>" + btn("Confirm onboarding") + "</form>";
   }
   if (m.kind === "cumulative_lessons") {
     const lessons = view.lessons;
-    return '<form class="sc-form" data-ms-confirm="' + esc(m.id) + '" data-ms-kind="cumulative_lessons" data-target="' + m.targetCount + '" novalidate>'
-      + '<p class="dim small">Select at least ' + m.targetCount + " dual lessons you gave " + who + " inside the award period. Only these flights' dates and dual time are shared with the sponsor.</p>"
-      + '<ul class="sc-pick">' + lessons.map((e, i) => '<li><label><input type="checkbox" name="entryIds" value="' + esc(e.id) + '"' + (i < m.targetCount ? " checked" : "") + "><span>"
-        + esc(e.date) + " · dual " + esc(hours(dualTenths(e))) + (e.from ? " · " + esc(e.from) + (e.to && e.to !== e.from ? "→" + esc(e.to) : "") : "") + "</span></label></li>").join("") + "</ul>"
-      + '<p class="dim small" data-pick-count></p>' + btn("Confirm " + m.targetCount + " dual lessons") + "</form>";
+    const prev = new Set(recheck && view.latest && view.latest[m.id] ? view.latest[m.id].entryIds : []);
+    // re-check: preselect the previously confirmed entries that still qualify, then fill up to the target
+    const order = recheck ? [...lessons.filter((e) => prev.has(e.id)), ...lessons.filter((e) => !prev.has(e.id))] : lessons;
+    const pre = new Set(order.slice(0, m.targetCount).map((e) => e.id));
+    const short = lessons.length < m.targetCount ? '<p class="sc-note" data-short>Only ' + lessons.length + " qualifying dual lessons are on record now; " + m.targetCount + " are needed. The milestone stays blocked until enough are logged.</p>" : "";
+    return open("cumulative_lessons", ' data-target="' + m.targetCount + '"')
+      + '<p class="dim small">Select at least ' + m.targetCount + " dual lessons you gave " + who + " inside the award period. Only these flights' dates and dual time are shared with the sponsor.</p>" + short
+      + '<ul class="sc-pick">' + lessons.map((e) => '<li><label><input type="checkbox" name="entryIds" value="' + esc(e.id) + '"' + (pre.has(e.id) ? " checked" : "") + "><span>"
+        + esc(e.date) + " · dual " + esc(hours(dualTenths(e))) + (e.from ? " · " + esc(e.from) + (e.to && e.to !== e.from ? "→" + esc(e.to) : "") : "")
+        + (recheck && prev.has(e.id) ? " · previously confirmed" : "") + "</span></label></li>").join("") + "</ul>"
+      + '<p class="dim small" data-pick-count></p>' + btn((recheck ? "Re-check and confirm " : "Confirm ") + m.targetCount + " dual lessons") + "</form>";
   }
   if (m.kind === "progress_review") {
-    return '<form class="sc-form" data-ms-confirm="' + esc(m.id) + '" data-ms-kind="progress_review" novalidate><label>Progress review feedback for ' + who
+    return open("progress_review") + '<label>Progress review feedback for ' + who
       + '<textarea name="notes" maxlength="4000" required placeholder="What went well, what to work on next, and readiness for the next stage."></textarea></label>'
       + '<p class="dim small">Your feedback is shown to the student. The sponsor sees only that the review was submitted, by whom and when.</p>' + btn("Submit progress review") + "</form>";
   }
   if (m.kind === "first_solo") {
     const firstEver = m.soloRule === "first_ever_solo";
-    return '<form class="sc-form" data-ms-confirm="' + esc(m.id) + '" data-ms-kind="first_solo" novalidate>'
+    if (!view.soloCandidates.length) {
+      return open("first_solo") + '<p class="sc-note" data-short>No solo flight on record qualifies under this milestone\'s rule right now. It stays blocked until one does.</p></form>';
+    }
+    return open("first_solo")
       + (firstEver ? '<label class="sc-attest"><input type="checkbox" name="attestFirstEver"><span>I attest that this was ' + who + "'s first-ever solo flight.</span></label>" : "")
       + '<ul class="sc-pick">' + view.soloCandidates.map((e, i) => '<li><label><input type="radio" name="entryId" value="' + esc(e.id) + '"' + (i === 0 ? " checked" : "") + "><span>" + esc(e.date) + " · solo " + esc(hours(soloTenths(e))) + "</span></label></li>").join("") + "</ul>"
-      + btn(firstEver ? "Attest and confirm first-ever solo" : "Confirm solo flight") + "</form>";
+      + btn(recheck ? (firstEver ? "Re-attest and confirm first-ever solo" : "Re-check and confirm solo flight") : firstEver ? "Attest and confirm first-ever solo" : "Confirm solo flight") + "</form>";
   }
   return "";
 }
@@ -473,7 +506,7 @@ function scheduleHistoryHtml(esc, view) {
   if (!lessonCorrections.length && !corrections.length) return "";
   const line = (date, tenths, what) => (date || "no date") + ", " + what + " " + hours(tenths);
   return '<section class="glass sc-card" id="scHistory"><h2>Logbook correction history</h2>'
-    + '<p class="dim">Append-only: every edit or deletion of a lesson (dual) or solo entry since this award was issued, with old and new values, who and when. Progress is re-derived from the current logbook after every change; confirmed milestones keep the evidence captured when the CFI confirmed them.</p>'
+    + '<p class="dim">Append-only: every edit or deletion of a lesson (dual) or solo entry since this award was issued, with old and new values, who and when. Progress is re-derived from the current logbook after every change. Confirmed milestones keep the evidence captured when the CFI confirmed them; if a correction means that evidence no longer qualifies, the milestone needs a CFI re-check before it can be paid (a payout already recorded stays as it is).</p>'
     + '<ul class="sc-list">'
     + lessonCorrections.map((c) => '<li data-lesson-correction="' + esc(c.entryId) + '"><span class="mono">' + esc(utc(c.changedAt)) + " · " + esc(names[c.changedBy] || "student") + "<br><b>"
       + esc(c.kind === "delete" ? "Deleted" : "Edited") + "</b> " + esc(line(c.oldDate, c.oldDualTenths, "dual")) + " → " + esc(c.kind === "delete" ? "removed from the logbook" : line(c.newDate, c.newDualTenths, "dual")) + "</span></li>").join("")
@@ -503,21 +536,24 @@ export function renderScheduleAward(esc, { user, view }) {
   }
   const tile = (cls, label, cents, id) => '<div class="sc-tile ' + cls + '" id="' + id + '"><span class="sc-amtlbl">' + esc(label) + "</span><b>" + esc(formatMoney(cents)) + "</b></div>";
   const totalsHtml = '<section class="glass sc-card" id="scTotals"><h2>Running totals</h2><div class="sc-totals">'
-    + tile("", "Total awarded", totals.awardedCents, "scTotAwarded") + tile("payable", "Payable (awaiting payout)", totals.payableCents, "scTotPayable")
-    + tile("paid", "Paid", totals.paidCents, "scTotPaid") + tile("", "Remaining (not yet earned)", totals.remainingCents, "scTotRemaining") + "</div>"
-    + '<progress class="sc-bar" max="' + totals.awardedCents + '" value="' + (totals.paidCents + totals.payableCents) + '" aria-label="Earned so far">' + esc(formatMoney(totals.paidCents + totals.payableCents)) + "</progress>"
-    + '<p class="dim small">Payable means the assigned CFI verified the milestone; Paid means the sponsor recorded a payment made to the school outside PilotLog. No money moves inside PilotLog.</p></section>';
-  const vBy = Object.fromEntries(verifications.map((v) => [v.milestoneId, v]));
-  const dBy = Object.fromEntries(disbursements.filter((d) => d.verificationId).map((d) => [d.verificationId, d]));
+    + tile("", "Total awarded", totals.awardedCents, "scTotAwarded") + tile("payable", "Ready to pay", totals.readyToPayCents, "scTotReady")
+    + tile("paid", "Paid", totals.paidCents, "scTotPaid") + tile("", "Not yet earned", totals.notYetEarnedCents, "scTotNotEarned")
+    + (totals.onHoldCents > 0 ? tile("hold", "On hold: needs CFI re-check", totals.onHoldCents, "scTotOnHold") : "") + "</div>"
+    + '<progress class="sc-bar" max="' + totals.awardedCents + '" value="' + (totals.paidCents + totals.readyToPayCents) + '" aria-label="Paid or ready to pay">' + esc(formatMoney(totals.paidCents + totals.readyToPayCents)) + "</progress>"
+    + '<p class="dim small">Ready to pay: the assigned CFI confirmed the milestone and its evidence still qualifies. Paid: the sponsor recorded a payment made to the school outside PilotLog.'
+    + (totals.onHoldCents > 0 ? " On hold: confirmed, but the CFI has to re-check it before it can be paid." : "") + " No money moves inside PilotLog.</p></section>";
+  const latest = view.latest || {}, dByM = view.disbursementsByMilestone || {};
   const items = milestones.map((m) => {
     const st = states.find((s) => s.milestoneId === m.id);
-    const v = vBy[m.id] || null, d = v ? dBy[v.id] || null : null;
+    const d = dByM[m.id] || null;
+    // PRIVACY: once paid, the sponsor sees the evidence that was paid, never a later re-check.
+    const v = relation === "sponsor" && d ? verifications.find((x) => x.id === d.verificationId) || latest[m.id] || null : latest[m.id] || null;
     const hint = milestoneHint(esc, relation, m, st, award, names);
     let body = hint ? '<p class="dim small" data-hint>' + esc(hint) + "</p>" : "";
     if (v) body += evidenceHtml(esc, relation, m, v, names, view.changedAfter || {});
     if (d) body += receiptHtml(esc, relation, d, names);
-    else if (v && relation === "sponsor" && !replaced) body += payoutForm(esc, { milestoneId: m.id, amountCents: m.amountCents, startsOn: award.startsOn });
-    else if (v && relation !== "sponsor") body += '<p class="dim small">Payable to ' + esc(payee ? payee.name : "the school") + ". The sponsor records the payout once it has been paid outside PilotLog.</p>";
+    else if (v && st.state === "payable" && relation === "sponsor" && !replaced) body += payoutForm(esc, { milestoneId: m.id, amountCents: m.amountCents, startsOn: award.startsOn, confirmedOn: zonedDate(v.confirmedAt) });
+    else if (v && st.state === "payable" && relation !== "sponsor") body += '<p class="dim small">Payable to ' + esc(payee ? payee.name : "the school") + ". The sponsor records the payout once it has been paid outside PilotLog.</p>";
     if (relation === "cfi" && !replaced) body += cfiActions(esc, m, st, view);
     if (relation === "recipient" && m.kind === "first_solo" && (st.state === "conflict" || st.state === "clarify")) {
       const rows = st.state === "conflict" ? view.soloConflict : view.soloUndated;
@@ -525,7 +561,10 @@ export function renderScheduleAward(esc, { user, view }) {
     }
     return '<li class="' + esc(st.state) + '" data-milestone="' + esc(m.id) + '" data-kind="' + esc(m.kind) + '" data-state="' + esc(st.state) + '">'
       + '<div class="sc-ms-head"><span class="sc-ms-pos">' + m.position + '</span><span class="sc-ms-name">' + esc(milestoneLabel(m)) + "</span>"
-      + '<span class="sc-state ' + esc(st.state) + '">' + esc(MILESTONE_STATE_LABELS[st.state]) + '</span><span class="sc-ms-amt">' + esc(formatMoney(m.amountCents)) + "</span></div>" + body + "</li>";
+      + '<span class="sc-state ' + esc(st.state) + '">' + esc(MILESTONE_STATE_LABELS[st.state]) + "</span>"
+      + (st.state === "paid" && st.updatedAfterPayout ? '<span class="sc-state updated" data-updated-after-payout>' + esc(UPDATED_AFTER_PAYOUT_LABEL) + "</span>" : "")
+      + (relation !== "sponsor" && st.state === "paid" && st.needsRecheck ? '<span class="sc-state needs_recheck" data-paid-needs-recheck>' + esc(MILESTONE_STATE_LABELS.needs_recheck) + "</span>" : "")
+      + '<span class="sc-ms-amt">' + esc(formatMoney(m.amountCents)) + "</span></div>" + body + "</li>";
   }).join("");
   const privacy = relation === "sponsor"
     ? '<p class="dim" id="scPrivacy">You see each milestone\'s status and, once the CFI confirms it, the confirmed evidence only. The student\'s logbook, unconfirmed flights and the CFI\'s written feedback stay private.</p>' : "";

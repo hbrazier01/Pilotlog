@@ -28,5 +28,5 @@ try {
     console.log("  " + m.position + ". " + m.kind.padEnd(20) + formatMoney(m.amountCents).padStart(8) + "  " + s.state);
   }
   const t = v.totals;
-  console.log("\n  awarded " + formatMoney(t.awardedCents) + " · payable " + formatMoney(t.payableCents) + " · paid " + formatMoney(t.paidCents) + " · remaining " + formatMoney(t.remainingCents) + "\n");
+  console.log("\n  awarded " + formatMoney(t.awardedCents) + " · ready to pay " + formatMoney(t.readyToPayCents) + " · on hold " + formatMoney(t.onHoldCents) + " · paid " + formatMoney(t.paidCents) + " · not yet earned " + formatMoney(t.notYetEarnedCents) + "\n");
 } finally { await pool.end(); }

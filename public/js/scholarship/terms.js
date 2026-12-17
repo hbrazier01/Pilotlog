@@ -213,6 +213,7 @@ export const STATE_LABELS = Object.freeze({
   pending: 'Awaiting solo flight',
   awaiting_cfi: 'Flight logged, awaiting CFI confirmation',
   payable: 'Payable',
+  needs_recheck: 'Needs CFI re-check',
   paid: 'Paid',
   conflict: "Doesn't meet this award's rule",
   clarify: 'Eligibility pending clarification',
@@ -336,6 +337,7 @@ export const MILESTONE_STATE_LABELS = Object.freeze({
   awaiting: 'Awaiting',
   ready: 'Ready for CFI confirmation',
   payable: 'Payable',
+  needs_recheck: 'Needs CFI re-check',
   paid: 'Paid',
   conflict: "Doesn't meet this award's rule",
   clarify: 'Eligibility pending clarification',
@@ -345,20 +347,33 @@ export const MILESTONE_STATE_LABELS = Object.freeze({
 /**
  * Per-milestone state, derived on every read (only verifications and disbursements are stored).
  *   milestones     [{ id, position, kind, amountCents, targetCount, soloRule }]
- *   verifications  { [milestoneId]: verification }   disbursements { [verificationId]: disbursement }
- * Returns [{ milestoneId, state, blockedBy (position of the first unverified earlier milestone or null), progress }].
- * progress: { count, target } for cumulative_lessons (count of qualifying lessons now on the logbook), else null.
+ *   verifications  { [milestoneId]: the milestone's LATEST verification } (with evidenceIssue: null while the confirmed
+ *                  evidence still qualifies against the current logbook, else a reason code; computed in SQL)
+ *   disbursements  { [milestoneId]: disbursement }
+ * States: awaiting | ready | payable | needs_recheck | paid | conflict | clarify | replaced.
+ *   needs_recheck  confirmed, not paid, and the evidence no longer qualifies: payout blocked until the assigned CFI re-checks.
+ *   paid           a payout is recorded. It is never undone: if the evidence behind it later stops qualifying, the state stays
+ *                  'paid' with needsRecheck (student + CFI) and updatedAfterPayout (sponsor, no details).
+ * Strict order: a milestone is blocked (blockedBy = position) while an earlier one is unconfirmed or needs a re-check
+ * (blockedReason 'unconfirmed' | 'recheck'). A later milestone that is already confirmed keeps its own state: it is judged
+ * only on its own evidence.
+ * progress: { count, logged, target } for cumulative_lessons (qualifying lessons now on the logbook), else null.
  */
 export function scheduleStates({ milestones = [], verifications = {}, disbursements = {}, award, entries = [], replaced = false }) {
   const ordered = [...milestones].sort((a, b) => a.position - b.position);
   const lessons = qualifyingLessons(entries, award).length;
-  let firstUnverified = null;
+  let blocker = null;
   return ordered.map((m) => {
     const v = verifications[m.id] || null;
+    const d = disbursements[m.id] || null;
+    const issue = v && v.evidenceIssue ? String(v.evidenceIssue) : null;
     const progress = m.kind === 'cumulative_lessons' ? { count: Math.min(lessons, m.targetCount), logged: lessons, target: m.targetCount } : null;
-    const blockedBy = firstUnverified;
+    const blockedBy = blocker ? blocker.position : null;
+    const blockedReason = blocker ? blocker.reason : null;
     let state;
-    if (v) state = disbursements[v.id] ? 'paid' : 'payable';
+    let updatedAfterPayout = false;
+    if (d) { state = 'paid'; updatedAfterPayout = !!issue || (!!v && d.verificationId !== v.id); }
+    else if (v) state = issue ? 'needs_recheck' : 'payable';
     else if (replaced) state = 'replaced';
     else if (m.kind === 'first_solo' && conflictEntries(entries, award, m.soloRule).length) state = 'conflict';
     else if (m.kind === 'first_solo' && undatedSoloEntries(entries, m.soloRule).length) state = 'clarify';
@@ -369,21 +384,56 @@ export function scheduleStates({ milestones = [], verifications = {}, disburseme
         : !!award.recipientId && qualifyingEntriesForRule(entries, award, m.soloRule).length > 0;
       state = met && blockedBy === null ? 'ready' : 'awaiting';
     }
-    if (!v && firstUnverified === null) firstUnverified = m.position;
-    return { milestoneId: m.id, state, blockedBy: v ? null : blockedBy, progress };
+    const open = !v || !!issue;
+    if (blocker === null && open) blocker = { position: m.position, reason: v ? 'recheck' : 'unconfirmed' };
+    return { milestoneId: m.id, state, blockedBy: open ? blockedBy : null, blockedReason: open ? blockedReason : null, progress,
+      needsRecheck: !!issue, recheckReason: issue, updatedAfterPayout };
   });
 }
 
-/** Running totals in cents: awarded, payable (verified, not yet paid), paid, remaining (not yet earned = awarded - payable - paid). */
+/**
+ * Running totals in cents. They always add up: awarded = readyToPay + onHold + paid + notYetEarned.
+ *   readyToPay    confirmed by the CFI, evidence still qualifies, not yet paid (what the sponsor can pay now)
+ *   onHold        confirmed, not yet paid, but the evidence needs a CFI re-check (not payable)
+ *   paid          payouts recorded by the sponsor (kept even if later corrections need a re-check)
+ *   notYetEarned  everything else (milestones not confirmed yet)
+ */
 export function scheduleTotals(awardAmountCents, milestones = [], states = []) {
   const byId = Object.fromEntries(milestones.map((m) => [m.id, m]));
-  let payable = 0, paid = 0;
+  let ready = 0, hold = 0, paid = 0;
   for (const s of states) {
     const amt = byId[s.milestoneId] ? byId[s.milestoneId].amountCents : 0;
-    if (s.state === 'payable') payable += amt;
+    if (s.state === 'payable') ready += amt;
+    if (s.state === 'needs_recheck') hold += amt;
     if (s.state === 'paid') paid += amt;
   }
-  return { awardedCents: awardAmountCents, payableCents: payable, paidCents: paid, remainingCents: awardAmountCents - payable - paid };
+  return { awardedCents: awardAmountCents, readyToPayCents: ready, onHoldCents: hold, paidCents: paid, notYetEarnedCents: awardAmountCents - ready - hold - paid };
+}
+
+/** Why a confirmed milestone needs a CFI re-check. Student and assigned CFI only; the sponsor never gets the reason. */
+export const RECHECK_REASONS = Object.freeze({
+  lessons_below_target: 'Fewer of the confirmed lessons still qualify than this milestone needs: one was edited (dual time removed or date moved outside the award period) or deleted.',
+  solo_entry_deleted: 'The confirmed solo entry was deleted from the logbook.',
+  solo_time_removed: 'The confirmed entry no longer has solo time.',
+  solo_date_outside_period: 'The confirmed solo entry is now dated outside the award period, or has no valid date.',
+  instructor_aboard: 'The confirmed solo entry now shows dual instruction time, so an instructor was aboard.',
+  solo_date_missing: 'Another solo entry in the logbook has no date, so the first-ever rule has to be checked again.',
+  earlier_solo_on_record: 'An earlier solo flight is now on record, so this may not be the first-ever solo.',
+});
+export const UPDATED_AFTER_PAYOUT_LABEL = 'Updated after payout';
+
+/**
+ * Payout dates are calendar dates in ONE fixed time zone, America/Denver: "today" (the latest allowed payment date) and the
+ * CFI's confirmation date (the earliest allowed payment date; same day is fine) are both taken in this zone, in the browser,
+ * on the server and in the database guard (confirmed_at AT TIME ZONE 'America/Denver').
+ */
+export const PAYOUT_TIME_ZONE = 'America/Denver';
+export function zonedDate(value, timeZone = PAYOUT_TIME_ZONE) {
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(d).map((p) => [p.type, p.value]));
+  return parts.year + '-' + parts.month + '-' + parts.day;
 }
 
 export const PAYOUT_METHOD_LABELS = Object.freeze({ ach: 'ACH transfer', check: 'Check', wire: 'Wire transfer', other: 'Other' });

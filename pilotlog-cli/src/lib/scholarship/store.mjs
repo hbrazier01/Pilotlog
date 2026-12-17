@@ -96,7 +96,7 @@ export function createScholarshipStore({ pool }) {
   // Phase 1 milestone schedule / verification / payout operations (milestones.mjs). Function declarations below are hoisted.
   const ms = createMilestoneOps({ pool, tx, logEvent, loadAward: (...a) => loadAward(...a), recipientEntries: (...a) => recipientEntries(...a), ScholarshipError, evidenceCommitment });
   const msPublic = () => ({ milestonesFor: ms.milestonesFor, verificationsFor: ms.verificationsFor, disbursementsFor: ms.disbursementsFor,
-    lessonCorrectionsFor: ms.lessonCorrectionsFor, confirmMilestone: ms.confirmMilestone, recordPayout: ms.recordPayout });
+    lessonCorrectionsFor: ms.lessonCorrectionsFor, confirmMilestone: ms.confirmMilestone, recheckMilestone: ms.recheckMilestone, recordPayout: ms.recordPayout });
 
   async function roles(accountId) {
     if (!isValidStudentId(accountId)) return [];

@@ -12,7 +12,7 @@
 import crypto from "node:crypto";
 import { seedScholarshipSample, SAMPLE_PAYEE } from "./seed.mjs";
 import { createScholarshipStore } from "./store.mjs";
-import { SAMPLE_FIVE_MILESTONE_SCHEDULE } from "../../../../public/js/scholarship/terms.js";
+import { SAMPLE_FIVE_MILESTONE_SCHEDULE, zonedDate } from "../../../../public/js/scholarship/terms.js";
 
 export const WALKTHROUGH_TERMS = Object.freeze({ title: "Milestone scholarship (sample)", amount: "1000", startsOn: "2026-11-01", endsOn: "2027-04-30" });
 
@@ -40,7 +40,7 @@ async function putEntries(pool, studentId, entries) {
  * Run the walkthrough up to and including step 'through'. Needs accounts v2 + scholarship_001 + scholarship_002.
  * Returns { accts, award: { id }, store, milestones }. The invite code is used internally and never returned.
  */
-export async function runFiveMilestoneWalkthrough(pool, { through = "all_paid", paymentDate = "2026-12-10" } = {}) {
+export async function runFiveMilestoneWalkthrough(pool, { through = "all_paid", paymentDate = zonedDate(new Date()) } = {}) {
   const stop = WALKTHROUGH_STEPS.indexOf(through);
   if (stop < 0) throw new Error("unknown walkthrough step: " + through);
   const accts = await seedScholarshipSample(pool);

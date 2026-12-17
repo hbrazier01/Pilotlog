@@ -27,6 +27,9 @@
  *   POST /api/v2/scholarship/awards/:id/milestones/:mid/confirm   assigned CFI verifies one milestone, in order:
  *                                                  onboarding {} | cumulative_lessons {entryIds[]} | progress_review {notes}
  *                                                  | first_solo {entryId, attestFirstEver?} -> 201 verification (Payable)
+ *   POST /api/v2/scholarship/awards/:id/milestones/:mid/recheck   the assigned CFI re-checks a milestone whose confirmed evidence no
+ *                                                  longer qualifies (same body as confirm) -> 201 new verification; 409 when no
+ *                                                  re-check is needed, 422 when the evidence named now doesn't qualify
  *   POST /api/v2/scholarship/awards/:id/milestones/:mid/payout    the award's sponsor records a manual USD payout made
  *                                                  outside PilotLog {method: ach|check|wire|other, reference, paymentDate}
  *                                                  -> 201 disbursement (Paid). 409 before verification or when already paid.
@@ -40,7 +43,7 @@ import { sameOriginWritesV2 } from "../accounts/http.mjs";
 import { STRICT_CSP } from "../cockpit/csp.mjs";
 import { createScholarshipStore, ScholarshipError } from "./store.mjs";
 import { renderHub, renderNewAward, renderAward, renderRedeem, renderEntryReview, renderNotFound, renderForbidden, renderSignInNeeded, viewerUser } from "./pages.mjs";
-import { installmentCents, qualifyingEntriesForRule, SOLO_RULES, STATE_LABELS, MILESTONE_STATE_LABELS, milestoneLabel, dualTenths, soloTenths } from "../../../../public/js/scholarship/terms.js";
+import { installmentCents, qualifyingEntriesForRule, SOLO_RULES, STATE_LABELS, MILESTONE_STATE_LABELS, RECHECK_REASONS, milestoneLabel, dualTenths, soloTenths } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_HEADERS = Object.freeze({
   "Content-Security-Policy": STRICT_CSP, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
@@ -170,18 +173,22 @@ export function registerScholarshipRoutes(app, { pool, escapeHtml: esc, env = pr
   }, true));
 
   // ── Phase 1: milestone verification (assigned CFI) and manual payout recording (sponsor) ──
-  app.post("/api/v2/scholarship/awards/:id/milestones/:mid/confirm", guard, wrap(async (req, res) => {
+  const verify = (mode) => wrap(async (req, res) => {
     res.set("Cache-Control", "no-store");
     const id = actor(req);
     if (!id) return res.status(401).json({ ok: false, error: "sign in required", signIn: "/signin" });
     // Only entryIds / entryId / notes / attestFirstEver are read from the body. The confirmer is the session account.
     const b = req.body || {};
-    const verification = await store.confirmMilestone({ actorId: id, awardId: req.params.id, milestoneId: req.params.mid,
+    const verification = await store[mode === "recheck" ? "recheckMilestone" : "confirmMilestone"]({ actorId: id, awardId: req.params.id, milestoneId: req.params.mid,
       entryIds: Array.isArray(b.entryIds) ? b.entryIds : null, entryId: typeof b.entryId === "string" ? b.entryId : null,
       notes: typeof b.notes === "string" ? b.notes : null, attestFirstEver: b.attestFirstEver === true });
     res.status(201).json({ ok: true, verification: { id: verification.id, milestoneId: verification.milestoneId, kind: verification.kind, status: verification.status,
-      payableCents: verification.payableCents, confirmedAt: verification.confirmedAt, evidenceSha256: verification.evidenceSha256, entryIds: verification.entryIds } });
-  }, true));
+      payableCents: verification.payableCents, confirmedAt: verification.confirmedAt, evidenceSha256: verification.evidenceSha256, entryIds: verification.entryIds,
+      supersedesId: verification.supersedesId } });
+  }, true);
+  app.post("/api/v2/scholarship/awards/:id/milestones/:mid/confirm", guard, verify("confirm"));
+  // CFI re-check of a milestone whose confirmed evidence no longer qualifies (new append-only verification; see milestones.mjs).
+  app.post("/api/v2/scholarship/awards/:id/milestones/:mid/recheck", guard, verify("recheck"));
 
   const payout = (kind) => wrap(async (req, res) => {
     res.set("Cache-Control", "no-store");
@@ -260,13 +267,20 @@ function verificationFor(relation, v, changedAfter) {
 export function schedulePublicView(view) {
   const { relation, award, milestones, verifications, disbursements, states, totals, payee, names, invite, replacedBy, replaces } = view;
   const sponsor = relation === "sponsor";
+  const latest = view.latest || {}, dByM = view.disbursementsByMilestone || {};
   const schedule = milestones.map((m) => {
     const st = states.find((s) => s.milestoneId === m.id) || { state: "awaiting", blockedBy: null, progress: null };
-    const v = verifications.find((x) => x.milestoneId === m.id) || null;
-    const d = v ? disbursements.find((x) => x.verificationId === v.id) || null : null;
+    const v = latest[m.id] || null;
+    const d = dByM[m.id] || null;
+    // PRIVACY: once paid, the sponsor keeps seeing the evidence that was paid; a later re-check, its reason and the
+    // corrections behind it are never sent to the sponsor (only the flag updatedAfterPayout, with no details).
+    const shown = sponsor && d ? verifications.find((x) => x.id === d.verificationId) || v : v;
+    const flags = sponsor ? { updatedAfterPayout: !!st.updatedAfterPayout }
+      : { needsRecheck: !!st.needsRecheck, recheckReason: st.recheckReason || null, recheckReasonText: st.recheckReason ? RECHECK_REASONS[st.recheckReason] || null : null,
+        updatedAfterPayout: !!st.updatedAfterPayout, verificationHistory: verifications.filter((x) => x.milestoneId === m.id).map((x) => ({ id: x.id, confirmedAt: x.confirmedAt, supersedesId: x.supersedesId })) };
     return { id: m.id, position: m.position, kind: m.kind, label: milestoneLabel(m), amountCents: m.amountCents, targetCount: m.targetCount, soloRule: m.soloRule,
-      state: st.state, stateLabel: MILESTONE_STATE_LABELS[st.state], blockedBy: st.blockedBy,
-      progress: sponsor ? null : st.progress, verification: verificationFor(relation, v, view.changedAfter || {}), payout: payoutFor(relation, d) };
+      state: st.state, stateLabel: MILESTONE_STATE_LABELS[st.state], blockedBy: st.blockedBy, ...(sponsor ? {} : { blockedReason: st.blockedReason || null }), ...flags,
+      progress: sponsor ? null : st.progress, verification: verificationFor(relation, shown, view.changedAfter || {}), payout: payoutFor(relation, d) };
   });
   const out = { relation, scheduled: true, award: { ...award }, payee, names, totals, schedule, replacedBy, replaces };
   if (sponsor) return { ...out, invite };

@@ -357,11 +357,14 @@ pgTest('readApi boot: flag off = no scholarship routes and no scholarship tables
     for (const p of ['/api/v2/scholarship/awards', '/api/v2/scholarship/redeem', '/api/v2/scholarship/awards/aw_0000000000000001/invite', '/api/v2/scholarship/awards/aw_0000000000000001/confirm',
       // Phase 1 (scholarship_002) routes are not mounted either
       '/api/v2/scholarship/awards/aw_0000000000000001/milestones/ms_0000000000000001/confirm', '/api/v2/scholarship/awards/aw_0000000000000001/milestones/ms_0000000000000001/payout',
+      '/api/v2/scholarship/awards/aw_0000000000000001/milestones/ms_0000000000000001/recheck',
       '/api/v2/scholarship/awards/aw_0000000000000001/installments/in_0000000000000001/payout']) {
       assert.equal((await fetch('http://127.0.0.1:' + p1 + p, { method: 'POST', headers: { origin: 'http://127.0.0.1:' + p1, 'content-type': 'application/json' }, body: '{}' })).status, 404, p);
     }
     assert.equal((await pool.query("SELECT to_regclass('scholarship_awards') AS t")).rows[0].t, null, 'flag off: no scholarship tables');
     assert.equal((await pool.query("SELECT to_regclass('scholarship_milestones') AS t")).rows[0].t, null, 'flag off: no scholarship_002 tables');
+    assert.equal((await pool.query("SELECT to_regclass('scholarship_mv_invalidations') AS t")).rows[0].t, null, 'flag off: no re-check table');
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgname = 'scholarship_flag_invalidated_evidence' AND c.relnamespace = current_schema()::regnamespace")).rows[0].n, 0, 'flag off: no logbook trigger');
     assert.equal((await fetch('http://127.0.0.1:' + p1 + '/scholarship/new?schedule=1')).status, 404);
   } finally { off.kill(); }
   const on = await boot({ DATABASE_URL: url, PILOTLOG_ACCOUNTS_V2: 'true', PILOTLOG_ENABLE_SCHOLARSHIP: 'true' }, p2);
@@ -369,6 +372,7 @@ pgTest('readApi boot: flag off = no scholarship routes and no scholarship tables
     assert.equal((await fetch('http://127.0.0.1:' + p2 + '/scholarship')).status, 401);
     assert.notEqual((await pool.query("SELECT to_regclass('scholarship_awards') AS t")).rows[0].t, null);
     assert.notEqual((await pool.query("SELECT to_regclass('scholarship_disbursements') AS t")).rows[0].t, null, 'flag on: scholarship_002 applied by migrate()');
+    assert.notEqual((await pool.query("SELECT to_regclass('scholarship_mv_invalidations') AS t")).rows[0].t, null, 'flag on: re-check table applied');
   } finally { on.kill(); }
 }));
 
