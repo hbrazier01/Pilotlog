@@ -21,6 +21,8 @@
  * evidence_sha256 = sha256(salt || canonical JSON). A later privacy-preserving proof can bind to that commitment
  * without the evidence itself having to be shown. proof_json is reserved and nothing writes it.
  */
+import { rollbackScholarshipMilestones } from "./schemaMilestones.mjs";
+
 export const SCHOLARSHIP_MIGRATION = "scholarship_001_awards";
 const LOCK_KEY = 727006;
 
@@ -285,9 +287,10 @@ export async function migrateScholarship(db) {
   });
 }
 
-/** Reverse (idempotent). Drops only the scholarship_* tables and their own log row. */
+/** Reverse (idempotent). Drops only the scholarship_* tables and their own log row. scholarship_002 (if applied) is rolled back first, since its tables reference these. */
 export async function rollbackScholarship(db) {
   if (!db) throw new Error("rollbackScholarship requires a pg Pool or Client");
+  await rollbackScholarshipMilestones(db);
   return inTx(db, async (c) => {
     const { rows } = await c.query("SELECT to_regclass('scholarship_awards') IS NOT NULL AS present");
     await c.query(SCHOLARSHIP_DOWN_SQL);
