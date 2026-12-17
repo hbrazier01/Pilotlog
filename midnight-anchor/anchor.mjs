@@ -29,7 +29,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FP_RE = /^[0-9a-f]{64}$/;
 const PUBLIC = {
   preview: { indexer: "https://indexer.preview.midnight.network/api/v4/graphql", indexerWS: "wss://indexer.preview.midnight.network/api/v4/graphql/ws", node: "https://rpc.preview.midnight.network", nodeWS: "wss://rpc.preview.midnight.network" },
-  preprod: { indexer: "https://indexer.preprod.midnight.network/api/v4/graphql", indexerWS: "wss://indexer.preprod.midnight.network/api/v4/graphql/ws", node: "https://rpc.preprod.midnight.network", nodeWS: "wss://rpc.preprod.midnight.network" },
+  // The Midnight-hosted preprod endpoints were retired (Oct 2026); Blockfrost serves preprod and needs a project token.
+  preprod: { indexer: "https://midnight-preprod.blockfrost.io/api/v0", indexerWS: "wss://midnight-preprod.blockfrost.io/api/v0/ws", node: "https://rpc.midnight-preprod.blockfrost.io", nodeWS: "wss://rpc.midnight-preprod.blockfrost.io", needsBlockfrost: true },
 };
 
 function refuseUnsafe() {
@@ -46,7 +47,13 @@ export function environmentFor(cfg) {
     };
   }
   if (!PUBLIC[cfg.network]) throw new Error("midnight-anchor: test networks only (undeployed, preview, preprod)");
-  return { walletNetworkId: cfg.network, networkId: cfg.network, ...PUBLIC[cfg.network], proofServer: "http://127.0.0.1:" + cfg.proofServerPort, faucet: undefined };
+  const { needsBlockfrost, ...ep } = PUBLIC[cfg.network];
+  if (needsBlockfrost) {
+    if (!cfg.blockfrostProjectId) throw new Error("midnight-anchor: preprod needs PILOTLOG_MIDNIGHT_BLOCKFROST_PROJECT_ID (Blockfrost serves its indexer and RPC)");
+    const q = "?project_id=" + encodeURIComponent(cfg.blockfrostProjectId);
+    for (const k of Object.keys(ep)) ep[k] += q;
+  }
+  return { walletNetworkId: cfg.network, networkId: cfg.network, ...ep, proofServer: "http://127.0.0.1:" + cfg.proofServerPort, faucet: undefined };
 }
 
 const silent = { info() {}, debug() {}, warn() {}, error: console.error, trace() {}, fatal: console.error, child() { return silent; } };
@@ -72,7 +79,16 @@ export async function createAnchorClient(cfg) {
   const { wallet, seeds, keystore } = await FluentWalletBuilder.forEnvironment(env).withSeed(seed).buildWithoutStarting();
   seed = null;
   await WalletFactory.startWalletFacade(wallet, seeds);
-  await syncWallet(wallet, 5_000, 900_000);
+  try {
+    return await connect();
+  } catch (err) {
+    // Stop the wallet's reconnect loops if setup fails (e.g. Midnight is down), so nothing keeps running in the background.
+    await wallet.stop().catch(() => {});
+    throw err;
+  }
+
+  async function connect() {
+  await syncWallet(wallet, 5_000, cfg.syncTimeoutMs ?? 900_000);
 
   // AirLog has no private state, so an in-memory private-state store is enough: nothing is written to disk but the
   // deployment address (stateDir), and the server's working directory is never changed.
@@ -89,7 +105,7 @@ export async function createAnchorClient(cfg) {
     let deployed;
     if (address) deployed = await findDeployedContract(providers, { compiledContract: compiled, contractAddress: address });
     else {
-      if (cfg.network !== "undeployed") throw new Error("midnight-anchor: set PILOTLOG_MIDNIGHT_CONTRACT_ADDRESS for a public test network (no automatic deploy)");
+      if (cfg.network !== "undeployed" && !cfg.allowDeploy) throw new Error("midnight-anchor: set PILOTLOG_MIDNIGHT_CONTRACT_ADDRESS for a public test network (deploy it once with: node testnet.mjs deploy)");
       deployed = await deployContract(providers, { compiledContract: compiled, args: [] });
       address = deployed.deployTxData.public.contractAddress;
       writeFileSync(depFile, JSON.stringify({ network: cfg.network, contractAddress: address, deployTxId: deployed.deployTxData.public.txId, deployedAt: new Date().toISOString() }, null, 2));
@@ -133,5 +149,6 @@ export async function createAnchorClient(cfg) {
       async dust() { const s = await Rx.firstValueFrom(wallet.state()); return s.dust.balance(new Date()); },
       async close() { await wallet.stop(); },
     };
+  }
   }
 }

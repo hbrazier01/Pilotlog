@@ -28,6 +28,9 @@ export async function processAnchorQueue({ pool, store, adapter, limit = 5, now 
         await store.markFailed(c, row.snapshot_id, adapter.name, Number(lock.rows[0].attempts), err?.message, now());
         out.failed += 1;
         log("anchor failed " + row.snapshot_id + ": " + (err?.message || err));
+        await c.query("COMMIT");
+        // The network is probably down: leave the rest of this batch for the next run instead of waiting on each row.
+        break;
       }
       await c.query("COMMIT");
     }

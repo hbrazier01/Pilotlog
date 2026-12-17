@@ -34,6 +34,10 @@ export function midnightConfigFromEnv(env = process.env) {
     stateDir: env.PILOTLOG_MIDNIGHT_STATE_DIR || null,
     contractAddress: env.PILOTLOG_MIDNIGHT_CONTRACT_ADDRESS || null,
     seedFile: env.PILOTLOG_MIDNIGHT_SEED_FILE || null,
+    // preprod's public indexer/RPC are served by Blockfrost and need a (free) project token; preview needs none.
+    blockfrostProjectId: env.PILOTLOG_MIDNIGHT_BLOCKFROST_PROJECT_ID || null,
+    // One anchoring attempt (wallet connect + sync + prove + submit) may take this long before it counts as failed.
+    attemptTimeoutMs: Math.max(1_000, Number(env.PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS || 600_000)),
   };
 }
 
@@ -50,8 +54,20 @@ export function createMidnightTestnetAdapter({ env = process.env, loader = null 
     async anchor(fingerprint) {
       assertAnchorAllowed(env);
       const fp = assertFingerprint(fingerprint);
-      const c = await client();
-      return c.anchorFingerprint(fp);
+      // If Midnight is down the SDK keeps reconnecting instead of failing, so every attempt is bounded: on timeout the
+      // attempt fails (the queue backs off and retries) and the half-open client is dropped so the next try reconnects.
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const stale = clientP; clientP = null;
+          stale?.then((c) => c?.close?.()).catch(() => {});
+          reject(new Error("Midnight did not answer within " + Math.round(cfg.attemptTimeoutMs / 1000) + " s (attempt timed out)"));
+        }, cfg.attemptTimeoutMs);
+        timer.unref?.();
+      });
+      try {
+        return await Promise.race([(async () => (await client()).anchorFingerprint(fp))(), timeout]);
+      } finally { clearTimeout(timer); }
     },
     async close() { if (clientP) { const c = await clientP.catch(() => null); await c?.close?.(); } },
   };

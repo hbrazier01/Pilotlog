@@ -43,7 +43,7 @@ export function pilotUser(name, studentId) {
   return { name: n.toUpperCase(), initials, role: "PRIVATE PILOT STUDENT", sample: false, account: { signedIn: true, studentId } };
 }
 
-const head = (esc, title, user) => shellStart({ title, active: "logbook-group", demo: false, escapeHtml: esc, user, css: ["backups"] });
+const head = (esc, title, user) => shellStart({ title, active: "backups", demo: false, escapeHtml: esc, user, css: ["backups"] });
 const tail = () => shellEnd({ scripts: [BACKUPS_JS] });
 const kv = (esc, rows) => '<dl class="bk-kv">' + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + v + "</dd>").join("") + "</dl>";
 const when = (isoStr) => (isoStr ? isoStr.replace("T", " ").slice(0, 16) + " UTC" : "—");
@@ -61,7 +61,7 @@ export function anchorLabel(a) {
 const reasonLabel = (s) => (s.reason === "undo" ? "After undo" : "After import") + (s.importBatchId ? " · batch " + s.importBatchId : "");
 
 export function renderSignInNeeded(esc) {
-  return shellStart({ title: "Backups", active: "logbook-group", demo: false, escapeHtml: esc, user: null, css: ["backups"] })
+  return shellStart({ title: "Backups", active: "backups", demo: false, escapeHtml: esc, user: null, css: ["backups"] })
     + '<div class="bk-wrap"><section class="glass bk-card"><div class="eyebrow">Logbook · Backups</div><h1>SIGN IN REQUIRED</h1>'
     + '<p class="dim">Backups are private to the pilot who owns the logbook. <a href="/signin">Sign in</a> first.</p></section></div>' + tail();
 }

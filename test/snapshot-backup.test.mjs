@@ -342,6 +342,20 @@ pgTest('anchor queue: pending -> anchored; failures are retried with backoff; im
   } finally { await s.close(); }
 }));
 
+pgTest('anchor queue: when the network is down, one failed attempt ends the batch (other rows stay pending for the next run)', () => withSchema(async (pool) => {
+  const broken = { name: 'broken', network: 'x', calls: [], async anchor(fp) { this.calls.push(fp); throw new Error('node unreachable'); } };
+  const s = await boot(pool, { adapter: broken });
+  try {
+    const r1 = await s.importCsv('pilot', sampleForeflightCsv());
+    const r2 = await s.importCsv('pilot', sampleForeflightCsv([{ Date: '2026-11-02', AircraftID: 'N0000X', From: 'KXYZ', To: 'KQRS', TotalTime: '1.2', DualReceived: '1.2' }]));
+    assert.equal(r1.status, 201); assert.equal(r2.status, 201);
+    const q = await processAnchorQueue({ pool, store: s.service.store, adapter: broken, now: () => new Date(Date.now() + 5_000) });
+    assert.deepEqual([q.processed, q.failed, broken.calls.length], [1, 1, 1]);
+    const rows = (await pool.query('SELECT status, attempts FROM logbook_snapshot_anchors ORDER BY status')).rows;
+    assert.deepEqual(rows.map((x) => x.status + ':' + x.attempts), ['failed:1', 'pending:0']);
+  } finally { await s.close(); }
+}));
+
 pgTest('a snapshot failure never fails the import (the import is saved; the response carries a warning)', () => withSchema(async (pool) => {
   const s = await boot(pool, { env: SNAP_ON });
   try {

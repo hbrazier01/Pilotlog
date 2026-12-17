@@ -2,6 +2,7 @@
 import { FAVICON_LINKS } from './favicon.mjs';
 import { createHash } from 'node:crypto';
 import { conditionsCss } from '../weather/conditions.mjs';
+import { snapshotBackupEnabled } from '../snapshots/flag.mjs';
 
 export const COCKPIT_NAV = [
   { href: '/cockpit', id: 'dashboard', label: 'Dashboard' },
@@ -42,6 +43,18 @@ export const NAV_GROUPS = [
     { id: 'resources', label: 'Resources', href: '/cockpit/resources' },
   ] },
 ];
+/** Backups (tamper-evident logbook snapshots) sits under Logbook, right after Import CSV, only when its flag is on. */
+export const NAV_BACKUPS = { id: 'backups', label: 'Backups', href: '/backups', demo: false };
+export function navGroups(env = process.env) {
+  if (!snapshotBackupEnabled(env)) return NAV_GROUPS;
+  return NAV_GROUPS.map((g) => {
+    if (g.id !== 'logbook-group') return g;
+    const items = [...g.items];
+    const at = items.findIndex((n) => n.id === 'import');
+    items.splice(at < 0 ? items.length : at + 1, 0, NAV_BACKUPS);
+    return { ...g, items };
+  });
+}
 export const NAV_SETTINGS = { id: 'settings', label: 'Settings', href: '/cockpit/settings' };
 
 /** Query appended to cockpit links only on the signed-out sample-data path. A session never carries ?demo=1. */
@@ -140,7 +153,7 @@ export function renderAccountChip(esc, account) {
     '<button type="button" data-acct="signout">Sign out</button></span><script type="module" src="/js/accounts.js"></script>';
 }
 
-export function renderNav(esc, { active, demo = false, user = null, timeZone = '' } = {}) {
+export function renderNav(esc, { active, demo = false, user = null, timeZone = '', env = process.env } = {}) {
   const signedIn = !!user?.account?.signedIn;
   const showDemo = !!demo && !signedIn;
   const q = demoQ(showDemo, user);
@@ -149,7 +162,7 @@ export function renderNav(esc, { active, demo = false, user = null, timeZone = '
     return esc(base);
   };
   const itemHtml = (n) => `<a${n.id === active ? ' class="on"' : ''} href="${hrefFor(n)}"${n.id === active ? ' aria-current="page"' : ''} role="menuitem">${esc(n.label)}</a>`;
-  const groups = NAV_GROUPS.map((g) => {
+  const groups = navGroups(env).map((g) => {
     if (!g.items) {
       return `<a class="nav-link${g.id === active ? ' on' : ''}" href="${hrefFor(g)}"${g.id === active ? ' aria-current="page"' : ''}>${esc(g.label)}</a>`;
     }

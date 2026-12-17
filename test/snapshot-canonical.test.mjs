@@ -118,3 +118,17 @@ test('Midnight adapter: refuses production, flag off, mainnet, and a public test
   await assert.rejects(() => ad.anchor(fp), AnchorRefusedError, 'checked again on every call');
   assert.equal(seen.length, 1);
 });
+
+test('Midnight adapter: a hung network fails the attempt after PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS, and the next attempt reconnects', async () => {
+  let loads = 0;
+  const env = { ...ON, PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS: '1000' };
+  const ad = createMidnightTestnetAdapter({ env, loader: async () => { loads += 1; return { createAnchorClient: () => new Promise(() => {}) }; } });
+  assert.equal(midnightConfigFromEnv(env).attemptTimeoutMs, 1000);
+  assert.equal(midnightConfigFromEnv(ON).attemptTimeoutMs, 600000, 'default: 10 minutes per attempt');
+  const fp = canonicalizeLogbook([E1]).fingerprint;
+  const t0 = Date.now();
+  await assert.rejects(() => ad.anchor(fp), /did not answer within 1 s/);
+  assert.ok(Date.now() - t0 < 5000);
+  await assert.rejects(() => ad.anchor(fp), /timed out/);
+  assert.equal(loads, 2, 'the stuck client is dropped, so the retry starts a fresh connection');
+});

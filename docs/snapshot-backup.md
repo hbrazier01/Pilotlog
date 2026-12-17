@@ -95,7 +95,7 @@ account only.
   and on every call). `mainnet` is refused.
 - **Asynchronous** (`anchorQueue.mjs`): import only inserts `pending`. An in-process worker (interval + kick after each
   snapshot) claims due rows with `FOR UPDATE SKIP LOCKED`, calls the adapter, and records `anchored` or `failed` with
-  backoff 30 s, 1 min, 2 min, … ≤ 1 h, up to 6 attempts. The pilot can ask for one more try on a failed row.
+  backoff (see *Failure handling* below). The pilot can ask for one more try on a failed row.
 - **What goes on chain**: `anchorEntry(recordHash = fingerprint bytes, anchoredAt = Unix seconds)` on the existing AirLog
   contract. The contract also stores the submitting wallet's key (the operator's, not the pilot's). No flight data, no
   names, no account ids.
@@ -118,12 +118,45 @@ The local chain's wallet is the genesis-funded dev wallet that `@midnight-ntwrk/
 only exists on that private chain and is never printed or stored. The first run deploys an AirLog instance and saves its
 address in `midnight-anchor/state/` (gitignored).
 
-### A public test network (not done)
+### A public test network (Preview): prepared, waiting on the faucet
 
-Preview / Preprod would need: a wallet funded with test tNIGHT from the faucet and registered for DUST, its seed in a file
-outside the repo (`PILOTLOG_MIDNIGHT_SEED_FILE`), an AirLog instance deployed with that wallet
-(`PILOTLOG_MIDNIGHT_CONTRACT_ADDRESS`), and a proof server. None of that was created; the adapter refuses a public network
-without them.
+Preview is the live public test network with Midnight-hosted endpoints (`rpc.preview.midnight.network`,
+`indexer.preview.midnight.network/api/v4/graphql`, ledger 9 since its 7 Nov 2026 relaunch). Preprod's indexer and RPC moved
+to Blockfrost and need a project token (`PILOTLOG_MIDNIGHT_BLOCKFROST_PROJECT_ID`), so Preview was chosen.
+
+- A new, dedicated Preview test wallet was created for this alone. Its seed lives outside every repo in a `0600` file in a
+  `0700` directory (`PILOTLOG_MIDNIGHT_SEED_FILE`); it is never printed, logged or committed.
+- Both official faucets (faucet.preview.midnight.network, midnight-tmnight-preview.nethermind.dev) require a captcha, so a
+  person has to request the tNIGHT. Nothing is bought, swapped or paid for: test tokens only.
+- Then, from `midnight-anchor/` (proof server on 127.0.0.1:6300: `docker compose -f compose.testnet.yml up -d`):
+
+```sh
+export PILOTLOG_MIDNIGHT_NETWORK=preview PILOTLOG_MIDNIGHT_SEED_FILE=<seed file>
+node testnet.mjs status          # public address, tNIGHT / tDUST balances
+node testnet.mjs register-dust   # register the faucet tNIGHT for tDUST generation
+node testnet.mjs deploy          # deploy the unchanged AirLog with this wallet -> state/deployment-preview.json
+# app: ... PILOTLOG_MIDNIGHT_ANCHOR_ADAPTER=midnight PILOTLOG_MIDNIGHT_NETWORK=preview
+#      PILOTLOG_MIDNIGHT_SEED_FILE=<seed file> PILOTLOG_MIDNIGHT_CONTRACT_ADDRESS=<address>
+```
+
+A first wallet sync on Preview replays the whole chain and takes several minutes (the 10-minute attempt timeout below
+allows for that; the first anchor after a server restart is the slow one). Explorer: https://preview.midnightexplorer.com/.
+Results of the live run are recorded in the PR description once the faucet step is done.
+
+## Failure handling
+
+| Situation | What happens | Code |
+| --- | --- | --- |
+| Midnight down / unreachable | The SDK keeps reconnecting rather than failing, so each attempt is bounded by `PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS` (default 10 min). On timeout the attempt is recorded as failed, the half-open client is dropped and stopped, and the next attempt reconnects. One failure ends the current batch, so other rows wait for the next run instead of each waiting out a timeout. | `anchor/midnightAdapter.mjs` `anchor()`; `midnight-anchor/anchor.mjs` (wallet stopped on setup failure); `anchorQueue.mjs` (`break` after a failure) |
+| Failed attempt | `status = 'failed'`, `attempts + 1`, `last_error` saved, `next_attempt_at = now + min(1 h, 30 s × 2^(attempts−1))`: 30 s, 1 min, 2 min, 4 min, 8 min. At most 6 attempts (`MAX_ANCHOR_ATTEMPTS`), about 15.5 min from first to last try; the 1 h cap is never reached with 6 attempts. | `store.mjs` `MAX_ANCHOR_ATTEMPTS`, `retryDelayMs`, `claimDue`, `markFailed` |
+| Retries used up | `next_attempt_at = NULL`; the worker stops trying. The owner (signed in, own snapshot only; others get 404) can press **Retry anchoring now** (`POST /api/v2/backups/:id/anchor/retry`), which grants one more attempt now. There is no admin or automatic re-try after that. | `store.mjs` `retryNow`; `routes.mjs` retry route; `public/js/backups/backups.js` |
+| Import / undo | Never blocked or failed by anchoring: the import saves first, the snapshot is taken after, and anchoring is only queued. If the snapshot itself fails, the import still returns 201 with `snapshot: null` and a warning. | `accounts/studentRoutes.mjs`; `service.mjs` (`snap` never throws) |
+| Adapter cannot start (bad config, missing seed file) | Logged once; no worker runs; rows stay `pending`. | `service.mjs` `ensureWorker` |
+
+What the pilot sees (Backups list badge / detail page): **Anchor pending**; **Anchor failed · will retry** with attempts,
+next try and last error; **Anchor failed · retries used up** with a *Retry anchoring now* button; **Anchored · <network>** with
+contract, transaction, block, on-chain entry and anchored hash; or **Not anchored (anchoring off)**. Verify and download
+work in every state; the anchor check is simply skipped until a row is anchored.
 
 ## Scholarship tie-in (design; feature off, no payout logic, no dependency on PR #60)
 
