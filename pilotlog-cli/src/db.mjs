@@ -9,6 +9,8 @@ import pg from "pg";
 import { accountsV2Enabled } from "./lib/accounts/flag.mjs";
 import { scholarshipEnabled } from "./lib/scholarship/flag.mjs";
 import { migrateScholarship } from "./lib/scholarship/schema.mjs";
+import { snapshotBackupEnabled } from "./lib/snapshots/flag.mjs";
+import { migrateSnapshots } from "./lib/snapshots/schema.mjs";
 import { migratePaperImport } from "./lib/import/schema.mjs";
 import { migrateCountdown } from "./lib/accounts/countdownStore.mjs";
 import { paperImportEnabled } from "./lib/import/routes.mjs";
@@ -107,6 +109,8 @@ export async function migrate(p = getPool()) {
     if (paperImportEnabled()) { await migratePaperImport(p); console.log("[db] Paper import schema ready."); }
     // Scholarship prototype (off by default): additive scholarship_* tables, reversible via rollbackScholarship.
     if (scholarshipEnabled()) { const r = await migrateScholarship(p); console.log("[db] Scholarship schema " + (r.applied ? "applied" : "already present") + "."); }
+    // Tamper-evident logbook backup (off by default): additive logbook_snapshot* tables, reversible via rollbackSnapshots.
+    if (snapshotBackupEnabled()) { const r = await migrateSnapshots(p); console.log("[db] Snapshot backup schema " + (r.applied ? "applied" : "already present") + "."); }
   }
   console.log("[db] Migrations complete.");
 }

@@ -1,0 +1,34 @@
+{
+  "version": { "major": 3, "minor": 1 },
+  "do_communications_commitment": true,
+  "inputs": [
+    { "name": "%entryId.0", "type": "Scalar<BLS12-381>" }
+  ],
+  "outputs": [
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>"
+  ],
+  "instructions": [
+    { "op": "constrain_bits", "val": "%entryId.0", "bits": 64 },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.1", "guard": null },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x00"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x10", "0x01", "0x01", "0x08", "%entryId.0"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x18"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x0d", "0x01", "0x01", "%t.1"] },
+    { "op": "assert", "cond": "%t.1" },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.2", "guard": null },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.3", "guard": null },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.4", "guard": null },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.5", "guard": null },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%t.6", "guard": null },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x01", "0x00"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x50", "0x01", "0x08", "%entryId.0"] },
+    { "op": "impact", "guard": "0x01", "inputs": ["0x0c", "0x03", "0x20", "0x20", "0x08", "%t.2", "%t.3", "%t.4", "%t.5", "%t.6"] },
+    { "op": "output", "vals": ["%t.2", "%t.3", "%t.4", "%t.5", "%t.6"] }
+  ]
+}

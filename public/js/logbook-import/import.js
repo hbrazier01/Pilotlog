@@ -196,6 +196,7 @@ $('imConfirmYes').addEventListener('click', async () => {
   lastBatch = { batchId: json.batchId, imported: json.imported, totalHours: json.totalHours };
   $('imDoneText').textContent = `Imported ${json.imported} flight${json.imported === 1 ? '' : 's'} (${h1(json.totalHours)} hr) as unsigned entries. Nothing was marked as signed or endorsed.`;
   $('imUndoLast').hidden = !json.batchId;
+  showSnapshot(json);
   $('imDone').hidden = false;
   $('imDone').scrollIntoView({ block: 'start' });
   preview = null; picked.clear(); overridden.clear();
@@ -203,6 +204,21 @@ $('imConfirmYes').addEventListener('click', async () => {
   showBatches(listed.length ? listed : [{ batchId: lastBatch.batchId, count: lastBatch.imported, hours: lastBatch.totalHours, format: 'csv', importedAt: new Date().toISOString().slice(0, 10) }]);
 });
 $('imAgain').addEventListener('click', () => { $('imClear').click(); window.scrollTo({ top: 0 }); });
+
+/** Tamper-evident backup (only when the server has it on): link the import's new snapshot. */
+function showSnapshot(json) {
+  const link = $('imSnapLink');
+  if (!link) return;
+  const snap = json && json.snapshot;
+  if (snap && typeof snap.href === 'string' && snap.href.startsWith('/backups/')) {
+    link.href = snap.href;
+    link.textContent = 'View tamper-evident backup (' + String(snap.fingerprint || '').slice(0, 12) + '…) →';
+    link.hidden = false;
+  } else {
+    link.hidden = true;
+    if (json && json.snapshotWarning) $('imDoneText').textContent += ' ' + json.snapshotWarning;
+  }
+}
 
 function formatBatch(b) {
   const flights = `${b.count} flight${b.count === 1 ? '' : 's'}`;
@@ -291,6 +307,7 @@ $('imUndoYes').addEventListener('click', async () => {
   say($('imUndoMsg'), msg, 'ok');
   if (lastBatch && lastBatch.batchId === batch.batchId) {
     $('imDoneText').textContent = msg;
+    showSnapshot(json);
     $('imUndoLast').hidden = true;
     lastBatch = null;
   }
