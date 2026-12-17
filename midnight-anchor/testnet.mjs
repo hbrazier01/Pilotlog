@@ -56,6 +56,7 @@ if (cmd === "status") {
 } else if (cmd === "register-dust") {
   const { wallet, keystore, state } = await openWallet();
   const raw = await night();
+  out({ network, phase: "before-registration", unshieldedAddress: keystore.getBech32Address().asString(), ...summary(state, raw) });
   const unregistered = state.unshielded.availableCoins.filter((c) => c.utxo.type === raw && c.meta.registeredForDustGeneration === false);
   if (!unregistered.length) { out({ network, registered: 0, note: "nothing to register (no tNIGHT yet, or already registered)", ...summary(state, raw) }); await wallet.stop(); process.exit(0); }
   const recipe = await wallet.registerNightUtxosForDustGeneration(unregistered, keystore.getPublicKey(), (p) => keystore.signDataAsync(p));

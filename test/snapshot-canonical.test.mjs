@@ -126,6 +126,13 @@ test('Midnight adapter: every attempt is bounded by PILOTLOG_MIDNIGHT_ATTEMPT_TI
   const fp = canonicalizeLogbook([E1]).fingerprint;
   assert.equal(midnightConfigFromEnv(ON).attemptTimeoutMs, 600000, 'default: 10 minutes per attempt');
   assert.equal(midnightConfigFromEnv(ON).connectTimeoutMs, 3600000, 'default: keep a syncing connection up to 1 hour');
+  // regression (Preview run): the wallet-sync deadline handed to midnight-anchor follows the connect timeout, not a fixed 15 min
+  assert.equal(midnightConfigFromEnv(ON).syncTimeoutMs, 3600000);
+  assert.equal(midnightConfigFromEnv({ ...ON, PILOTLOG_MIDNIGHT_CONNECT_TIMEOUT_MS: '7200000' }).syncTimeoutMs, 7200000);
+  let passed = null;
+  const probe = createMidnightTestnetAdapter({ env: { ...ON }, loader: async () => ({ createAnchorClient: async (cfg) => { passed = cfg.syncTimeoutMs; return { anchorFingerprint: async () => ({ txId: 'tx' }) }; } }) });
+  await probe.anchor(fp);
+  assert.equal(passed, 3600000, 'createAnchorClient receives syncTimeoutMs');
   // 1) still connecting (e.g. a long first wallet sync): the attempt fails, but the same connection is reused next time
   let loads = 0; const signals = [];
   const slow = createMidnightTestnetAdapter({ env: { ...ON, PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS: '1000' },

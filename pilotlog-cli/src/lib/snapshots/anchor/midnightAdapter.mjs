@@ -41,6 +41,9 @@ export function midnightConfigFromEnv(env = process.env) {
     // A first wallet sync on Preview replays the chain (~16 min observed). A connection still syncing when an attempt
     // times out keeps going in the background for the next attempt, until it has been connecting this long.
     connectTimeoutMs: Math.max(1_000, Number(env.PILOTLOG_MIDNIGHT_CONNECT_TIMEOUT_MS || 3_600_000)),
+    // The SDK's own wallet-sync deadline. It used to be a fixed 15 min inside midnight-anchor, which a first Preview sync
+    // (~16-20 min) overran, failing every attempt. It now follows the connect timeout.
+    get syncTimeoutMs() { return this.connectTimeoutMs; },
   };
 }
 
