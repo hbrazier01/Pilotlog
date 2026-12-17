@@ -118,7 +118,7 @@ The local chain's wallet is the genesis-funded dev wallet that `@midnight-ntwrk/
 only exists on that private chain and is never printed or stored. The first run deploys an AirLog instance and saves its
 address in `midnight-anchor/state/` (gitignored).
 
-### A public test network (Preview): prepared, waiting on the faucet
+### A public test network (Preview)
 
 Preview is the live public test network with Midnight-hosted endpoints (`rpc.preview.midnight.network`,
 `indexer.preview.midnight.network/api/v4/graphql`, ledger 9 since its 7 Nov 2026 relaunch). Preprod's indexer and RPC moved
@@ -127,7 +127,7 @@ to Blockfrost and need a project token (`PILOTLOG_MIDNIGHT_BLOCKFROST_PROJECT_ID
 - A new, dedicated Preview test wallet was created for this alone. Its seed lives outside every repo in a `0600` file in a
   `0700` directory (`PILOTLOG_MIDNIGHT_SEED_FILE`); it is never printed, logged or committed.
 - Both official faucets (faucet.preview.midnight.network, midnight-tmnight-preview.nethermind.dev) require a captcha, so a
-  person has to request the tNIGHT. Nothing is bought, swapped or paid for: test tokens only.
+  person requests the tNIGHT. Nothing is bought, swapped or paid for: test tokens only.
 - Then, from `midnight-anchor/` (proof server on 127.0.0.1:6300: `docker compose -f compose.testnet.yml up -d`):
 
 ```sh
@@ -141,7 +141,30 @@ node testnet.mjs deploy          # deploy the unchanged AirLog with this wallet 
 
 A first wallet sync on Preview replays the whole chain and takes several minutes (the connection keeps syncing across attempts, see
 *Failure handling*; the first anchor after a server restart is the slow one). Explorer: https://preview.midnightexplorer.com/.
-Results of the live run are recorded in the PR description once the faucet step is done.
+
+### Preview run results (Dec 17, 2026)
+
+Live run on Midnight Preview with a new, dedicated test wallet (seed in a 0600 file outside every repo, never printed) funded
+only from the official faucet (5,000 tNIGHT, test tokens), then registered for tDUST. Sample data only (tails N0000X/N0001X).
+
+| | |
+|---|---|
+| Contract (AirLog, unchanged) | `98d97b48f288d3758e82506bf62ee7fa7b5028d6e46fef6db0b1b9f8ffe1380f` (deploy tx `72164963…3237`, block 583262) |
+| Snapshot #1 | fingerprint `84b0c307…dab758`; tx hash `d2ff0c8e03500ad73e47fdcb6a04f0c52a0e75a12e0e7742e8d82daee9abfb9f`, block 583730, `entryStore[0]` |
+| Snapshot #2 | fingerprint `5dfb9ad1…fc4425`; tx hash `9b053416ef956fdc5a53ce4608e3f10920bd9383d8c5983589a64b448c415cb2`, block 583735, `entryStore[1]` |
+| Read back | both recordHash values decoded from the indexer's contract state equal the app's fingerprints |
+| Independent check | sha256sum of the downloaded canonical data = the on-chain recordHash; a copy with one field changed (totalTime 1.2 → 2.2) gives a different hash |
+| Fee | about 0.40 tDUST per anchor (explorer) |
+
+What is on chain per anchor (decoded from the indexer, see the call transcript too): `entryStore[id] = { owner: 32-byte operator coin public key, recordHash: the 32-byte fingerprint, anchoredAt: Unix seconds }` and `nextEntryId[0] = id + 1`. No flights, names, tails, airports or account ids.
+
+Explorer: https://preview.midnightexplorer.com/transactions/0xd2ff0c8e03500ad73e47fdcb6a04f0c52a0e75a12e0e7742e8d82daee9abfb9f
+
+Found and fixed during the run:
+- `midnight-anchor` gave the wallet sync a fixed 15 min deadline; a first Preview sync took longer, so the first attempt failed with "Wallet sync timeout after 900000ms". The deadline now follows `PILOTLOG_MIDNIGHT_CONNECT_TIMEOUT_MS` (default 1 h). The failed attempt was retried by the queue, as designed.
+- The proof server needs the public parameters k=0…17 (it fetches them from srs.midnight.network on first use). On a box whose containers can't reach that host, fetch and verify them on the host and mount them at `/var/cache/midnight/zk-params`. Until then `proveTx` fails and the queue retries.
+- The RPC "disconnected … API/INIT" message seen at startup is the Polkadot client's own reconnect; it recovered by itself in every run.
+- The run used `PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS=2400000` (40 min) so the first, slow sync fit in one attempt. Both snapshots anchored on their 4th attempt (1 sync timeout, 2 missing-parameter prove failures, then success).
 
 ## Failure handling
 
