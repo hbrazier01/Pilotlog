@@ -120,6 +120,9 @@ test('Midnight adapter: refuses production, flag off, mainnet, and a public test
 });
 
 test('Midnight adapter: every attempt is bounded by PILOTLOG_MIDNIGHT_ATTEMPT_TIMEOUT_MS; a slow first sync is kept, a stuck connection is reset', async () => {
+  // The adapter's timers are unref'd (they must not keep a server alive); keep the loop alive for this test (Node 20).
+  const keepAlive = setInterval(() => {}, 1000);
+  try {
   const fp = canonicalizeLogbook([E1]).fingerprint;
   assert.equal(midnightConfigFromEnv(ON).attemptTimeoutMs, 600000, 'default: 10 minutes per attempt');
   assert.equal(midnightConfigFromEnv(ON).connectTimeoutMs, 3600000, 'default: keep a syncing connection up to 1 hour');
@@ -147,4 +150,5 @@ test('Midnight adapter: every attempt is bounded by PILOTLOG_MIDNIGHT_ATTEMPT_TI
   assert.equal(closed, 1);
   await assert.rejects(() => hung.anchor(fp), /attempt timed out/);
   assert.equal(loads, 2);
+  } finally { clearInterval(keepAlive); }
 });
