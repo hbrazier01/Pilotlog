@@ -446,6 +446,8 @@ export function zonedDate(value, timeZone = PAYOUT_TIME_ZONE) {
  *   verificationDate  the date of the FIRST CFI confirmation (a re-check doesn't change it)
  *   paymentDate       the payment date the sponsor recorded, or null
  * v: latest verification; first: first verification; d: disbursement (any may be null).
+ * PAID milestones are anchored: when d is set, pass the verification the disbursement was paid against (d.verificationId)
+ * as v, so a later edit or re-check never changes the completed payout's achievement or verification date.
  */
 export function sponsorMilestoneDates(m, v, first, d) {
   if (!v) return { achievementDate: null, verificationDate: null, paymentDate: d ? d.paymentDate : null };
@@ -462,6 +464,16 @@ export function sponsorMilestoneDates(m, v, first, d) {
   }
   const confirmed = zonedDate(v.confirmedAt) || null;
   return { achievementDate: achieved || confirmed, verificationDate: zonedDate((first || v).confirmedAt) || null, paymentDate: d ? d.paymentDate : null };
+}
+
+/**
+ * Sponsor view of a PR #59 single-rule (first-solo) award: the same three dates, America/Denver calendar dates.
+ *   achievementDate   the confirmed solo entry's date; verificationDate the CFI confirmation date; paymentDate or null.
+ * Single-rule awards have no re-check, so the installment is the only confirmation.
+ */
+export function sponsorInstallmentDates(inst, d) {
+  if (!inst) return { achievementDate: null, verificationDate: null, paymentDate: d ? d.paymentDate : null };
+  return { achievementDate: inst.entryDate || zonedDate(inst.confirmedAt) || null, verificationDate: zonedDate(inst.confirmedAt) || null, paymentDate: d ? d.paymentDate : null };
 }
 
 export const PAYOUT_METHOD_LABELS = Object.freeze({ ach: 'ACH transfer', check: 'Check', wire: 'Wire transfer', other: 'Other' });

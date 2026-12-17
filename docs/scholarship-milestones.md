@@ -114,7 +114,20 @@ The sponsor still sees the milestone status (including "Needs CFI re-check" and 
 
 The sponsor's award JSON leaves out \`createdAt\` and \`replacedAt\`.
 
-This applies to schedule awards. PR #59 single-rule awards keep their existing sponsor view (the one qualifying flight's date and solo time).
+**PR #59 single-rule (first-solo) awards follow the same rule.** The sponsor's API (`installment.dates`) and page show the same three dates:
+- **Achievement date**: the confirmed solo entry's date.
+- **CFI verification date**: the date of the CFI confirmation.
+- **Payment date**: the date recorded, or "—" until paid.
+
+The sponsor no longer gets the installment record, the solo time, the entry id, the evidence commitment, attestation details or confirmation timestamps. Status, amounts and the sponsor's own payment record (method and reference) stay. Single-rule awards have no re-check, so their dates don't change. Student and CFI views of single-rule awards are unchanged.
+
+### Paid milestones keep the dates they were paid against
+
+Once a milestone is paid, its disbursement is linked to the verification it was paid against. The sponsor's achievement date and CFI verification date for a paid milestone come from that verification, not from a later re-check. So if a later logbook edit invalidates a paid milestone's evidence, and the assigned CFI re-checks it with a replacement lesson on a different date, the completed payout keeps its **original achievement date, original CFI verification date and original payment date**. The sponsor still sees "Updated after payout".
+
+Internally the append-only verification history keeps both the original confirmation and the re-check. The student and CFI see the latest evidence.
+
+An **unpaid** milestone's achievement date can still change when the assigned CFI re-checks it with different qualifying evidence.
 
 - **Student and CFI**: unchanged. They see everything about the student's own progress, the confirmed lesson list, the CFI feedback and corrections, and the payout status and date only. They don't see the method or reference.
 
@@ -134,6 +147,8 @@ The steps are: issued, redeemed, onboarding_confirmed, lessons_logged_3, lessons
 - payouts kept after a correction, routine edits, and a double-click
 - the edit-vs-payout race in both orders
 - payment-date edges in America/Denver: the day before, the same day and the day after
+- paid milestones keep their original three dates after a later edit and a re-check with a replacement lesson on a different date (JSON and HTML), while the append-only history keeps both confirmations; an unpaid milestone's achievement date changes after a re-check
+- single-rule awards: the sponsor sees the three dates only, with no solo time, aircraft, airports, remarks, corrections or other logbook details, before and after payout
 - sponsor privacy: the three dates are present and correct at every walkthrough step, and unrelated lesson dates (including a seeded non-qualifying lesson with a distinctive date), notes, corrections, entry details and counts are absent from the sponsor JSON and HTML, including while a re-check is needed, after a re-check and on "Updated after payout"
 
 ## Open questions

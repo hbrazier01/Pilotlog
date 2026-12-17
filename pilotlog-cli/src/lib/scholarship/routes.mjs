@@ -43,7 +43,7 @@ import { sameOriginWritesV2 } from "../accounts/http.mjs";
 import { STRICT_CSP } from "../cockpit/csp.mjs";
 import { createScholarshipStore, ScholarshipError } from "./store.mjs";
 import { renderHub, renderNewAward, renderAward, renderRedeem, renderEntryReview, renderNotFound, renderForbidden, renderSignInNeeded, viewerUser } from "./pages.mjs";
-import { installmentCents, qualifyingEntriesForRule, SOLO_RULES, STATE_LABELS, MILESTONE_STATE_LABELS, RECHECK_REASONS, milestoneLabel, dualTenths, soloTenths } from "../../../../public/js/scholarship/terms.js";
+import { sponsorInstallmentDates, installmentCents, qualifyingEntriesForRule, SOLO_RULES, STATE_LABELS, MILESTONE_STATE_LABELS, RECHECK_REASONS, milestoneLabel, dualTenths, soloTenths } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_HEADERS = Object.freeze({
   "Content-Security-Policy": STRICT_CSP, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
@@ -211,30 +211,30 @@ const ruleInfo = (key) => ({ key, label: (SOLO_RULES[key] || SOLO_RULES.first_ev
 
 /**
  * JSON view. PRIVACY: the sponsor never receives logbook entries, entry ids, or any other flight. They get the recipient's
- * name (in names), a progress state, and, once confirmed, only the qualifying flight's date and solo time plus who
- * confirmed it and when, the amount and the payee. During a first-ever conflict the sponsor gets the state
+ * name (in names), a progress state, and, once confirmed, only three dates (installment.dates: the solo entry's date as the
+ * achievement date, the CFI verification date, the payment date), the amount and the payee. During a first-ever conflict the sponsor gets the state
  * "conflict" and nothing about which flight. The student and the assigned CFI get the entries that satisfy the rule, the
  * conflicting entries and the correction history.
  */
 export function publicView(view) {
   if (view.schedule) return schedulePublicView(view);
   const { relation, award, rule, soloRule, installment: inst, state, conflict, undated, corrections, replacedBy, replaces, invite, payee, entries, names } = view;
-  let record = inst;
-  if (inst && relation === "sponsor") {
-    // Only the qualifying flight's date + solo time. Not its entry id.
-    const { entryId, ...rest } = inst; // eslint-disable-line no-unused-vars
-    record = rest;
-  }
-  const party = relation === "sponsor" ? {} : { conflict: { entries: conflict }, clarify: { entries: undated }, corrections };
+  const sponsor = relation === "sponsor";
+  // PRIVACY: the sponsor gets the three dates only (achievement, CFI verification, payment); no installment record, solo
+  // time, entry id, evidence commitment or confirmation timestamps.
+  const record = sponsor ? undefined : inst;
+  const party = sponsor ? {} : { conflict: { entries: conflict }, clarify: { entries: undated }, corrections };
+  let awardOut = { ...award };
+  if (sponsor) { const { createdAt, redeemedAt, replacedAt, ...rest } = awardOut; awardOut = rest; } // eslint-disable-line no-unused-vars
   return {
-    relation, award: { ...award }, payee, names,
+    relation, award: awardOut, payee, names,
     soloRule: ruleInfo(soloRule),
     rule: rule ? { id: rule.id, milestone: rule.milestone, percentBp: rule.percentBp, soloRule, installmentCents: installmentCents(award.amountCents, rule.percentBp) } : null,
-    installment: { state, label: STATE_LABELS[state], record, payout: payoutFor(relation, view.disbursement) },
+    installment: { state, label: STATE_LABELS[state], ...(sponsor ? { dates: sponsorInstallmentDates(inst, view.disbursement) } : { record }), payout: payoutFor(relation, view.disbursement) },
     replacedBy, replaces,
-    ...(relation === "sponsor" ? { invite } : { priorSoloOnRecord: conflict.length > 0 }),
+    ...(sponsor ? { invite } : { priorSoloOnRecord: conflict.length > 0 }),
     ...party,
-    qualifyingEntries: relation === "sponsor" ? [] : qualifyingEntriesForRule(entries, award, soloRule).map((e) => ({ id: e.id, date: e.date, solo: e.solo })),
+    qualifyingEntries: sponsor ? [] : qualifyingEntriesForRule(entries, award, soloRule).map((e) => ({ id: e.id, date: e.date, solo: e.solo })),
   };
 }
 

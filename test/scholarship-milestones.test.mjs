@@ -495,13 +495,13 @@ pgTest('sponsor privacy after a CFI re-check and on "Updated after payout": at m
     // the CFI re-checks both with the replacement lesson d (11-19)
     assert.equal((await cfi(m1, 'recheck', { entryIds: [a.id, d.id] })).status, 201);
     assert.equal((await cfi(m2, 'recheck', { entryIds: [a.id, c.id, d.id] })).status, 201);
-    j = await sponsorView('after re-check', [onboarded, '2026-11-19', '2026-11-19', null]);
+    j = await sponsorView('after re-check', [onboarded, '2026-11-19', '2026-11-12', null]); // milestone 3 is paid: keeps the achievement date it was paid against
     assert.equal(j.schedule[1].state, 'payable'); assert.equal(j.schedule[2].updatedAfterPayout, true);
     assert.equal(j.schedule[1].dates.verificationDate, TODAY, 'the verification date stays the first confirmation date');
     // pay milestone 2, then a routine edit: nothing changes for the sponsor
     assert.equal((await s.api('sponsor', 'POST', msUrl(award, m1, 'payout'), PAY)).status, 201);
     assert.equal((await s.api('student', 'PUT', '/api/cockpit/entries/' + d.id, { remarks: 'ROUTINE-EDIT', from: 'SMPL3' })).status, 200);
-    j = await sponsorView('paid, routine edit', [onboarded, '2026-11-19', '2026-11-19', null]);
+    j = await sponsorView('paid, routine edit', [onboarded, '2026-11-19', '2026-11-12', null]);
     assert.equal(j.schedule[1].updatedAfterPayout, false);
     void m3;
   } finally { await s.close(); }
@@ -670,7 +670,7 @@ pgTest('PR #59 single-rule awards: the installment can be recorded as Paid by th
     const sv = await s.api('student', 'GET', url);
     assert.equal(sv.body.installment.state, 'paid'); assert.ok(!('referenceNote' in sv.body.installment.payout));
     const html = await (await s.call('sponsor', 'GET', '/scholarship/awards/' + r.body.id)).text();
-    assert.match(html, /\$1,000 paid/); assert.ok(html.includes('Paid $1,000</b> by Check on ' + TODAY)); assert.match(html, /data-step="payable" class="done"/);
+    assert.match(html, /\$1,000 paid/); assert.ok(html.includes('Paid $1,000</b> by Check · reference:') && html.includes('data-date="payment">' + TODAY + '<')); assert.match(html, /data-step="payable" class="done"/);
   } finally { await s.close(); }
 }));
 
@@ -931,7 +931,7 @@ pgTest('payouts are kept: a later correction to a paid milestone shows the spons
     sp = await view(s, 'sponsor', award); sv = await view(s, 'student', award);
     assert.equal(sp.body.schedule[1].state, 'paid'); assert.equal(sp.body.schedule[1].updatedAfterPayout, true);
     assert.equal(sp.body.schedule[1].verification, undefined);
-    assert.equal(sp.body.schedule[1].dates.achievementDate, '2026-11-05', 'after the re-check with the replacement lesson c, the achievement date is the 2nd qualifying lesson (a 11-03, c 11-05)');
+    assert.equal(sp.body.schedule[1].dates.achievementDate, '2026-11-04', 'paid before the correction: the achievement date stays the one paid against (2nd of a 11-03, b 11-04), not the re-check (a 11-03, c 11-05)');
     assert.equal(sv.body.schedule[1].needsRecheck, false); assert.deepEqual(sv.body.schedule[1].verification.entryIds, [a.id, c.id]);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM scholarship_disbursements WHERE milestone_id = $1', [m1])).rows[0].n, 1);
   } finally { await s.close(); }
@@ -1016,5 +1016,110 @@ pgTest('payment date vs the CFI confirmation date, as calendar dates in America/
     assert.equal(r.status, 201, 'the day after: ' + JSON.stringify(r.body));
     const html = (await page(s, 'sponsor', A.award)).text;
     assert.match(html, /data-date="verification">2026-12-01</, 'the CFI verification date is shown in America/Denver too');
+  } finally { await s.close(); }
+}));
+
+pgTest('single-rule (PR #59) awards: the sponsor sees the three dates only; no solo time, aircraft, airports, remarks, corrections or other logbook details (JSON and HTML), before and after payout', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const r = await s.api('sponsor', 'POST', '/api/v2/scholarship/awards', { title: 'First-solo scholarship (sample)', cfiAccountId: s.accts.cfiAssigned.id, payeeId: SAMPLE_PAYEE.id,
+      startsOn: AWARD.startsOn, endsOn: AWARD.endsOn, amount: '5000', percent: '20', milestone: 'first_solo', soloRule: 'any_solo' });
+    assert.equal(r.status, 201);
+    assert.equal((await s.api('student', 'POST', '/api/v2/scholarship/redeem', { code: r.body.inviteCode })).status, 200);
+    const other = await logLesson(s, '2026-11-17', { remarks: 'OTHER-FLIGHT-REMARK', from: 'SMPL7', to: 'SMPL8', aircraftId: 'SAMPLE-B3' });
+    const solo = await logLesson(s, '2026-12-03', { dual: 0, solo: 1.4, remarks: 'SOLO-REMARK-PRIVATE', from: 'SMPL5', to: 'SMPL6', aircraftId: 'SAMPLE-B2' });
+    const url = '/api/v2/scholarship/awards/' + r.body.id;
+    const secrets = [other.id, solo.id, 'OTHER-FLIGHT-REMARK', 'SOLO-REMARK-PRIVATE', 'SMPL5', 'SMPL6', 'SMPL7', 'SMPL8', 'SAMPLE-B2', 'SAMPLE-B3', '2026-11-17',
+      'Solo time', '1.4 h', 'Evidence commitment', 'Confirmed at', 'entrySoloTenths', 'evidenceSha256', '"record"', 'attestedBy', 'Logbook correction history', 'data-correction'];
+    const check = async (label, dates) => {
+      const api = await s.call('sponsor', 'GET', url); const apiText = await api.text();
+      const html = (await page(s, 'sponsor', { id: r.body.id })).text;
+      const j = JSON.parse(apiText);
+      assert.deepEqual(j.installment.dates, dates, label);
+      for (const t of secrets) { assert.ok(!apiText.includes(t), label + ': sponsor JSON leaks ' + t); assert.ok(!html.includes(t), label + ': sponsor page leaks ' + t); }
+      if (dates.achievementDate) {
+        assert.ok(html.includes('data-date="achievement">' + dates.achievementDate + '<'), label);
+        assert.ok(html.includes('data-date="verification">' + dates.verificationDate + '<'), label);
+        assert.ok(html.includes('data-date="payment">' + (dates.paymentDate || '—') + '<'), label);
+      }
+      return j;
+    };
+    await check('before confirmation', { achievementDate: null, verificationDate: null, paymentDate: null });
+    const c = await s.api('cfiAssigned', 'POST', url + '/confirm', { entryId: solo.id });
+    assert.equal(c.status, 201, JSON.stringify(c.body));
+    let j = await check('payable', { achievementDate: '2026-12-03', verificationDate: TODAY, paymentDate: null });
+    assert.ok(j.award.createdAt === undefined);
+    const spHtml = (await page(s, 'sponsor', { id: r.body.id })).text;
+    assert.match(spHtml, new RegExp('data-payout-installment="' + c.body.installment.id + '"'), 'the sponsor can still record the payout');
+    // the student corrects the solo entry (solo 1.4 -> 1.6) and edits remarks: correction history is not for the sponsor
+    assert.equal((await s.api('student', 'PUT', '/api/cockpit/entries/' + solo.id, { solo: 1.6, remarks: 'CORRECTED-REMARK-PRIVATE' })).status, 200);
+    await check('after a correction', { achievementDate: '2026-12-03', verificationDate: TODAY, paymentDate: null });
+    const p = await s.api('sponsor', 'POST', url + '/installments/' + c.body.installment.id + '/payout', PAY);
+    assert.equal(p.status, 201, JSON.stringify(p.body));
+    j = await check('paid', { achievementDate: '2026-12-03', verificationDate: TODAY, paymentDate: TODAY });
+    assert.equal(j.installment.payout.referenceNote, PAY.reference, 'the sponsor keeps their own payment record');
+    // student and CFI views are unchanged: they still see the solo time, entry id and evidence
+    for (const who of ['student', 'cfiAssigned']) {
+      const v = await s.api(who, 'GET', url);
+      assert.equal(v.body.installment.record.entryId, solo.id, who);
+      assert.equal(v.body.installment.record.entrySoloTenths, 14, who + ': the solo time captured at confirmation');
+      assert.ok((await page(s, who, { id: r.body.id })).text.includes('Solo time'), who + ' page still shows the solo time');
+    }
+  } finally { await s.close(); }
+}));
+
+pgTest('a paid milestone keeps its original three dates after a later edit and a CFI re-check with a replacement lesson on a different date (JSON and HTML); the append-only history keeps both confirmations', () => withSchema(async (pool) => {
+  const s = await boot(pool);
+  try {
+    const award = await createScheduleAward(s, { amount: '500', schedule: [{ kind: 'onboarding', amountCents: 10000 }, { kind: 'cumulative_lessons', targetCount: 2, amountCents: 40000 }] });
+    const [m0, m1] = award.schedule.map((m) => m.id);
+    const a = await logLesson(s, '2026-11-03'), b = await logLesson(s, '2026-11-04'), c = await logLesson(s, '2026-11-21');
+    assert.equal((await s.api('cfiAssigned', 'POST', msUrl(award, m0, 'confirm'), {})).status, 201);
+    assert.equal((await s.api('cfiAssigned', 'POST', msUrl(award, m1, 'confirm'), { entryIds: [a.id, b.id] })).status, 201);
+    // an UNPAID milestone: after an edit and a re-check with a different lesson, the achievement date may change
+    const award2 = await createScheduleAward(s, { amount: '500', schedule: [{ kind: 'onboarding', amountCents: 10000 }, { kind: 'cumulative_lessons', targetCount: 2, amountCents: 40000 }] }, 'studentTwo');
+    const u1 = award2.schedule[1].id;
+    const x = await logLesson(s, '2026-11-03', {}, 'studentTwo'), y = await logLesson(s, '2026-11-04', {}, 'studentTwo'), z = await logLesson(s, '2026-11-21', {}, 'studentTwo');
+    assert.equal((await s.api('cfiAssigned', 'POST', msUrl(award2, award2.schedule[0].id, 'confirm'), {})).status, 201);
+    assert.equal((await s.api('cfiAssigned', 'POST', msUrl(award2, u1, 'confirm'), { entryIds: [x.id, y.id] })).status, 201);
+    assert.equal((await s.api('studentTwo', 'PUT', '/api/cockpit/entries/' + y.id, { dual: 0 })).status, 200);
+    assert.equal((await view(s, 'sponsor', award2)).body.schedule[1].dates.achievementDate, '2026-11-04');
+    assert.equal((await s.api('cfiAssigned', 'POST', msUrl(award2, u1, 'recheck'), { entryIds: [x.id, z.id] })).status, 201);
+    assert.equal((await view(s, 'sponsor', award2)).body.schedule[1].dates.achievementDate, '2026-11-21', 'unpaid: the re-check can change the achievement date');
+
+    // the PAID milestone
+    const orig = { achievementDate: '2026-11-04', verificationDate: TODAY, paymentDate: TODAY };
+    assert.equal((await s.api('sponsor', 'POST', msUrl(award, m1, 'payout'), PAY)).status, 201);
+    const before = await view(s, 'sponsor', award);
+    assert.deepEqual(before.body.schedule[1].dates, orig);
+    const paidVerification = (await pool.query('SELECT verification_id FROM scholarship_disbursements WHERE milestone_id = $1', [m1])).rows[0].verification_id;
+    const checkOriginal = async (label) => {
+      const sp = await view(s, 'sponsor', award);
+      assert.deepEqual(sp.body.schedule[1].dates, orig, label + ': JSON');
+      const html = (await page(s, 'sponsor', award)).text;
+      const li = html.slice(html.indexOf('data-milestone="' + m1 + '"'), html.indexOf('</li>', html.indexOf('data-milestone="' + m1 + '"')));
+      assert.ok(li.includes('data-date="achievement">2026-11-04<'), label + ': HTML achievement date');
+      assert.ok(li.includes('data-date="verification">' + TODAY + '<'), label + ': HTML verification date');
+      assert.ok(li.includes('data-date="payment">' + TODAY + '<'), label + ': HTML payment date');
+      assert.ok(!li.includes('2026-11-21'), label + ': the replacement lesson date is not shown');
+      return sp;
+    };
+    // later edit invalidates the paid evidence
+    assert.equal((await s.api('student', 'DELETE', '/api/cockpit/entries/' + b.id)).status, 200);
+    let sp = await checkOriginal('paid evidence deleted');
+    assert.equal(sp.body.schedule[1].state, 'paid'); assert.equal(sp.body.schedule[1].updatedAfterPayout, true);
+    // the CFI re-checks with a replacement lesson on a different date
+    assert.equal((await s.api('cfiAssigned', 'POST', msUrl(award, m1, 'recheck'), { entryIds: [a.id, c.id] })).status, 201);
+    sp = await checkOriginal('after the re-check');
+    assert.equal(sp.body.schedule[1].updatedAfterPayout, true);
+    // internal history: original confirmation + re-check, append-only; the disbursement still points at the original
+    const hist = (await pool.query('SELECT id, supersedes_id, entry_ids FROM scholarship_milestone_verifications WHERE milestone_id = $1 ORDER BY confirmed_at, id', [m1])).rows;
+    assert.equal(hist.length, 2);
+    assert.equal(hist[0].id, paidVerification); assert.equal(hist[0].supersedes_id, null); assert.deepEqual([...hist[0].entry_ids].sort(), [a.id, b.id].sort());
+    assert.equal(hist[1].supersedes_id, paidVerification); assert.deepEqual([...hist[1].entry_ids].sort(), [a.id, c.id].sort());
+    const sv = await view(s, 'student', award);
+    assert.deepEqual(sv.body.schedule[1].verification.entryIds.slice().sort(), [a.id, c.id].sort(), 'the student sees the latest (re-checked) evidence');
+    await assert.rejects(pool.query('DELETE FROM scholarship_milestone_verifications WHERE id = $1', [paidVerification]), /append_only|foreign key|violates/);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM scholarship_disbursements WHERE milestone_id = $1', [m1])).rows[0].n, 1);
   } finally { await s.close(); }
 }));

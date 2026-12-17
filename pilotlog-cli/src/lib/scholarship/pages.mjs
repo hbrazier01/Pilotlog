@@ -7,7 +7,7 @@
 import { shellStart, shellEnd, registerPageCss } from "../cockpit/chrome.mjs";
 import { SOLO_RULES, DEFAULT_SOLO_RULE, STATE_LABELS, formatMoney, formatBp, ruleSentence, parsePercentToBp, installmentCents, qualifyingEntriesForRule, soloTenths,
   MILESTONE_KINDS, MILESTONE_STATE_LABELS, SAMPLE_FIVE_MILESTONE_SCHEDULE, PAYOUT_METHOD_LABELS, milestoneLabel, dualTenths,
-  RECHECK_REASONS, UPDATED_AFTER_PAYOUT_LABEL, PAYOUT_TIME_ZONE, zonedDate } from "../../../../public/js/scholarship/terms.js";
+  sponsorInstallmentDates, RECHECK_REASONS, UPDATED_AFTER_PAYOUT_LABEL, PAYOUT_TIME_ZONE, zonedDate } from "../../../../public/js/scholarship/terms.js";
 
 export const SCHOLARSHIP_JS = "/js/scholarship/scholarship.js";
 
@@ -252,20 +252,30 @@ export function renderAward(esc, { user, view }) {
         : '<div class="sc-amt" id="scAmount" data-amount-kind="potential"><span class="sc-amtlbl">Potential installment</span>' + esc(formatMoney(amount)) + "</div>")
     + '<p class="dim mono">' + esc(formatMoney(award.amountCents)) + " × " + esc(rule ? formatBp(rule.percentBp) : "—") + " = " + esc(formatMoney(amount)) + "</p>"
     + "<p>" + stateBadge(esc, state) + "</p>" + steps(esc, state) + notes;
-  if (inst) {
-    const rows = [["Earned by", names[inst.earnedBy] || "—"]];
-    if (relation !== "sponsor") rows.push(["Evidence: entry id", inst.entryId]);
+  if (inst && relation === "sponsor") {
+    // PRIVACY: three dates only (America/Denver); no solo time, entry id, evidence commitment or confirmation timestamps.
+    const dates = sponsorInstallmentDates(inst, view.disbursement);
+    const dd = (x) => (x ? esc(x) : "—");
+    instHtml += '<p class="dim" id="scPrivacy">You see the status and, once the CFI confirms, three dates: when the solo was achieved, when the CFI verified it, and when it was paid. The student\'s logbook stays private.</p>'
+      + '<dl class="sc-kv sc-dates" data-sponsor-dates><dt>Achievement date</dt><dd data-date="achievement">' + dd(dates.achievementDate)
+      + '</dd><dt>CFI verification date</dt><dd data-date="verification">' + dd(dates.verificationDate)
+      + '</dd><dt>Payment date</dt><dd data-date="payment">' + dd(dates.paymentDate) + "</dd></dl>"
+      + kv(esc, [["Payable amount", formatMoney(inst.payableCents)], ["Payee", payee ? payee.name : "—"],
+        ["Status", view.disbursement ? "Paid (recorded by the sponsor; paid outside PilotLog)" : "Payable (recorded, not paid)"]]);
+    if (view.disbursement) instHtml += receiptHtml(esc, relation, view.disbursement, names);
+    else if (!replaced) instHtml += payoutForm(esc, { installmentId: inst.id, amountCents: inst.payableCents, startsOn: award.startsOn, confirmedOn: zonedDate(inst.confirmedAt) });
+  } else if (inst) {
+    const rows = [["Earned by", names[inst.earnedBy] || "—"], ["Evidence: entry id", inst.entryId]];
     rows.push(["Qualifying flight date", inst.entryDate], ["Solo time", hours(inst.entrySoloTenths)], ["Confirmed by (CFI)", names[inst.confirmedBy] || "—"], ["Confirmed at", utc(inst.confirmedAt)]);
     if (inst.soloRule === "first_ever_solo") rows.push(["First-ever solo attested by", (names[inst.attestedBy] || "—") + " at " + utc(inst.attestedAt)]);
     rows.push(["Payable amount", formatMoney(inst.payableCents)], ["Payee", payee ? payee.name : "—"],
       ["Status", view.disbursement ? "Paid (recorded by the sponsor; paid outside PilotLog)" : "Payable (recorded, not paid)"], ["Evidence commitment", inst.evidenceSha256]);
     instHtml += '<div class="sc-wrap">' + kv(esc, rows) + "</div>";
     if (view.disbursement) instHtml += receiptHtml(esc, relation, view.disbursement, names);
-    else if (relation === "sponsor" && !replaced) instHtml += payoutForm(esc, { installmentId: inst.id, amountCents: inst.payableCents, startsOn: award.startsOn });
   } else if (replaced) {
     instHtml += '<p class="dim">Nothing more can happen on this award: it can\'t be confirmed, and no installment will be recorded for it.</p>';
   } else if (relation === "sponsor") {
-    instHtml += '<p class="dim" id="scPrivacy">You see the progress state only. The student\'s logbook stays private; once the CFI confirms, you see the one qualifying flight\'s date and solo time.</p>';
+    instHtml += '<p class="dim" id="scPrivacy">You see the progress state only. The student\'s logbook stays private; once the CFI confirms, you see three dates: when the solo was achieved, when the CFI verified it, and when it was paid.</p>';
     if (state === "conflict") {
       instHtml += '<div class="sc-note stop" role="note" id="scConflictSponsor"><b>Doesn\'t meet this award\'s rule.</b> The recipient has been asked to review their record. This status updates by itself as soon as the record meets the rule. No flight details are shown here.</div>';
     }
@@ -407,9 +417,9 @@ function sponsorDatesHtml(esc, dates, d) {
 
 function receiptHtml(esc, relation, d, names) {
   if (relation === "sponsor") {
+    // single-rule awards: the payment date is one of the three dates above; method + reference are the sponsor's own record
     return '<div class="sc-receipt" data-receipt="' + esc(d.id) + '"><b>Paid ' + esc(formatMoney(d.amountCents)) + "</b> by " + esc(PAYOUT_METHOD_LABELS[d.method] || d.method)
-      + " on " + esc(d.paymentDate) + " · reference: " + esc(d.referenceNote) + "<br>Manual USD payout recorded " + esc(utc(d.paidAt)) + " by " + esc(names[d.recordedBy] || "the sponsor")
-      + ". Paid outside PilotLog.</div>";
+      + " · reference: " + esc(d.referenceNote) + ". Recorded by the sponsor; paid to the school outside PilotLog.</div>";
   }
   return '<div class="sc-receipt" data-receipt><b>Paid ' + esc(formatMoney(d.amountCents)) + "</b> on " + esc(d.paymentDate) + " (recorded by the sponsor; paid to the school outside PilotLog).</div>";
 }

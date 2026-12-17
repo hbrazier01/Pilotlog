@@ -338,7 +338,10 @@ export function createMilestoneOps({ pool, tx, logEvent, loadAward, recipientEnt
     if (sponsor) {
       for (const m of milestones) {
         const first = verifications.find((x) => x.milestoneId === m.id && !x.supersedesId) || null;
-        sponsorDates[m.id] = sponsorMilestoneDates(m, vByM[m.id] || null, first, dByM[m.id] || null);
+        const d = dByM[m.id] || null;
+        // paid: anchor to the verification the disbursement was paid against, so later edits/re-checks keep the original dates
+        const paidAgainst = d ? verifications.find((x) => x.id === d.verificationId) || null : null;
+        sponsorDates[m.id] = sponsorMilestoneDates(m, paidAgainst || vByM[m.id] || null, first, d);
       }
     }
     return {
