@@ -168,6 +168,7 @@ ${renderNav(esc, { active: 'import', demo, user, timeZone: settings?.timeZone ||
   <div class="im-flag gr" role="status"><i>✓</i><span id="imDoneText"></span></div>
   <div class="im-act">
     <a class="btn" id="imDoneLink" href="/cockpit/logbook${q}">Open Logbook →</a>
+    <a class="btn ghost" id="imSnapLink" href="/backups" hidden>View tamper-evident backup →</a>
     <button class="btn ghost" id="imUndoLast" type="button">Undo this import</button>
     <button class="btn ghost" id="imAgain" type="button">Import another file</button>
   </div>

@@ -1,0 +1,8 @@
+{
+  "version": 3,
+  "file": "index.js",
+  "sourceRoot": "../../",
+  "sources": ["airlog.compact", "compiler/zkir-v3-library.compact"],
+  "names": [],
+  "mappings": ";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;EAYA;;;;;;;;;;MAoCA,AAAA,WAmBC;;;;;cAnB0B,YAAqB;cAAE,YAAoB;;;;;;;;;;;;;;;;;;;;;;;;;yCAA3C,YAAqB,+BAAE,YAAoB;;;;;;;;;mDAA3C,YAAqB;mDAAE,YAAoB;;;;OAmBrE;MAKD,AAAA,QAGC;;;;;cAHuB,SAAiB;;;;;;;;;;;;;;;;;;yCAAjB,SAAiB;;;;;;;;;gDAAjB,SAAiB;;;;OAGxC;MAKD,AAAA,cAGC;;;;;;;;;;;;;;;;;;;;;;;OAAA;;;;;;;;;;;;GACA;EAxED;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAmBA;;;;;;;;;;yEAAqD;IAGrD;;;;;;;;;;yEAAmD;;;;;;;GAkDlD;ECpFD,AAAA;;;;;;;;EDgDA,AAAA,oBAmBC,4BAnB0B,YAAqB,EAAE,YAAoB;UAC9D,QAAuB;UAGvB,aAA2B;UAC3B,IAEa,2BAFE;;;;;;;;;;;gKAA4B,aAAW;;;;8GAA5B;;yCAC5B;;;;;;;;;;;;;;oIAA4B,aAAW;;;8GAA5B;;;UAGT,OAIL,YAHQ,QAAM;kCACD,YAAU;kCACV,YAAU;IAGxB;;;;;;;;;;2HAA2B,IAAE;;;2HAAY,OAAK;;;wEAApC;UACV,KAAW;;;;;qBAAyC,IAAE;IAAtD;;;;;;;;;;2HAA4B,aAAW;;;2HAAvC,KAAW;;;wEAAA;WAEJ,IAAE;GACV;EAKD,AAAA,iBAGC,4BAHuB,SAAiB;oDAChC;;;;;;;;;;;2KAA2B,SAAO;;;;yHAAxB;;mCACV;;;;;;;;;;;;;;8HAA2B,SAAO;;;wGAAxB;GAClB;EAKD,AAAA,uBAGC;UAFO,aAA2B;mCAC1B;;;;;;;;;;;;;;8HAA4B,aAAW;;;wGAA5B;GACnB;;;;;;;;;;;;;;;;IApDD;;;;;uCAAA;;;;;;;;;;;;;;;;4GAAqD;;;;;;uCAArD;;;;;;;;;;;;4GAAqD;;;;;;;;;;;;;;uCAArD;;;;;;;;;;;;;;;4GAAqD;;;;;;;;;;;;;;uCAArD;;;;;;;;;;;;;;;;;4GAAqD;;;;;;;;;KAAA;IAGrD;;;;;uCAAA;;;;;;;;;;;;;;;;4GAAmD;;;;;;uCAAnD;;;;;;;;;;;;4GAAmD;;;;;;;;;;;;;;uCAAnD;;;;;;;;;;;;;;;4GAAmD;;;;;;;;;;;;;;uCAAnD;;;;;;;;;;;;;;;;;4GAAmD;;;;;;;;;KAAA;;;;;;;;;;;;;;;;;;;;;;"
+}

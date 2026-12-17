@@ -50,7 +50,9 @@ export function studentUser(settings, studentId) {
   };
 }
 
-export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env, data: injected = null, countdown: injectedCountdown = null }) {
+// snapshots: the tamper-evident backup service (lib/snapshots/service.mjs), passed only when
+// PILOTLOG_ENABLE_SNAPSHOT_BACKUP is on. null (the default) leaves import and undo exactly as before.
+export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env, data: injected = null, countdown: injectedCountdown = null, snapshots = null }) {
   const data = injected ?? createStudentData(createStudentStore({ pool, env }));
   const countdownStore = injectedCountdown ?? (pool ? createCountdownStore({ pool }) : null);
   const st = (req) => (req.accountV2?.studentId ? { id: req.accountV2.studentId } : null);
@@ -179,6 +181,12 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
       if (result.status === 201) await data.saveEntries(s, result.entries);
     } catch (err) { lastImportAt.delete(s.id); throw err; }
     if (result.status !== 201) lastImportAt.delete(s.id);
+    // After a saved import: an append-only snapshot of the whole logbook. afterImport never throws, so a snapshot
+    // problem cannot turn a saved import into an error; anchoring is queued, never awaited.
+    if (result.status === 201 && snapshots) {
+      const snap = await snapshots.afterImport(s.id, result.body.batchId);
+      result.body = snap ? { ...result.body, snapshot: snap } : { ...result.body, snapshot: null, snapshotWarning: "Imported, but the backup snapshot could not be saved." };
+    }
     res.status(result.status).json(result.body);
   }));
   app.get(IMPORT_PATHS.batches, guard, wrap(async (req, res) => {
@@ -194,7 +202,9 @@ export function registerStudentRoutes(app, { pool, escapeHtml, env = process.env
     const result = undoImportBatch(await data.entries(s), batchId);
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     if (result.removed) await data.saveEntries(s, result.entries);
-    res.json({ ok: true, batchId: result.batchId, removed: result.removed, kept: result.kept, unsigned: true, batches: result.batches });
+    // Undo never deletes snapshots: when rows were removed it adds a new "after undo" snapshot (earlier ones stay).
+    const snapshot = result.removed && snapshots ? await snapshots.afterUndo(s.id, result.batchId) : undefined;
+    res.json({ ok: true, batchId: result.batchId, removed: result.removed, kept: result.kept, unsigned: true, batches: result.batches, ...(snapshot !== undefined ? { snapshot } : {}) });
   }));
   // ── Ramp Mode offline sync: verified flights from the device outbox become UNSIGNED logbook entries (idempotent per entry id) ──
   if (rampModeEnabled(env)) {

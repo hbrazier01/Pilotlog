@@ -36,6 +36,9 @@ import { closeLegacyWrites, legacyWriteWallet } from "./lib/accounts/legacyGuard
 import { registerStudentRoutes } from "./lib/accounts/studentRoutes.mjs";
 import { scholarshipEnabled } from "./lib/scholarship/flag.mjs";
 import { registerScholarshipRoutes } from "./lib/scholarship/routes.mjs";
+import { snapshotBackupEnabled } from "./lib/snapshots/flag.mjs";
+import { createSnapshotService } from "./lib/snapshots/service.mjs";
+import { registerSnapshotRoutes } from "./lib/snapshots/routes.mjs";
 import { registerRampRoutes } from "./lib/ramp/routes.mjs";
 import { IMPORT_JSON_LIMIT } from "./lib/logbook-import/service.mjs";
 import { registerSignInPages } from "./lib/accounts/signInPages.mjs";
@@ -1430,7 +1433,13 @@ app.use(express.json());
 // Accounts v2 sessions (PR-2): no-op unless PILOTLOG_ACCOUNTS_V2=true and DATABASE_URL is set.
 const accountsV2 = registerAccountsV2(app, { pool: getPool() });
 // Accounts v2 on: per-student cockpit/checkride/tracks/radio/usage + sign-in pages, mounted before the legacy routes.
-const studentScope = accountsV2.enabled ? registerStudentRoutes(app, { pool: getPool(), escapeHtml }) : null;
+// Tamper-evident logbook backup (PILOTLOG_ENABLE_SNAPSHOT_BACKUP, default off; needs accounts v2): snapshot after each
+// import/undo + the /backups pages. Midnight anchoring additionally needs PILOTLOG_ENABLE_MIDNIGHT_ANCHOR (test networks only).
+const snapshotService = accountsV2.enabled && snapshotBackupEnabled() ? createSnapshotService({ pool: getPool() }) : null;
+if (snapshotService) registerSnapshotRoutes(app, { pool: getPool(), escapeHtml, service: snapshotService });
+// Picks up anchor rows left pending by a restart (no-op unless anchoring is on and an adapter is available).
+if (snapshotService?.anchoring) snapshotService.ensureWorker().catch((err) => console.error("[snapshots] worker:", err.message));
+const studentScope = accountsV2.enabled ? registerStudentRoutes(app, { pool: getPool(), escapeHtml, snapshots: snapshotService }) : null;
 if (accountsV2.enabled) registerSignInPages(app, { escapeHtml });
 // Scholarship sponsor side (prototype): only with PILOTLOG_ENABLE_SCHOLARSHIP=true AND accounts v2. Off: nothing mounted (404).
 if (accountsV2.enabled && scholarshipEnabled()) registerScholarshipRoutes(app, { pool: getPool(), escapeHtml });
