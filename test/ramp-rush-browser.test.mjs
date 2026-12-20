@@ -71,13 +71,30 @@ test('Ramp Rush browser smoke: shift, full turn, misfuel strike, canvas marshal,
     st = await rr(page, (i) => window.__rampRush.state().aircraft.find((a) => a.id === i), id);
     assert.equal(st.outcome, 'onTime', 'serviced aircraft departed on time'); assert.ok(st.gone);
 
-    // 3) marshal by tapping the canvas: light jet → J2
+    // 3) verify default 2.5D Tower Cam, marshal by tapping the canvas in 2.5D (light jet → J2), then toggle 2D & Retro CRT
+    assert.equal(await rr(page, () => window.__rampRush.view().viewMode), '2.5d', 'defaults to 2.5D Tower Cam');
+    assert.equal(await rr(page, () => window.__rampRush.view().retro), false, 'Retro CRT defaults off');
     const jid = await rr(page, () => { const w = window.__rampRush; const id = w.spawn({ type: 'lightjet', quick: true }); w.select(id); return id; });
     const box = await (await page.$('#rrCanvas')).boundingBox();
-    // J2 centre in logical coords is (266, 240) on a 1000×640 canvas
-    await page.mouse.click(box.x + (266 / 1000) * box.width, box.y + (240 / 640) * box.height);
+    const j2Screen = await rr(page, () => window.__rampRush.project(266, 240, 0, '2.5d'));
+    await page.mouse.click(box.x + (j2Screen.x / 1000) * box.width, box.y + (j2Screen.y / 640) * box.height);
     st = await rr(page, (i) => window.__rampRush.state().aircraft.find((a) => a.id === i), jid);
-    assert.equal(st.spot, 'J2', 'canvas tap marshalled to J2');
+    assert.equal(st.spot, 'J2', '2.5D canvas tap marshalled to J2');
+
+    // Toggle to 2D Tactical and marshal another aircraft by tapping canvas at 2D world coords for J3 (426, 240)
+    await page.click('#rrViewBtn');
+    assert.equal(await rr(page, () => window.__rampRush.view().viewMode), '2d', 'toggled to 2D Tactical');
+    const jid2 = await rr(page, () => { const w = window.__rampRush; const id = w.spawn({ type: 'turboprop', quick: false }); w.select(id); return id; });
+    await page.mouse.click(box.x + (426 / 1000) * box.width, box.y + (240 / 640) * box.height);
+    st = await rr(page, (i) => window.__rampRush.state().aircraft.find((a) => a.id === i), jid2);
+    assert.equal(st.spot, 'J3', '2D canvas tap marshalled to J3');
+
+    // Toggle Retro Dither / CRT on and back off, and switch back to 2.5D
+    await page.click('#rrRetroBtn');
+    assert.equal(await rr(page, () => window.__rampRush.view().retro), true, 'Retro CRT enabled');
+    await page.click('#rrRetroBtn');
+    await page.click('#rrViewBtn');
+    assert.equal(await rr(page, () => window.__rampRush.view().viewMode), '2.5d', 'toggled back to 2.5D Tower Cam');
 
     // 4) run out the clock → debrief + best score saved
     await rr(page, () => window.__rampRush.fastForward(400));

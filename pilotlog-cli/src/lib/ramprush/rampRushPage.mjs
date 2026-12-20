@@ -64,7 +64,7 @@ ${renderNav(esc, { active: 'play', demo: ctx.demo, user: ctx.user, timeZone: ctx
 <section class="glass rr-setup" aria-label="Shift setup">
   <label>Shift<select id="rrLength"><option value="standard" selected>Ramp Shift · 3 min</option><option value="short">Short Shift · 2 min</option></select></label>
   <div class="rr-go"><button class="btn" type="button" id="rrStartBtn">Start shift ▸</button><button class="btn ghost" type="button" id="rrDemoBtn" title="Watch a lead line tech work a shift">Demo shift</button></div>
-  <div class="rr-ctl"><button class="btn ghost sm" type="button" id="rrSpeedBtn" aria-pressed="false" title="Speed (X)">1×</button><button class="btn ghost sm" type="button" id="rrPauseBtn" aria-pressed="false" title="Pause (Space / P)">❚❚ Pause</button></div>
+  <div class="rr-ctl"><button class="btn ghost sm" type="button" id="rrViewBtn" aria-pressed="true" title="Toggle 2.5D Tower Cam / 2D Tactical (V)">2.5D Tower</button><button class="btn ghost sm" type="button" id="rrRetroBtn" aria-pressed="false" title="Toggle Retro Dither / CRT look (D)">CRT Dither</button><button class="btn ghost sm" type="button" id="rrSpeedBtn" aria-pressed="false" title="Speed (X)">1×</button><button class="btn ghost sm" type="button" id="rrPauseBtn" aria-pressed="false" title="Pause (Space / P)">❚❚ Pause</button></div>
 </section>
 
 <section class="rr-stage">
@@ -76,7 +76,7 @@ ${renderNav(esc, { active: 'play', demo: ctx.demo, user: ctx.user, timeZone: ctx
       <span>COMBO <b id="rrCombo">×0</b></span>
       <span class="rr-strikes" id="rrStrikes" aria-label="Safety strikes"><i></i><i></i><i></i></span>
     </div>
-    <canvas id="rrCanvas" role="img" aria-label="Top-down FBO ramp with parking spots, fuel trucks, GPU cart and tug"></canvas>
+    <canvas id="rrCanvas" role="img" aria-label="FBO ramp in 2.5D Tower Cam or 2D Tactical view with hangars, control tower, parking spots, fuel trucks, GPU cart and tug"></canvas>
     <div class="rr-toast hidden" id="rrToast" role="alert"></div>
     <div class="rr-paused hidden" id="rrPaused">PAUSED · Space to resume</div>
     <div class="rr-debrief hidden" id="rrDebrief" role="dialog" aria-modal="true" aria-labelledby="rrDbTitle"></div>
@@ -100,7 +100,7 @@ ${renderNav(esc, { active: 'play', demo: ctx.demo, user: ctx.user, timeZone: ctx
     </div>
     <details class="rr-keys"><summary>Controls</summary><ul class="mono">
       <li><b>Tap</b> aircraft to select · tap a spot to marshal</li><li><b>Tab / N</b> next aircraft · <b>1–8</b> spot (queued)</li>
-      <li><b>C</b> chocks · <b>F</b> 100LL · <b>J</b> Jet-A · <b>G</b> GPU · <b>R</b> release</li><li><b>Space</b> pause · <b>X</b> 1×/2×</li></ul></details>
+      <li><b>C</b> chocks · <b>F</b> 100LL · <b>J</b> Jet-A · <b>G</b> GPU · <b>R</b> release</li><li><b>Space</b> pause · <b>X</b> 1×/2× · <b>V</b> 2.5D/2D · <b>D</b> CRT</li></ul></details>
     <div class="rr-log mono" id="rrLog" aria-label="Ramp radio log"></div>
   </aside>
 </section>
