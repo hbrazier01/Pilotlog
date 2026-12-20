@@ -10,7 +10,8 @@ import path from 'node:path';
 import express from 'express';
 import * as M from '../public/js/ramprush/model.js';
 import { autoplayAction } from '../public/js/ramprush/autoplay.js';
-import { hitTest, spotRect, aircraftPose, equipmentTargets, HOMES } from '../public/js/ramprush/render.js';
+import { hitTest, spotRect, aircraftPose, equipmentTargets, HOMES, VIEW_MODES, DEFAULT_VIEW_MODE, project, unproject, lightingAt, BAYER_4X4, W, H } from '../public/js/ramprush/render.js';
+import { PREFS_KEY, DEFAULT_PREFS, loadPrefs, savePrefs, normalizeViewMode } from '../public/js/ramprush/prefs.js';
 import { renderRampRushPage, RAMP_RUSH_CSP, RAMP_RUSH_HEADERS, rampRushScope, jsonIsland } from '../pilotlog-cli/src/lib/ramprush/rampRushPage.mjs';
 import { registerCockpitRoutes } from '../pilotlog-cli/src/cockpitRoutes.mjs';
 import { COCKPIT_NAV } from '../pilotlog-cli/src/lib/cockpit/chrome.mjs';
@@ -209,7 +210,7 @@ test('page markup: strict-CSP friendly (no inline script/style/handlers), data i
   for (const [, attrs] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) assert.ok(/\bsrc=/.test(attrs) || /type="application\/json"/.test(attrs), `inline executable script: ${attrs}`);
   assert.ok(!/<style\b/i.test(html)); assert.ok(!/\sstyle=/i.test(html)); assert.ok(!/\son[a-z]+=/i.test(html));
   assert.match(html, /<link rel="stylesheet" href="\/js\/ramprush\/ramprush.css">/); assert.match(html, /<script type="module" src="\/js\/ramprush\/game.js">/);
-  assert.match(html, /id="rrCanvas"/); assert.match(html, /data-act="fuel100"/); assert.match(html, /data-act="fuelJet"/); assert.match(html, /data-spot="J4"/);
+  assert.match(html, /id="rrCanvas"/); assert.match(html, /data-act="fuel100"/); assert.match(html, /data-act="fuelJet"/); assert.match(html, /data-spot="J4"/); assert.match(html, /id="rrViewBtn"/); assert.match(html, /id="rrRetroBtn"/);
   assert.equal(jsonIsland({ a: '</script>&' }), '{"a":"\\u003c/script\\u003e\\u0026"}');
   assert.equal(rampRushScope({ demo: true }), 'sample');
   const sc = rampRushScope({ user: { account: { signedIn: true, studentId: 'st_123' } } }); assert.match(sc, /^s[0-9a-f]{20}$/); assert.ok(!sc.includes('st_123'));
@@ -235,7 +236,7 @@ test('GET /play/ramp-rush: strict CSP + security headers, assets served', async 
     const html = await r.text(); assert.match(html, /RAMP RUSH/); assert.ok(!/\sstyle=/.test(html));
     assert.match(html, /href="\/play" data-play-link/);
     r = await fetch(s.base + '/play/ramp-rush?demo=1'); assert.equal(r.status, 200); assert.match(await r.text(), /"demo":true/);
-    for (const f of ['game.js', 'model.js', 'autoplay.js', 'render.js']) { r = await fetch(`${s.base}/js/ramprush/${f}`); assert.equal(r.status, 200, f); assert.match(r.headers.get('content-type'), /javascript/); }
+    for (const f of ['game.js', 'model.js', 'autoplay.js', 'render.js', 'prefs.js']) { r = await fetch(`${s.base}/js/ramprush/${f}`); assert.equal(r.status, 200, f); assert.match(r.headers.get('content-type'), /javascript/); }
     r = await fetch(s.base + '/js/ramprush/ramprush.css'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/);
     r = await fetch(s.base + '/play/chrome.css'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/); assert.match(await r.text(), /nav\.top/);
     assert.ok(!COCKPIT_NAV.some((n) => /ramp|\/play/.test(n.href)), 'concept nav unchanged');
@@ -243,8 +244,120 @@ test('GET /play/ramp-rush: strict CSP + security headers, assets served', async 
 });
 
 test('public-repo clean: no personal names, employer/club/airport names, or real tail numbers in Ramp Rush files', () => {
-  const files = ['public/js/ramprush/model.js', 'public/js/ramprush/autoplay.js', 'public/js/ramprush/render.js', 'public/js/ramprush/game.js', 'public/js/ramprush/ramprush.css',
+  const files = ['public/js/ramprush/model.js', 'public/js/ramprush/autoplay.js', 'public/js/ramprush/render.js', 'public/js/ramprush/prefs.js', 'public/js/ramprush/game.js', 'public/js/ramprush/ramprush.css',
     'pilotlog-cli/src/lib/ramprush/rampRushPage.mjs', 'scripts/ramp-rush-shots.mjs', 'docs/ramp-rush/README.md', 'test/ramp-rush-browser.test.mjs'];
   const banned = new RegExp(['hol' + 'land', 'bra' + 'zier', 'jet' + 'center', 'as' + 'pen', 'centen' + 'nial', 'K' + 'APA', 'K' + 'CFO', 'N27' + '2DS', 'N50' + '5JF', 'N64' + '8DS', 'N66' + '0PS', 'gis' + 'elle', 'hai' + 'lee', 'phil' + 'lip'].join('|'), 'i');
   for (const f of files) if (fs.existsSync(f)) assert.ok(!banned.test(fs.readFileSync(f, 'utf8')), f);
+});
+
+test('2.5D Tower Cam projection & unproject round-trip + hit-testing in 2.5D and 2D modes', () => {
+  assert.equal(DEFAULT_VIEW_MODE, VIEW_MODES.TOWER);
+  assert.equal(VIEW_MODES.TOWER, '2.5d');
+  assert.equal(VIEW_MODES.TACTICAL, '2d');
+
+  // Exact ground-plane round-trip across all spots and ramp landmarks
+  const pts = [
+    [0, 92], [500, 92], [1000, 92],
+    [880, 190], [950, 190], [860, 560], [940, 560],
+    ...M.SPOT_IDS.map((id) => { const r = spotRect(id); return [r.cx, r.cy]; }),
+  ];
+  for (const [wx, wy] of pts) {
+    const p25 = project(wx, wy, 0, '2.5d');
+    assert.ok(p25.x >= 0 && p25.x <= W && p25.y >= 0 && p25.y <= H, `2.5D point in bounds: (${wx},${wy}) -> (${p25.x},${p25.y})`);
+    const u25 = unproject(p25.x, p25.y, '2.5d');
+    assert.ok(Math.hypot(u25.x - wx, u25.y - wy) < 1e-8, `round-trip error too large at (${wx},${wy})`);
+
+    const p2d = project(wx, wy, 0, '2d');
+    assert.deepEqual({ x: p2d.x, y: p2d.y, scale: p2d.scale }, { x: wx, y: wy, scale: 1 });
+    assert.deepEqual(unproject(p2d.x, p2d.y, '2d'), { x: wx, y: wy });
+  }
+
+  // Elevation lifts screen y upward in 2.5D (smaller y) and is unchanged in 2D
+  const g = project(500, 300, 0, '2.5d');
+  const e = project(500, 300, 40, '2.5d');
+  assert.ok(e.y < g.y, 'positive wz lifts upward in 2.5D');
+  assert.equal(project(500, 300, 40, '2d').y, 300);
+
+  // Spot & aircraft hit-testing in both 2.5D and 2D modes
+  const s = quiet();
+  const a = parked(s, 'lightjet', 'J2');
+  const p = aircraftPose(s, a);
+  const scAc = project(p.x, p.y, 8, '2.5d');
+  assert.deepEqual(hitTest(s, scAc.x, scAc.y, '2.5d'), { kind: 'aircraft', id: a.id }, '2.5D hits parked aircraft');
+  assert.deepEqual(hitTest(s, p.x, p.y, '2d'), { kind: 'aircraft', id: a.id }, '2D hits parked aircraft');
+
+  for (const id of M.SPOT_IDS) {
+    if (id === 'J2') continue;
+    const r = spotRect(id);
+    const sp25 = project(r.cx, r.cy, 0, '2.5d');
+    assert.deepEqual(hitTest(s, sp25.x, sp25.y, '2.5d'), { kind: 'spot', id }, `2.5D hits spot ${id}`);
+    assert.deepEqual(hitTest(s, r.cx, r.cy, '2d'), { kind: 'spot', id }, `2D hits spot ${id}`);
+  }
+  assert.equal(hitTest(s, 500, 12, '2.5d'), null, 'sky click in 2.5D hits nothing');
+});
+
+test('dynamic time-of-day lighting transitions smoothly across Quiet Morning, Quick-Turn Rush, and Dusk/Night Peak', () => {
+  const morn = lightingAt(10, 180);
+  const rush = lightingAt(76, 180);
+  const dusk = lightingAt(118, 180);
+  const night = lightingAt(160, 180);
+
+  assert.equal(morn.phase, 'quiet');
+  assert.equal(rush.phase, 'rush');
+  assert.equal(dusk.phase, 'peak');
+  assert.equal(night.phase, 'peak');
+
+  // Quiet Morning: lights off, shorter shadows
+  assert.equal(morn.taxiLightsIntensity, 0);
+  assert.equal(morn.floodlightIntensity, 0);
+  assert.equal(morn.strobeIntensity, 0);
+  assert.equal(morn.lightbarIntensity, 0);
+
+  // Quick-Turn Rush: longer, more angled golden-hour shadows
+  assert.ok(rush.rushMix > 0.9, `rushMix=${rush.rushMix}`);
+  assert.ok(rush.shadowScale > morn.shadowScale, 'shadows lengthen in Quick-Turn Rush');
+  assert.ok(rush.sunVec.x > morn.sunVec.x, 'sun angle stretches shadows in Quick-Turn Rush');
+
+  // Dusk/Night Peak: smooth ramp to full night lighting
+  assert.ok(dusk.nightMix > 0 && dusk.nightMix < night.nightMix, 'smooth dusk transition');
+  assert.equal(night.nightMix, 1);
+  assert.equal(night.taxiLightsIntensity, 1);
+  assert.equal(night.floodlightIntensity, 1);
+  assert.equal(night.strobeIntensity, 1);
+  assert.equal(night.lightbarIntensity, 1);
+
+  // Accepts a state object directly
+  const st = M.createShift({ seed: 3 }); st.t = 155;
+  assert.equal(lightingAt(st).phase, 'peak');
+  assert.equal(lightingAt(st).taxiLightsIntensity, 1);
+
+  // Bayer 4x4 ordered-dither matrix sanity
+  assert.equal(BAYER_4X4.length, 16);
+  for (const v of BAYER_4X4) assert.ok(v >= -0.5 && v < 0.5);
+});
+
+test('UI preferences persistence: defaults, round-trip, validation, and unavailable localStorage fallback', () => {
+  assert.deepEqual(DEFAULT_PREFS, { viewMode: '2.5d', retro: false });
+  assert.equal(normalizeViewMode('2d'), '2d');
+  assert.equal(normalizeViewMode('2.5d'), '2.5d');
+  assert.equal(normalizeViewMode('bogus'), '2.5d');
+
+  // In-memory mock storage
+  const map = new Map();
+  const mem = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)) };
+  assert.deepEqual(loadPrefs(mem), { viewMode: '2.5d', retro: false });
+  assert.equal(savePrefs({ viewMode: '2d', retro: true }, mem), true);
+  assert.ok(map.has(PREFS_KEY));
+  assert.deepEqual(loadPrefs(mem), { viewMode: '2d', retro: true });
+
+  // Corrupt JSON & invalid values fall back cleanly
+  map.set(PREFS_KEY, '{bad json');
+  assert.deepEqual(loadPrefs(mem), { viewMode: '2.5d', retro: false });
+  map.set(PREFS_KEY, JSON.stringify({ viewMode: 'invalid', retro: 'yes' }));
+  assert.deepEqual(loadPrefs(mem), { viewMode: '2.5d', retro: false });
+
+  // Throwing / private-mode storage does not throw
+  const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  assert.deepEqual(loadPrefs(broken), { viewMode: '2.5d', retro: false });
+  assert.equal(savePrefs({ viewMode: '2d', retro: true }, broken), false);
 });

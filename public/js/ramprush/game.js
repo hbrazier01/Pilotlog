@@ -5,7 +5,8 @@
  */
 import * as M from './model.js';
 import { autoplayAction } from './autoplay.js';
-import { draw, hitTest, equipmentTargets, W, H } from './render.js';
+import { draw, hitTest, equipmentTargets, project, unproject, lightingAt, VIEW_MODES, W, H } from './render.js';
+import { loadPrefs, savePrefs, normalizeViewMode } from './prefs.js';
 
 const $ = (id) => document.getElementById(id);
 const errors = [];
@@ -19,9 +20,14 @@ function loadStore() { try { const v = JSON.parse(localStorage.getItem(STORE_KEY
 function saveStore(s) { try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch { /* private mode */ } }
 
 const canvas = $('rrCanvas'); const ctx = canvas.getContext('2d');
+const retroCanvas = (() => { try { const c = document.createElement('canvas'); return c && typeof c.getContext === 'function' ? c : null; } catch { return null; } })();
+const prefs = loadPrefs();
+let viewMode = prefs.viewMode;
+let retro = prefs.retro;
+
 let state = M.createShift({ seed: 1 }); state.done = false;
 let running = false, paused = false, speed = 1, demo = false, selectedId = null, lastTs = 0, nextAuto = 0, recorded = false;
-let toastUntil = 0, flash = null; const eqPos = {};
+let toastUntil = 0, flash = null, hoverSpot = null, visT = 0; const eqPos = {};
 
 function fit() {
   const r = canvas.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -39,11 +45,41 @@ function renderBest() {
   $('rrBestMeta').textContent = s.best ? `${s.best.rank} · ${s.best.onTime} on time` : 'Work a shift to set one';
 }
 
+function syncPrefsUi() {
+  const vb = $('rrViewBtn');
+  if (vb) {
+    const tower = viewMode === VIEW_MODES.TOWER;
+    vb.textContent = tower ? '2.5D Tower' : '2D Tactical';
+    vb.setAttribute('aria-pressed', String(tower));
+  }
+  const rb = $('rrRetroBtn');
+  if (rb) {
+    rb.setAttribute('aria-pressed', String(retro));
+  }
+  const wrap = document.querySelector('.rr-canvas-wrap');
+  if (wrap && wrap.classList) wrap.classList.toggle('retro-on', retro);
+}
+
+function setViewMode(mode, persist = true) {
+  viewMode = normalizeViewMode(mode);
+  hoverSpot = null;
+  if (persist) savePrefs({ viewMode, retro });
+  syncPrefsUi();
+  return viewMode;
+}
+
+function setRetro(on, persist = true) {
+  retro = !!on;
+  if (persist) savePrefs({ viewMode, retro });
+  syncPrefsUi();
+  return retro;
+}
+
 function start({ demo: isDemo = false, length = null, seed = null } = {}) {
   const len = length || $('rrLength').value || 'standard';
   const sd = seed ?? (isDemo ? 7 : (Date.now() ^ (performance.now() * 1000)) >>> 0);
   state = M.createShift({ seed: sd, length: len });
-  running = true; paused = false; demo = !!isDemo; selectedId = null; recorded = false; nextAuto = 0; flash = null;
+  running = true; paused = false; demo = !!isDemo; selectedId = null; recorded = false; nextAuto = 0; flash = null; hoverSpot = null;
   $('rrDebrief').classList.add('hidden'); $('rrPaused').classList.add('hidden'); $('rrPauseBtn').setAttribute('aria-pressed', 'false');
   toast(isDemo ? 'DEMO SHIFT · watch the lead line tech' : 'SHIFT START · Quiet Morning', 'good');
   return state;
@@ -110,12 +146,10 @@ function updatePanel(force = false) {
   $('rrSelPlacard').textContent = a ? `${a.fuel} ONLY` : '—';
   const svc = $('rrSelSvc'); svc.replaceChildren();
   if (a) {
-    const add = (label, done, todo = !done) => { const s = document.createElement('span'); s.textContent = label; s.className = done ? 'done' : todo ? 'todo' : ''; svc.append(s); };
-    add('Spot' + (a.spot ? ' ' + a.spot : ''), a.phase === 'parked' || a.phase === 'tow');
-    add('Chocks & cones', a.chocked || a.phase === 'taxiOut');
-    add(a.fueling ? `Fueling ${a.fuel}…` : `Fuel ${a.fuel}`, a.fueled);
-    if (a.needsGpu) add(a.gpu === 'on' ? 'GPU ON (stow before release)' : 'GPU', a.gpuDone && a.gpu !== 'on');
-    if (a.needsTow) add('Tow / pushback', a.towed);
+    const add = (label, done) => { const s = document.createElement('span'); s.textContent = label; if (done) s.className = 'done'; svc.append(s); };
+    add('CHOCKS', a.chocked); add(a.fuel, a.fueled);
+    if (a.needsGpu) add(a.gpu === 'on' ? 'GPU ON' : 'GPU', a.gpuDone && a.gpu !== 'on');
+    if (a.needsTow) add('PUSHBACK', a.towed);
   }
   const step = a ? M.nextStep(state, a) : null;
   const HINT = { marshal: 'Marshal to a spot — green spots fit.', wait: 'Working…', chock: 'Set chocks & cones (C).', fuel: `Check the placard: fuel with the ${a?.fuel} truck.`, gpu: 'Connect the GPU (G).', gpuOff: 'Stow the GPU before release (G).', release: a?.needsTow ? 'Ready — pushback with the tug (R).' : 'Ready — release (R).' };
@@ -185,13 +219,14 @@ function tick(dtSim) {
 
 function frame(ts) {
   const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0; lastTs = ts;
+  visT += dt;
   if (running && !paused) tick(dt * speed);
   // smooth equipment movement (visual only)
   const tgt = equipmentTargets(state);
   for (const k of Object.keys(tgt)) { const p = eqPos[k] || (eqPos[k] = { x: tgt[k].x, y: tgt[k].y }); const f = Math.min(1, dt * 6); p.x += (tgt[k].x - p.x) * f; p.y += (tgt[k].y - p.y) * f; }
   const sx = canvas.width / W, sy = canvas.height / H;
   ctx.setTransform(sx, 0, 0, sy, 0, 0);
-  draw(ctx, state, { selectedId, eq: eqPos, flash });
+  draw(ctx, state, { selectedId, eq: eqPos, flash, mode: viewMode, retro, hoverSpot, visT, retroCanvas });
   updateHud(); updatePanel();
   if (toastUntil && performance.now() > toastUntil) { $('rrToast').classList.add('hidden'); toastUntil = 0; }
   requestAnimationFrame(frame);
@@ -200,15 +235,29 @@ function frame(ts) {
 function setPaused(v) { paused = !!v && running && !state.done; $('rrPaused').classList.toggle('hidden', !paused); $('rrPauseBtn').setAttribute('aria-pressed', String(paused)); }
 function setSpeed(v) { speed = v === 2 ? 2 : 1; $('rrSpeedBtn').textContent = speed + '×'; $('rrSpeedBtn').setAttribute('aria-pressed', String(speed === 2)); }
 
+function canvasCoords(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+}
+
 // input
 canvas.addEventListener('pointerdown', (e) => {
-  const r = canvas.getBoundingClientRect(); const x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
-  const hit = hitTest(state, x, y); if (!hit) return;
+  const { x, y } = canvasCoords(e);
+  const hit = hitTest(state, x, y, viewMode); if (!hit) return;
   const a = selected();
   if (hit.kind === 'spot' && a && a.phase === 'queued') act('marshal', a.id, hit.id);
   else if (hit.kind === 'aircraft') { selectedId = hit.id; updatePanel(true); }
   else if (hit.kind === 'spot') { const occ = M.occupant(state, hit.id); if (occ) { selectedId = occ.id; updatePanel(true); } }
 });
+canvas.addEventListener('pointermove', (e) => {
+  const a = selected();
+  if (!a || a.phase !== 'queued') { hoverSpot = null; return; }
+  const { x, y } = canvasCoords(e);
+  const hit = hitTest(state, x, y, viewMode);
+  hoverSpot = hit && hit.kind === 'spot' ? hit.id : null;
+});
+canvas.addEventListener('pointerleave', () => { hoverSpot = null; });
+
 $('rrList').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) { selectedId = Number(b.dataset.id); updatePanel(true); } });
 $('rrSpots').addEventListener('click', (e) => { const b = e.target.closest('[data-spot]'); if (b) act('marshal', selectedId, b.dataset.spot); });
 document.querySelector('.rr-actions').addEventListener('click', (e) => {
@@ -220,12 +269,17 @@ $('rrStartBtn').addEventListener('click', () => start());
 $('rrDemoBtn').addEventListener('click', () => start({ demo: true }));
 $('rrPauseBtn').addEventListener('click', () => setPaused(!paused));
 $('rrSpeedBtn').addEventListener('click', () => setSpeed(speed === 2 ? 1 : 2));
+if ($('rrViewBtn')) $('rrViewBtn').addEventListener('click', () => setViewMode(viewMode === VIEW_MODES.TOWER ? VIEW_MODES.TACTICAL : VIEW_MODES.TOWER));
+if ($('rrRetroBtn')) $('rrRetroBtn').addEventListener('click', () => setRetro(!retro));
+
 document.addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('select,input,textarea')) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase(); const a = selected();
   if (k === ' ' || k === 'p') { e.preventDefault(); setPaused(!paused); return; }
   if (k === 'x') { setSpeed(speed === 2 ? 1 : 2); return; }
+  if (k === 'v') { setViewMode(viewMode === VIEW_MODES.TOWER ? VIEW_MODES.TACTICAL : VIEW_MODES.TOWER); return; }
+  if (k === 'd') { setRetro(!retro); return; }
   if (k === 'tab' || k === 'n') { e.preventDefault(); cycle(e.shiftKey ? -1 : 1); return; }
   if (!running || paused) return;
   if (a && a.phase === 'queued' && /^[1-8]$/.test(k)) { act('marshal', a.id, M.SPOT_IDS[Number(k) - 1]); return; }
@@ -233,15 +287,19 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'g') act('gpu'); else if (k === 'r') act('release');
 });
 
-fit(); renderBest(); updatePanel(true); requestAnimationFrame(frame);
+fit(); renderBest(); syncPrefsUi(); updatePanel(true); requestAnimationFrame(frame);
 if (new URLSearchParams(location.search).get('autoplay') === '1') start({ demo: true });
 
 window.__rampRush = Object.freeze({
-  start, act, setPaused, setSpeed, cycle,
+  start, act, setPaused, setSpeed, cycle, setViewMode, setRetro,
   select(id) { selectedId = id; updatePanel(true); },
+  setHoverSpot(spotId) { hoverSpot = spotId || null; },
+  project: (wx, wy, wz = 0, mode = viewMode) => project(wx, wy, wz, mode),
+  unproject: (sx, sy, mode = viewMode) => unproject(sx, sy, mode),
+  lighting: () => lightingAt(state),
   state: () => JSON.parse(JSON.stringify(state)),
   summary: () => M.summary(state),
-  view: () => ({ running, paused, speed, demo, selectedId }),
+  view: () => ({ running, paused, speed, demo, selectedId, viewMode, retro }),
   /** Advance the simulation instantly by `sec` simulated seconds (demo autoplay still acts). */
   fastForward(sec) { let left = sec; while (left > 0 && running && !state.done) { const h = Math.min(0.25, left); tick(h); left -= h; } updatePanel(true); updateHud(); },
   spawn(opts) { const a = M.spawnAircraft(state, opts); updatePanel(true); return a.id; },
