@@ -1,0 +1,96 @@
+# Local Midnight standalone stack (node + indexer + proof server) for PilotLog's tamper-evident backup anchoring.
+# Copied from midnight-js v5.0.3 testkit-js/compose.yml. Changes: host networking (the services listen on 127.0.0.1-reachable
+# ports 9944 node, 8088 indexer, 6300 proof server; bridge networking had no outbound access on the dev box, and the proof
+# server must download its public parameters from srs.midnight.network), and the indexer points at ws://127.0.0.1:9944.
+# Network id 'undeployed' (a private dev chain). The indexer APP__INFRA__SECRET below is upstream's public test value.
+services:
+  proof-server:
+    image: "midnightntwrk/proof-server:${PROOF_SERVER_VERSION}"
+    container_name: proof-server_$TESTCONTAINERS_UID
+    command: ['midnight-proof-server']
+    network_mode: host
+    environment:
+      RUST_BACKTRACE: 'full'
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:6300/version']
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  indexer:
+    image: "${INDEXER_IMAGE:-midnightntwrk/indexer-standalone}:${INDEXER_VERSION}"
+    container_name: indexer_$TESTCONTAINERS_UID
+    # spo-indexer exits if it starts before block 1 exists; a restart picks it up once the node is producing blocks.
+    restart: on-failure
+    network_mode: host
+    environment:
+      RUST_LOG: 'indexer=debug,chain_indexer=debug,indexer_api=debug,wallet_indexer=debug,indexer_common=debug,fastrace_opentelemetry=off,info'
+      APP__INFRA__NODE__URL: 'ws://127.0.0.1:9944'
+      APP__APPLICATION__NETWORK_ID: 'undeployed'
+      APP__INFRA__STORAGE__PASSWORD: 'indexer'
+      APP__INFRA__PUB_SUB__PASSWORD: 'indexer'
+      APP__INFRA__LEDGER_STATE_STORAGE__PASSWORD: 'indexer'
+      APP__INFRA__SECRET: '303132333435363738393031323334353637383930313233343536373839303132'
+      APP__INFRA__SPO_NODE__BLOCKFROST_ID: 'dummy-not-using-spo'
+      # Standalone stack has no SPO node. Indexer 4.3.x spawns spo-indexer
+      # unconditionally and exits the whole process when it gives up
+      # reconnecting (default 30 × 10s ≈ 5 min). Stretching the delay to 24h
+      # keeps the indexer alive for the entire test run without disabling
+      # the subtask (no flag exists to opt out).
+      APP__INFRA__SPO_NODE__RECONNECT_MAX_DELAY: '24h'
+
+    healthcheck:
+      test: ['CMD-SHELL', 'cat /var/run/indexer-standalone/running']
+      interval: 2s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    depends_on:
+      node:
+        condition: service_healthy
+
+  # One-shot. Writes the genesis. `GENESIS_NODE_VERSION` lets an older release write it, so the
+  # chain starts on that release's runtime (v8era.env); unset, the node writes its own.
+  chainspec:
+    image: "${MIDNIGHT_NODE_IMAGE:-midnightntwrk/midnight-node}:${GENESIS_NODE_VERSION:-${MIDNIGHT_NODE_VERSION}}"
+    container_name: chainspec_$TESTCONTAINERS_UID
+    user: '0:0'
+    entrypoint: ['/bin/bash', '-c']
+    command:
+      - 'test -s /chainspec/chainspec.json || /midnight-node build-spec > /chainspec/chainspec.json'
+    environment:
+      CFG_PRESET: 'dev'
+    volumes:
+      - chainspec:/chainspec
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    security_opt:
+      - no-new-privileges:true
+
+  node:
+    image: "${MIDNIGHT_NODE_IMAGE:-midnightntwrk/midnight-node}:${MIDNIGHT_NODE_VERSION}"
+    container_name: node_$TESTCONTAINERS_UID
+    depends_on:
+      chainspec:
+        condition: service_completed_successfully
+    volumes:
+      - chainspec:/chainspec:ro
+    network_mode: host
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9944/health']
+      interval: 2s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    environment:
+      CFG_PRESET: 'dev'
+      CHAIN: '/chainspec/chainspec.json'
+      SIDECHAIN_BLOCK_BENEFICIARY: '04bcf7ad3be7a5c790460be82a713af570f22e0f801f6659ab8e84a52be6969e'
+
+volumes:
+  chainspec:
