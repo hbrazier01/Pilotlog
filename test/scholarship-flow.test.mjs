@@ -25,9 +25,11 @@ import { registerStudentRoutes } from '../pilotlog-cli/src/lib/accounts/studentR
 import { closeLegacyWrites } from '../pilotlog-cli/src/lib/accounts/legacyGuard.mjs';
 import { registerCockpitRoutes } from '../pilotlog-cli/src/cockpitRoutes.mjs';
 import { migrateScholarship, rollbackScholarship, SCHOLARSHIP_TABLES, SCHOLARSHIP_MIGRATION } from '../pilotlog-cli/src/lib/scholarship/schema.mjs';
+import { migrateScholarshipMilestones } from '../pilotlog-cli/src/lib/scholarship/schemaMilestones.mjs';
 import { registerScholarshipRoutes, SCHOLARSHIP_HEADERS } from '../pilotlog-cli/src/lib/scholarship/routes.mjs';
 import { seedScholarshipSample, SAMPLE_PAYEE } from '../pilotlog-cli/src/lib/scholarship/seed.mjs';
 import { STRICT_CSP } from '../pilotlog-cli/src/lib/cockpit/csp.mjs';
+import { zonedDate } from '../public/js/scholarship/terms.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEST_DB = process.env.PILOTLOG_TEST_DATABASE_URL;
@@ -52,6 +54,7 @@ async function withSchema(fn) {
 /** The same wiring readApi does with both flags on: v2 sessions, student routes, scholarship routes, legacy write guard. */
 async function boot(pool) {
   await migrateScholarship(pool);
+  await migrateScholarshipMilestones(pool); // db.mjs migrate() applies both when the flag is on
   const accts = await seedScholarshipSample(pool);
   const app = express(); app.use(express.json());
   app.use('/js', express.static(path.join(ROOT, 'public/js')));
@@ -142,22 +145,21 @@ pgTest('end to end (default rule): issue -> invite code -> student redeems -> so
     assert.equal(c.body.installment.status, 'payable'); assert.equal(c.body.installment.payableCents, 100000);
     assert.equal(c.body.installment.soloRule, 'first_ever_solo');
     assert.equal(c.body.installment.attestedBy, s.accts.cfiAssigned.id); assert.match(c.body.installment.attestedAt, /^\d{4}-\d\d-\d\dT/);
-    // sponsor view: recipient name, qualifying flight (date + solo time only), CFI + time, amount, payee
+    // sponsor view: recipient name, the three dates (achievement = the solo entry's date, CFI verification, payment), amount, payee
     v = await view(s, 'sponsor', award.id);
-    const rec = v.body.installment.record;
     assert.equal(v.body.installment.state, 'payable'); assert.equal(v.body.installment.label, 'Payable');
-    assert.equal(rec.earnedBy, s.accts.student.id); assert.equal(rec.confirmedBy, s.accts.cfiAssigned.id);
-    assert.equal(rec.entryDate, '2026-12-03'); assert.equal(rec.entrySoloTenths, 12); assert.ok(!('entryId' in rec), 'the sponsor is not given the entry id');
-    assert.equal(rec.payableCents, 100000); assert.equal(rec.payeeId, SAMPLE_PAYEE.id); assert.match(rec.confirmedAt, /^\d{4}-\d\d-\d\dT/);
-    assert.equal(rec.attestedBy, s.accts.cfiAssigned.id);
-    assert.match(rec.evidenceSha256, /^[0-9a-f]{64}$/);
-    assert.equal(v.body.names[rec.confirmedBy], 'Demo CFI A'); assert.equal(v.body.names[rec.earnedBy], 'Demo Student One');
+    assert.equal(v.body.installment.record, undefined, 'the sponsor gets no installment record');
+    assert.deepEqual(v.body.installment.dates, { achievementDate: '2026-12-03', verificationDate: zonedDate(new Date()), paymentDate: null });
+    assert.equal(v.body.names[s.accts.cfiAssigned.id], 'Demo CFI A'); assert.equal(v.body.names[s.accts.student.id], 'Demo Student One');
+    const cv1 = await view(s, 'cfiAssigned', award.id);
+    assert.equal(cv1.body.installment.record.entrySoloTenths, 12, 'the CFI still sees the solo time');
     assert.deepEqual(v.body.qualifyingEntries, [], 'the sponsor never receives the logbook');
     const sp = await s.call('sponsor', 'GET', '/scholarship/awards/' + award.id);
     const spHtml = await sp.text();
     for (const k of Object.keys(SCHOLARSHIP_HEADERS)) assert.equal(sp.headers.get(k), SCHOLARSHIP_HEADERS[k], k);
     assert.equal(sp.headers.get('content-security-policy'), STRICT_CSP);
-    for (const t of ['Demo Student One', '2026-12-03', '1.2 h', 'Demo CFI A', '$1,000', 'Sample Flight School (fictional)', 'Payable (recorded, not paid)', 'First-ever solo attested by']) assert.ok(spHtml.includes(t), t);
+    for (const t of ['Demo Student One', 'data-date="achievement">2026-12-03<', 'Demo CFI A', '$1,000', 'Sample Flight School (fictional)', 'Payable (recorded, not paid)']) assert.ok(spHtml.includes(t), t);
+    for (const t of ['1.2 h', 'Solo time', 'Evidence commitment', 'Confirmed at', 'First-ever solo attested by']) assert.ok(!spHtml.includes(t), 'sponsor page must not show ' + t);
     assert.ok(spHtml.includes('$1,000 payable'), 'after the CFI confirms: "$1,000 payable"'); assert.ok(spHtml.includes('<h2>First-solo milestone</h2>')); assert.ok(!spHtml.includes('Potential installment'));
     assert.ok(!spHtml.includes(flight.id), 'no entry id on the sponsor page');
     assert.ok(!/<style\b/i.test(spHtml) && !/\sstyle=/i.test(spHtml) && !/\son[a-z]+=/i.test(spHtml));
@@ -352,15 +354,25 @@ pgTest('readApi boot: flag off = no scholarship routes and no scholarship tables
     for (const p of ['/scholarship', '/scholarship/new', '/scholarship/redeem', '/scholarship/awards/aw_0000000000000001', '/api/v2/scholarship/awards/aw_0000000000000001']) {
       assert.equal((await fetch('http://127.0.0.1:' + p1 + p)).status, 404, p);
     }
-    for (const p of ['/api/v2/scholarship/awards', '/api/v2/scholarship/redeem', '/api/v2/scholarship/awards/aw_0000000000000001/invite', '/api/v2/scholarship/awards/aw_0000000000000001/confirm']) {
+    for (const p of ['/api/v2/scholarship/awards', '/api/v2/scholarship/redeem', '/api/v2/scholarship/awards/aw_0000000000000001/invite', '/api/v2/scholarship/awards/aw_0000000000000001/confirm',
+      // Phase 1 (scholarship_002) routes are not mounted either
+      '/api/v2/scholarship/awards/aw_0000000000000001/milestones/ms_0000000000000001/confirm', '/api/v2/scholarship/awards/aw_0000000000000001/milestones/ms_0000000000000001/payout',
+      '/api/v2/scholarship/awards/aw_0000000000000001/milestones/ms_0000000000000001/recheck',
+      '/api/v2/scholarship/awards/aw_0000000000000001/installments/in_0000000000000001/payout']) {
       assert.equal((await fetch('http://127.0.0.1:' + p1 + p, { method: 'POST', headers: { origin: 'http://127.0.0.1:' + p1, 'content-type': 'application/json' }, body: '{}' })).status, 404, p);
     }
     assert.equal((await pool.query("SELECT to_regclass('scholarship_awards') AS t")).rows[0].t, null, 'flag off: no scholarship tables');
+    assert.equal((await pool.query("SELECT to_regclass('scholarship_milestones') AS t")).rows[0].t, null, 'flag off: no scholarship_002 tables');
+    assert.equal((await pool.query("SELECT to_regclass('scholarship_mv_invalidations') AS t")).rows[0].t, null, 'flag off: no re-check table');
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid WHERE t.tgname = 'scholarship_flag_invalidated_evidence' AND c.relnamespace = current_schema()::regnamespace")).rows[0].n, 0, 'flag off: no logbook trigger');
+    assert.equal((await fetch('http://127.0.0.1:' + p1 + '/scholarship/new?schedule=1')).status, 404);
   } finally { off.kill(); }
   const on = await boot({ DATABASE_URL: url, PILOTLOG_ACCOUNTS_V2: 'true', PILOTLOG_ENABLE_SCHOLARSHIP: 'true' }, p2);
   try {
     assert.equal((await fetch('http://127.0.0.1:' + p2 + '/scholarship')).status, 401);
     assert.notEqual((await pool.query("SELECT to_regclass('scholarship_awards') AS t")).rows[0].t, null);
+    assert.notEqual((await pool.query("SELECT to_regclass('scholarship_disbursements') AS t")).rows[0].t, null, 'flag on: scholarship_002 applied by migrate()');
+    assert.notEqual((await pool.query("SELECT to_regclass('scholarship_mv_invalidations') AS t")).rows[0].t, null, 'flag on: re-check table applied');
   } finally { on.kill(); }
 }));
 
@@ -612,21 +624,21 @@ pgTest('sponsor progress view: recipient name + three states; the sponsor API an
     x = await sponsorSees();
     assert.equal(x.api.installment.state, 'awaiting_cfi'); assert.equal(x.api.installment.label, 'Flight logged, awaiting CFI confirmation');
     assert.match(x.pageText, /data-step="pending" class="done"/); assert.match(x.pageText, /data-step="awaiting_cfi" class="now" aria-current="step"/);
-    assert.equal(x.api.installment.record, null); noLeaks(x);
+    assert.equal(x.api.installment.record, undefined); assert.deepEqual(x.api.installment.dates, { achievementDate: null, verificationDate: null, paymentDate: null }); noLeaks(x);
     // a later flight logged meanwhile does not change what the sponsor sees
     const later = await logFlight(s, { date: '2027-03-01', solo: 2.0, from: 'KLTR', remarks: 'PRIVATE-NOTE-DELTA' });
     secrets.push('KLTR', 'PRIVATE-NOTE-DELTA', later.id, '2027-03-01');
     x = await sponsorSees(); assert.equal(x.api.installment.state, 'awaiting_cfi'); noLeaks(x);
-    // 3) Payable: now (and only now) the one qualifying flight's date and solo time, the CFI, when, the amount, the payee
+    // 3) Payable: now (and only now) the three dates (achievement = the solo entry's date), the amount, the payee; never the solo time
     const c = await s.json(await s.call('cfiAssigned', 'POST', confirmUrl(award), { entryId: flight.id, attestFirstEver: true }));
     assert.equal(c.status, 201);
     x = await sponsorSees();
     assert.equal(x.api.installment.state, 'payable'); assert.equal(x.api.installment.label, 'Payable');
-    const rec = x.api.installment.record;
-    assert.deepEqual(Object.keys(rec).sort(), ['attestedAt', 'attestedBy', 'confirmedAt', 'confirmedBy', 'earnedBy', 'entryDate', 'entrySoloTenths', 'evidenceSha256', 'id', 'payableCents', 'payeeId', 'ruleId', 'soloRule', 'status']);
-    assert.equal(rec.entryDate, '2026-12-03'); assert.equal(rec.entrySoloTenths, 12); assert.equal(rec.payableCents, 100000);
-    assert.equal(x.api.names[rec.confirmedBy], 'Demo CFI A'); assert.equal(x.api.payee.name, SAMPLE_PAYEE.name);
-    for (const t of ['2026-12-03', '1.2 h', 'Demo CFI A', '$1,000', SAMPLE_PAYEE.name]) assert.ok(x.pageText.includes(t), t);
+    assert.equal(x.api.installment.record, undefined);
+    assert.deepEqual(x.api.installment.dates, { achievementDate: '2026-12-03', verificationDate: zonedDate(new Date()), paymentDate: null });
+    assert.equal(x.api.payee.name, SAMPLE_PAYEE.name);
+    for (const t of ['data-date="achievement">2026-12-03<', 'Demo CFI A', '$1,000', SAMPLE_PAYEE.name]) assert.ok(x.pageText.includes(t), t);
+    for (const t of ['1.2 h', 'Solo time', 'Evidence commitment']) assert.ok(!x.pageText.includes(t) && !x.apiText.includes(t), 'no solo time / evidence detail: ' + t);
     assert.match(x.pageText, /data-step="payable" class="done"/); assert.match(x.pageText, /id="scState" data-state="payable"/);
     noLeaks(x, []);
     for (const t of secrets) assert.ok(!x.apiText.includes(t) && !x.pageText.includes(t), 'still no leak of ' + t);
